@@ -90,16 +90,20 @@
 </div>
 
 <!-- Listan och rapport -->
-<div id="sheetList" class="sheet small hidden">
-  <div class="sheet-head"><button class="link" data-close>Stäng</button><b>Listan</b><span></span></div>
-  <div class="sheet-body">
-    <button id="openSheet" class="primary">Öppna listan i Google Kalkylark</button>
-    <div class="fld-lbl">Rapport för ett vägnummer</div>
-    <select id="repRoad" class="selbox"><option value="">Hämtar vägar …</option></select>
-    <label class="chk"><input type="checkbox" id="repOpen" checked> Bara öppna punkter (inte genomförda eller avförda)</label>
-    <button id="btnReport" class="primary">Skapa rapport (PDF)</button>
-    <p class="hint">Rapporten visar en karta med alla punkter och listan sorterad på sektion, med bilderna sist.</p>
+<div id="sheetList" class="sheet hidden">
+  <div class="sheet-head"><button class="link" id="listBack">Stäng</button><b id="listTitle">Listan och rapport</b><button class="link" id="pickAll"></button></div>
+  <div class="sheet-body" id="listStep1">
+    <button id="openSheet" class="sec-btn">Öppna listan i Google Kalkylark ↗</button>
+    <div class="fld-lbl">Driftområde</div>
+    <div class="chips" id="repDo"></div>
+    <div class="fld-lbl">Rapport – välj väg</div>
+    <div class="roadlist" id="repRoads"><p class="muted">Hämtar listan …</p></div>
   </div>
+  <div class="sheet-body hidden" id="listStep2">
+    <div class="pick-info" id="pickInfo"></div>
+    <div id="pickList" class="picklist"></div>
+  </div>
+  <div class="pick-foot hidden" id="pickFoot"><button id="btnReport" class="primary">Skapa rapport</button></div>
 </div>
 
 <!-- Inställningar / koppling -->

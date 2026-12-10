@@ -243,12 +243,12 @@
 
   // ---------- Väg, driftområde, sektion ----------
   const num = v => { const t = String(v ?? '').replace(/\D/g, ''); return t ? +t : null; };
-  $('entryDo').innerHTML = Engine.DO_LIST().map(d => `<option value="${d}">${d}</option>`).join('') + '<option value="">Vet ej</option>';
+  $('entryDo').innerHTML = Engine.DO_LIST().map(d => `<option value="${d}">${d}</option>`).join('');
   function autoDo(e) {
     if (e.doManual) return;
     const r = e.road && Engine.findRoad(e.road);
     const d = (r && e.med != null && Engine.doAt(r, e.med)) || (e.E != null ? Engine.doNear(e.E, e.N) : null);
-    e.do = d ? d.name : null; e.doBorder = !!(d && d.border);
+    e.do = d ? d.name : (e.do || Ark.LS.get('senasteDo', 'Östra')); e.doBorder = !!(d && d.border);
   }
   $('entryDo').onchange = () => { draft.do = $('entryDo').value || null; draft.doManual = true; draft.doBorder = false; fillEntryRoad(draft); };
   function fillEntryRoad(e) {
@@ -419,6 +419,7 @@
         wms.push(await Render.watermark(ph, { ...wmData, bildNr: draft.photos.length > 1 ? `Bild ${i + 1}/${draft.photos.length}` : '' }));
       }
       const q = { ...draft, wms, tumme: wms.length ? await thumbOf(wms[0]) : null }; delete q.photos;
+      if (draft.do) Ark.LS.set('senasteDo', draft.do);
       await Ark.queue.put(q);
       $('sheetEntry').classList.add('hidden'); draft = null;
       busy(false);
@@ -449,33 +450,116 @@
   setInterval(() => trySync(), 60000);
   updateBadge().then(n => n && setTimeout(() => trySync(), 2500));
 
-  // ---------- Listan och inställningar ----------
-  let listCache = null;
+  // ---------- Listan och rapport ----------
+  // Steg 1: välj driftområde och väg. Steg 2: alla punkter med bild, ibockade – bocka ur det som inte ska med.
+  let listCache = null, listDo = null, pickRoad = null, picks = [];
+  const thumbs = new Map();
+  const isClosed = p => /^[45]/.test(String(p.status || '').trim());
+  const medOf = v => { const t = String(v ?? '').replace(/\D/g, ''); return t ? +t : null; };
+  const roadSort = (a, b) => (parseFloat(String(a).replace(/^E/i, '')) || 0) - (parseFloat(String(b).replace(/^E/i, '')) || 0);
+  function myDo() {
+    const d = fix && Date.now() - fix.t < 120000 ? Engine.doNear(fix.E, fix.N) : null;
+    return (d && d.name) || Ark.LS.get('listDo', 'Östra');
+  }
   $('btnList').onclick = async () => {
-    const c = Ark.conn();
-    if (!c) return openSettings('Koppla appen till listan först.');
+    if (!Ark.conn()) return openSettings('Koppla appen till listan först.');
+    listDo = listDo || myDo();
+    showStep(1);
     $('sheetList').classList.remove('hidden');
-    $('repRoad').innerHTML = '<option value="">Hämtar vägar …</option>';
-    try {
-      listCache = await Ark.lista();
-      const cnt = {};
-      listCache.forEach(p => { if (p.vag) cnt[p.vag] = (cnt[p.vag] || 0) + 1; });
-      const roads = Object.keys(cnt).sort((a, b) => (parseFloat(a.replace(/^E/, '')) || 0) - (parseFloat(b.replace(/^E/, '')) || 0));
-      $('repRoad').innerHTML = roads.length ? roads.map(r => `<option value="${esc(r)}">Väg ${esc(r)} (${cnt[r]} ${cnt[r] === 1 ? 'punkt' : 'punkter'})</option>`).join('') : '<option value="">Inga punkter med vägnummer än</option>';
-      if (curName && cnt[curName]) $('repRoad').value = curName;
-    } catch (e) { $('repRoad').innerHTML = '<option value="">Kunde inte hämta listan</option>'; toast(e.message, 4000); }
+    renderDoChips();
+    $('repRoads').innerHTML = '<p class="muted">Hämtar listan …</p>';
+    try { listCache = await Ark.lista(); renderRoads(); }
+    catch (e) { $('repRoads').innerHTML = '<p class="muted">Kunde inte hämta listan.</p>'; toast(e.message, 4000); }
   };
-  $('openSheet').onclick = () => { const c = Ark.conn(); if (c) window.open(c.arkUrl, '_blank', 'noopener'); };
+  function showStep(n) {
+    $('listStep1').classList.toggle('hidden', n !== 1); $('listStep2').classList.toggle('hidden', n !== 2);
+    $('pickFoot').classList.toggle('hidden', n !== 2);
+    $('listBack').textContent = n === 1 ? 'Stäng' : '‹ Vägar';
+    $('listTitle').textContent = n === 1 ? 'Listan och rapport' : `Väg ${pickRoad}`;
+    $('pickAll').style.visibility = n === 2 ? '' : 'hidden';
+  }
+  $('listBack').onclick = () => { if (!$('listStep2').classList.contains('hidden')) showStep(1); else $('sheetList').classList.add('hidden'); };
+  function renderDoChips() {
+    $('repDo').innerHTML = Engine.DO_LIST().map(d => `<button data-do="${d}" class="${d === listDo ? 'sel' : ''}">${d}</button>`).join('');
+    $('repDo').querySelectorAll('button').forEach(b => b.onclick = () => { listDo = b.dataset.do; Ark.LS.set('listDo', listDo); renderDoChips(); renderRoads(); });
+  }
+  function renderRoads() {
+    if (!listCache) return;
+    const cnt = {}, open = {};
+    listCache.filter(p => p.vag && (p.do || 'Östra') === listDo).forEach(p => { cnt[p.vag] = (cnt[p.vag] || 0) + 1; if (!isClosed(p)) open[p.vag] = (open[p.vag] || 0) + 1; });
+    const roads = Object.keys(cnt).sort(roadSort);
+    if (!roads.length) { $('repRoads').innerHTML = `<p class="muted">Inga punkter i ${listDo} än.</p>`; return; }
+    $('repRoads').innerHTML = roads.map(r => {
+      const R = Engine.findRoad(r), o = open[r] || 0;
+      return `<button data-v="${esc(r)}"><span class="shield sm ${R ? R.cls : 'l'}">${esc(R ? R.name : r)}</span><span class="rl-txt">Väg ${esc(r)}<small>${o} ${o === 1 ? 'öppen punkt' : 'öppna punkter'}${cnt[r] > o ? ` · ${cnt[r] - o} ${cnt[r] - o === 1 ? 'klar' : 'klara'}` : ''}</small></span><span class="rl-go">›</span></button>`;
+    }).join('');
+    $('repRoads').querySelectorAll('button').forEach(b => b.onclick = () => openPick(b.dataset.v));
+  }
+  function openPick(road) {
+    pickRoad = road;
+    const all = listCache.filter(p => String(p.vag) === String(road) && (p.do || 'Östra') === listDo)
+      .map(p => ({ ...p, _m: medOf(p.med), _t: medOf(p.till) }))
+      .sort((a, b) => (a._m ?? 1e9) - (b._m ?? 1e9));
+    picks = all.map(p => ({ p, on: !isClosed(p) }));
+    showStep(2); renderPicks(); loadThumbs();
+    $('listStep2').scrollTop = 0;
+  }
+  const STCLS = { 'O': 'so', '1': 's1', '2': 's2', '3': 's3', '4': 's4', '5': 's4' };
+  function renderPicks() {
+    const open = picks.filter(x => !isClosed(x.p)), closed = picks.filter(x => isClosed(x.p));
+    const item = x => {
+      const p = x.p, i = picks.indexOf(x), id = (p.bilder || '').split(/[,\s]+/).filter(Boolean)[0];
+      const sek = x.p._m == null ? 'Ingen sektion' : x.p._t != null && x.p._t !== x.p._m ? `${fmtM(x.p._m)} – ${fmtM(x.p._t)}` : fmtM(x.p._m);
+      const st = String(p.status || '').trim(), k = st[0] || 'O';
+      const img = id ? (thumbs.get(id) ? `<img src="${thumbs.get(id)}" alt="">` : `<span class="pk-wait" data-id="${esc(id)}"></span>`) : '<span class="pk-none">Ingen bild</span>';
+      return `<label class="pick${x.on ? ' on' : ''}${isClosed(p) ? ' closed' : ''}"><input type="checkbox" data-i="${i}"${x.on ? ' checked' : ''}><span class="pk-box"></span>
+        <span class="pk-img" data-id="${esc(id || '')}">${img}</span>
+        <span class="pk-txt"><b>${esc(sek)}${p.sida ? ' · ' + esc(p.sida) : ''}</b><span class="pk-vad">${esc(p.vad || '–')}</span>
+        <small><i class="st ${STCLS[k] || 'so'}"></i>${esc(st.replace(/ behöver åtgärdas omgående/, '') || 'Observation')}${p.konto ? ' · ' + esc(kontoKort(p.konto).namn) : ''}</small></span></label>`;
+    };
+    $('pickList').innerHTML = open.map(item).join('') + (closed.length ? `<div class="fld-lbl pk-sep">Genomförda och avförda</div>` + closed.map(item).join('') : '');
+    $('pickList').querySelectorAll('input').forEach(c => c.onchange = () => { picks[+c.dataset.i].on = c.checked; c.closest('.pick').classList.toggle('on', c.checked); updatePickCount(); });
+    updatePickCount();
+  }
+  function updatePickCount() {
+    const n = picks.filter(x => x.on).length, total = picks.length;
+    $('pickInfo').textContent = `${listDo} · ${n} av ${total} ${total === 1 ? 'punkt' : 'punkter'} med i rapporten`;
+    $('btnReport').textContent = n ? `Skapa rapport (${n} ${n === 1 ? 'punkt' : 'punkter'})` : 'Bocka i minst en punkt';
+    $('btnReport').disabled = !n;
+    $('pickAll').textContent = n ? 'Bocka ur alla' : 'Bocka i alla';
+  }
+  $('pickAll').onclick = () => { const on = !picks.some(x => x.on); picks.forEach(x => x.on = on); renderPicks(); };
+  async function loadThumbs() {
+    const want = [...new Set(picks.map(x => (x.p.bilder || '').split(/[,\s]+/).filter(Boolean)[0]).filter(id => id && !thumbs.has(id)))];
+    for (let i = 0; i < want.length; i += 10) {
+      try {
+        const got = await Ark.tummar(want.slice(i, i + 10));
+        for (const [id, b64] of Object.entries(got)) {
+          const url = `data:image/${b64.startsWith('iVBOR') ? 'png' : 'jpeg'};base64,${b64}`; thumbs.set(id, url);
+          document.querySelectorAll(`#pickList .pk-img[data-id="${CSS.escape(id)}"]`).forEach(el => el.innerHTML = `<img src="${url}" alt="">`);
+        }
+      } catch (e) { console.warn('tummar', e); break; }
+      if ($('listStep2').classList.contains('hidden')) break;
+    }
+    document.querySelectorAll('#pickList .pk-wait').forEach(el => { el.className = 'pk-none'; el.textContent = 'Bild'; });
+  }
+  $('openSheet').onclick = () => {
+    const c = Ark.conn(); if (!c) return;
+    const gid = (Ark.LS.get('flikar', {}) || {})[listDo];
+    window.open(c.arkUrl + (gid != null ? '#gid=' + gid : ''), '_blank', 'noopener');
+  };
   $('btnReport').onclick = async () => {
-    const road = $('repRoad').value; if (!road || !listCache) return toast('Välj en väg');
+    const sel = picks.filter(x => x.on).map(x => x.p); if (!sel.length) return;
     busy(true, 'Skapar rapport …');
     try {
-      const blob = await Report.make(road, listCache, { onlyOpen: $('repOpen').checked, progress: t => $('busyText').textContent = t });
+      const blob = await Report.make(pickRoad, sel, { onlyOpen: false, progress: t => $('busyText').textContent = t });
       busy(false);
       const d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      await deliver(blob, `Rapport väg ${road} ${stamp}.pdf`);
+      await deliver(blob, `Rapport väg ${pickRoad} ${listDo} ${stamp}.pdf`);
     } catch (e) { console.error(e); busy(false); toast('Rapporten misslyckades: ' + e.message, 5000); }
   };
+
+  // ---------- Inställningar ----------
   async function deliver(blob, name) {
     const file = new File([blob], name, { type: blob.type });
     if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {

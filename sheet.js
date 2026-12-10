@@ -64,7 +64,8 @@
     const j = await get('konton');
     LS.set('konton', j.konton); LS.set('topp', j.topp || []); return j.konton;
   }
-  async function lista() { return (await get('lista')).punkter; }
+  async function lista() { const j = await get('lista'); if (j.flikar) LS.set('flikar', j.flikar); return j.punkter; }
+  async function tummar(ids) { const j = await get('tummar', null, '&ids=' + encodeURIComponent(ids.join(','))); return j.data || {}; }
   async function bild(id) {
     const j = await get('bild', null, '&id=' + encodeURIComponent(id));
     const bin = atob(j.data), u8 = new Uint8Array(bin.length);
@@ -101,5 +102,5 @@
     return { sent, failed, lastId, lastError };
   }
 
-  g.Ark = { LS, queue, conn, connect, parseCode, loadKonton, lista, bild, sync, namn: () => LS.get('namn', ''), setNamn: n => LS.set('namn', n) };
+  g.Ark = { LS, queue, conn, connect, parseCode, loadKonton, lista, tummar, bild, sync, namn: () => LS.get('namn', ''), setNamn: n => LS.set('namn', n) };
 })(window);
