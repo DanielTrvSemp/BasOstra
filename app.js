@@ -112,6 +112,7 @@
     if (follow) { if (firstFix) map.setView(ll, 15); else map.panTo(ll, { animate: true, duration: 0.5 }); }
     firstFix = false;
     updateHud(res);
+    if (typeof updateLive === 'function') updateLive();
   }
   function updateHud(res) {
     const hit = res.hit;
@@ -129,7 +130,6 @@
       $('hudMot').innerHTML = 'MOT <b>' + fmtM(hit.mot) + '</b>';
       $('hudDir').textContent = dirText;
       const parts = [`${Math.round(hit.d)} m från vägen`, `GPS ±${Math.round(fix.acc)} m`];
-      if (typeof parked !== 'undefined' && parked && parked.road === hit.name) parts.unshift(`Mäter från ${fmtM(parked.med)}: ${fmtM(Math.abs(hit.med - parked.med))}`);
       if (hit.also && hit.also.length) parts.unshift('Även väg ' + hit.also.join(', '));
       $('hudInfo').textContent = parts.join(' · ');
       highlight(hit.road);
@@ -159,10 +159,10 @@
   keepAwake();
 
   // ---------- Ny punkt ----------
-  let draft = null, entryMap = null, entryMarker = null, fixAtTap = null;
-  const snapFix = () => { fixAtTap = fix && Date.now() - fix.t < 30000 ? { ...fix } : null; };
-  document.querySelector('label[for=camInput]').addEventListener('click', snapFix);
-  document.querySelectorAll('label[for=libInput]').forEach(l => l.addEventListener('click', snapFix));
+  // "📷 Ny punkt" öppnar formuläret direkt (start = där du står) och samtidigt kameran.
+  // Avbryter man kameran blir det en punkt utan bild.
+  let draft = null, entryMap = null;
+  const liveHit = () => (fix && Date.now() - fix.t < 30000 && fix.res && fix.res.hit) || null;
 
   async function downscale(file, max) {
     let bmp;
@@ -181,10 +181,28 @@
       }, () => res(null), { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 });
     });
   }
-  function roadInfoAt(lat, lon, prevName) {
+  function roadInfoAt(lat, lon, prevName, maxD) {
     const [E, N] = Sweref.toSweref(lat, lon);
-    const r = Engine.locate(E, N, { prevName, maxD: 100 }).hit;
-    return { lat, lon, E, N, road: r ? r.name : null, cls: r ? r.cls : null, med: r ? r.med : null, mot: r ? r.mot : null, dist: r ? r.d : null, also: r ? r.also : [] };
+    const r = Engine.locate(E, N, { prevName, maxD: maxD || 100 }).hit;
+    return { lat, lon, E, N, road: r ? r.name : null, cls: r ? r.cls : null, med: r ? r.med : null, mot: r ? r.mot : null, dist: r ? r.d : null, also: r ? r.also : [], snap: r ? Sweref.toWgs(r.E, r.N) : null };
+  }
+
+  $('btnNew').addEventListener('click', () => {
+    const f = fix && Date.now() - fix.t < 30000 ? fix : null;
+    newDraft(f ? { acc: f.acc, ...roadInfoAt(f.lat, f.lon, curName) } : null);
+    if (!f) {
+      freshFix().then(ff => {
+        if (!draft || draft.placed) return;
+        if (ff) { Object.assign(draft, { acc: ff.acc }, roadInfoAt(ff.lat, ff.lon, null)); }
+        else { const c = map.getCenter(); Object.assign(draft, roadInfoAt(c.lat, c.lng, null)); toast('Ingen GPS-position – flytta kartan så att nålen hamnar rätt', 4500); }
+        draft.placed = true; draft.doManual = false; fillEntryRoad(draft); placeEntryMap();
+      });
+    }
+  });
+  function newDraft(o) {
+    draft = { uid: crypto.randomUUID(), created: Date.now(), text: '', photos: [], sel: 0, status: null, sida: null, konto: '', till: null, do: null, doManual: false,
+      lat: null, lon: null, road: null, med: null, placed: !!o, ...(o || {}) };
+    showEntry(draft);
   }
 
   async function readFiles(files) {
@@ -192,30 +210,6 @@
     for (const f of files) { try { out.push(await downscale(f, 2000)); } catch (e) { console.warn(e); } }
     return out;
   }
-  async function onPhoto(ev) {
-    const fromAlbum = ev.target.id === 'libInput';
-    const files = [...(ev.target.files || [])]; ev.target.value = '';
-    if (!files.length) return;
-    busy(true, 'Hämtar position …');
-    try {
-      const photos = await readFiles(files);
-      if (!photos.length) throw new Error('ingen bild');
-      let f = fixAtTap || (fix && Date.now() - fix.t < 30000 ? fix : null) || await freshFix();
-      let manual = false;
-      if (!f) { const c = map.getCenter(); f = { lat: c.lat, lon: c.lng, acc: null }; manual = true; }
-      newDraft({ acc: f.acc, photos, ...roadInfoAt(f.lat, f.lon, curName) });
-      if (manual) toast('Ingen GPS-position – placera nålen på kartan', 4000);
-      else if (fromAlbum) toast('Bild från album: kontrollera att nålen står där bilden togs', 4500);
-    } catch (e) { console.error(e); toast('Kunde inte läsa bilden'); }
-    busy(false);
-  }
-  $('camInput').onchange = onPhoto; $('libInput').onchange = onPhoto;
-  function newDraft(o) {
-    draft = { uid: crypto.randomUUID(), created: Date.now(), text: '', photos: [], sel: 0, status: null, sida: null, konto: '', till: null, stretch: false, ...o };
-    showEntry(draft);
-  }
-
-  // ---------- Bilder i formuläret ----------
   async function addPhotos(ev) {
     const files = [...(ev.target.files || [])]; ev.target.value = '';
     if (!files.length || !draft) return;
@@ -223,6 +217,7 @@
     const ph = await readFiles(files);
     draft.photos.push(...ph); draft.sel = draft.photos.length - 1;
     busy(false); renderPhotos();
+    if (ev.target.id === 'addLib' && draft.photos.length === ph.length) toast('Bild från album: kontrollera att nålen står där bilden togs', 4500);
   }
   $('addCam').onchange = addPhotos; $('addLib').onchange = addPhotos;
   const thumbUrls = [];
@@ -232,6 +227,7 @@
     thumbUrls.splice(0).forEach(u => URL.revokeObjectURL(u));
     const ph = draft.photos, strip = $('photoStrip');
     $('bigImgBox').classList.toggle('hidden', !ph.length); $('noImg').classList.toggle('hidden', !!ph.length);
+    document.querySelector('.addph').classList.toggle('nophoto', !ph.length);
     if (ph.length) { const u = URL.createObjectURL(ph[Math.min(draft.sel, ph.length - 1)]); thumbUrls.push(u); $('entryImg').src = u; }
     strip.innerHTML = '';
     if (ph.length < 2) return;
@@ -245,39 +241,87 @@
     });
   }
 
-  // ---------- Väg, sektion och val ----------
+  // ---------- Väg, driftområde, sektion ----------
   const num = v => { const t = String(v ?? '').replace(/\D/g, ''); return t ? +t : null; };
-  function fillEntryRoad(e) {
-    setShield($('entryShield'), e.road ? { name: e.road, cls: e.cls } : null);
-    $('entryRoadTxt').textContent = e.road ? `Väg ${e.road}` : 'Ingen statlig väg inom 100 m';
-    const t = e.till != null && e.till !== e.med ? e.till : null;
-    $('entryMot').textContent = !e.road ? 'Dra nålen till vägen' :
-      t != null ? `Sträcka ${fmtM(Math.abs(t - e.med))}` :
-      (e.mot != null ? `MOT ${fmtM(e.mot)} · ` : '') + (e.dist != null ? `${Math.round(e.dist)} m från vägen` : '') + (e.also && e.also.length ? ' · även ' + e.also.join(', ') : '');
-    if (document.activeElement !== $('entryMed')) $('entryMed').value = e.med != null ? e.med : '';
-    if (document.activeElement !== $('entryTill')) $('entryTill').value = t != null ? t : '';
-    $('btnMeasure').classList.toggle('hidden', !e.road || !!parked || t != null);
+  $('entryDo').innerHTML = Engine.DO_LIST().map(d => `<option value="${d}">${d}</option>`).join('') + '<option value="">Vet ej</option>';
+  function autoDo(e) {
+    if (e.doManual) return;
+    const r = e.road && Engine.findRoad(e.road);
+    const d = (r && e.med != null && Engine.doAt(r, e.med)) || (e.E != null ? Engine.doNear(e.E, e.N) : null);
+    e.do = d ? d.name : null; e.doBorder = !!(d && d.border);
   }
+  $('entryDo').onchange = () => { draft.do = $('entryDo').value || null; draft.doManual = true; draft.doBorder = false; fillEntryRoad(draft); };
+  function fillEntryRoad(e) {
+    if (e.lat == null) {
+      setShield($('entryShield'), null); $('entryRoadTxt').textContent = 'Hämtar position …'; $('entryMot').textContent = '';
+    } else {
+      autoDo(e);
+      setShield($('entryShield'), e.road ? { name: e.road, cls: e.cls } : null);
+      $('entryRoadTxt').textContent = e.road ? `Väg ${e.road}` : 'Ingen statlig väg här';
+      const t = e.till != null && e.till !== e.med ? e.till : null;
+      $('entryMot').textContent = !e.road ? 'Flytta kartan längst ner så att nålen hamnar på vägen' :
+        t != null && e.med != null ? `Sträcka ${fmtM(Math.abs(t - e.med))}` :
+        (e.mot != null ? `MOT ${fmtM(e.mot)}` : '') + (e.also && e.also.length ? ' · även ' + e.also.join(', ') : '');
+    }
+    $('entryDo').value = e.do || '';
+    $('doWarn').classList.toggle('hidden', !e.doBorder);
+    if (document.activeElement !== $('entryMed')) $('entryMed').value = e.med != null ? e.med : '';
+    if (document.activeElement !== $('entryTill')) $('entryTill').value = e.till != null ? e.till : '';
+    $('btnMinus50').disabled = !e.road || e.med == null;
+    updateLive();
+    if (entryMap && e === draft) emHighlight();
+  }
+  // Visar var man står just nu, så att "Slutpunkt här" går att använda från bilen
+  function updateLive() {
+    if (!draft || $('sheetEntry').classList.contains('hidden')) return;
+    const h = liveHit(), el = $('liveSek'), btn = $('btnEndHere');
+    if (!draft.road) { el.textContent = ''; btn.disabled = true; return; }
+    if (!h) { el.textContent = 'Väntar på GPS för slutpunkt …'; btn.disabled = true; return; }
+    if (h.name !== draft.road) { el.textContent = `Du står på ${h.name.match(/^E/) ? '' : 'väg '}${h.name}, inte väg ${draft.road}`; btn.disabled = true; return; }
+    btn.disabled = false;
+    el.textContent = `Du är nu på ${fmtM(h.med)}` + (draft.med != null ? ` · ${fmtM(Math.abs(h.med - draft.med))} från start` : '');
+  }
+  $('btnEndHere').onclick = () => {
+    const h = liveHit(); if (!h || !draft || h.name !== draft.road) return updateLive();
+    draft.till = h.med; $('entryTill').value = h.med;
+    if (navigator.vibrate) navigator.vibrate(60);
+    toast(`Slutpunkt ${fmtM(h.med)}`, 2000);
+    fillEntryRoad(draft);
+  };
+  $('btnMinus50').onclick = () => {
+    if (!draft.road || draft.med == null) return;
+    const r = Engine.findRoad(draft.road); if (!r) return;
+    const med = Math.max(0, draft.med - 50), p = Engine.pointAt(r, med, 'med');
+    draft.med = med;
+    if (p) { const [lat, lon] = Sweref.toWgs(p.E, p.N); Object.assign(draft, { lat, lon, E: p.E, N: p.N, mot: p.mot }); placeEntryMap(); }
+    fillEntryRoad(draft);
+  };
   $('entryMed').addEventListener('input', () => { draft.med = num($('entryMed').value); fillEntryRoad(draft); });
   $('entryTill').addEventListener('input', () => { draft.till = num($('entryTill').value); fillEntryRoad(draft); });
+  const SIDA = { 'Vä': ['Vä'], 'Hö': ['Hö'], 'Båda': ['Vä', 'Hö'] };
   function renderChoices() {
     document.querySelectorAll('#statBox button').forEach(b => {
       b.classList.toggle('sel', b.dataset.s === draft.status);
       b.onclick = () => { draft.status = b.dataset.s; renderChoices(); };
     });
+    const on = SIDA[draft.sida] || [];
     document.querySelectorAll('#sideBox button').forEach(b => {
-      b.classList.toggle('sel', b.dataset.v === draft.sida);
-      b.onclick = () => { draft.sida = draft.sida === b.dataset.v ? null : b.dataset.v; renderChoices(); };
+      b.classList.toggle('sel', on.includes(b.dataset.v));
+      b.onclick = () => {
+        const set = new Set(SIDA[draft.sida] || []);
+        set.has(b.dataset.v) ? set.delete(b.dataset.v) : set.add(b.dataset.v);
+        draft.sida = set.size === 2 ? 'Båda' : set.size ? [...set][0] : null; renderChoices();
+      };
     });
     renderKonto();
   }
   const kontoKort = k => { const m = /^([\d.]+)\s*(?:\((?:OR|R)\))?\s*(.*)$/.exec(k || ''); return m ? { kod: m[1], namn: m[2] || m[1] } : { kod: '', namn: k }; };
+  const kontoLista = () => (Ark.LS.get('konton', []) || []).filter(v => !/tillägg/i.test(v));
   function fillKonton() {
-    const k = Ark.LS.get('konton', []) || [];
-    $('entryKonto').innerHTML = '<option value="">Annat konto … (inget valt)</option>' + k.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+    $('entryKonto').innerHTML = '<option value="">Annat konto … (inget valt)</option>' + kontoLista().map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
   }
   function renderKonto() {
-    const alla = Ark.LS.get('konton', []) || [];
+    const alla = kontoLista();
     let topp = (Ark.LS.get('topp', []) || []).filter(v => alla.includes(v));
     if (topp.length < 6) topp = topp.concat(alla.filter(v => !topp.includes(v)).slice(0, 6 - topp.length));
     $('kontoQuick').innerHTML = topp.map(v => { const k = kontoKort(v); return `<button data-k="${esc(v)}" class="${draft.konto === v ? 'sel' : ''}">${esc(k.namn.length > 34 ? k.namn.slice(0, 32) + '…' : k.namn)}<small>${esc(k.kod)}</small></button>`; }).join('');
@@ -296,26 +340,62 @@
   }
   function showEntry(e) {
     draft = e;
-    $('entryTitle').textContent = e.till != null || e.stretch ? 'Ny sträcka' : 'Ny punkt';
+    $('entryTitle').textContent = 'Ny punkt';
     $('entryText').value = e.text || '';
-    $('pinHint').textContent = e.stretch ? 'Nålen visar sträckans början.' : 'Dra i nålen om bilden är tagen en bit från platsen.';
     fillKonton(); renderPhotos(); fillEntryRoad(e); renderChoices();
     $('sheetEntry').classList.remove('hidden');
     $('sheetEntry').querySelector('.sheet-body').scrollTop = 0;
-    setTimeout(() => {
-      if (!entryMap) {
-        entryMap = L.map('entryMap', { zoomControl: false, attributionControl: false });
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(entryMap);
-        entryMarker = L.marker([0, 0], { draggable: true, icon: PIN }).addTo(entryMap);
-        entryMarker.on('dragend', () => {
-          if (draft.stretch) return;
-          const p = entryMarker.getLatLng(); Object.assign(draft, roadInfoAt(p.lat, p.lng, draft.road)); fillEntryRoad(draft);
-        });
-        entryMap.on('click', ev => { if (draft.stretch) return; entryMarker.setLatLng(ev.latlng); entryMarker.fire('dragend'); });
-      }
-      entryMap.invalidateSize(); entryMap.setView([e.lat, e.lon], 16); entryMarker.setLatLng([e.lat, e.lon]);
-      if (entryMarker.dragging) entryMarker.dragging[draft.stretch ? 'disable' : 'enable']();
-    }, 50);
+    updateLive();
+    setTimeout(placeEntryMap, 60);
+  }
+
+  // ---------- Kartan i formuläret: nålen står still i mitten, man flyttar kartan ----------
+  let emHi = null, emLbl = null, emSilent = false;
+  function ensureEntryMap() {
+    if (entryMap) return;
+    entryMap = L.map('entryMap', { zoomControl: true, attributionControl: false, inertia: false, touchZoom: 'center', scrollWheelZoom: 'center', doubleClickZoom: 'center', preferCanvas: true });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(entryMap);
+    const cv = L.canvas({ padding: 0.3 });
+    for (const r of Engine.roads) L.polyline(Engine.latlngs(r), { renderer: cv, color: COLORS[r.cls], weight: 3, opacity: 0.5, interactive: false }).addTo(entryMap);
+    emHi = L.layerGroup().addTo(entryMap); emLbl = L.layerGroup().addTo(entryMap);
+    entryMap.on('dragend', pinMoved);
+    entryMap.on('zoomend', () => { if (!emSilent) emLabels(); });
+    entryMap.on('click', ev => { entryMap.panTo(ev.latlng); entryMap.once('moveend', pinMoved); });
+    entryMap.on('moveend', emLabels);
+  }
+  function emLabels() {
+    if (!emLbl) return; emLbl.clearLayers();
+    const b = entryMap.getBounds(), used = [];
+    for (const r of Engine.roads) for (const p of Engine.labelPoints(r)) {
+      if (!b.contains(p)) continue;
+      const q = entryMap.latLngToContainerPoint(p);
+      if (used.some(u => Math.abs(u.x - q.x) < 50 && Math.abs(u.y - q.y) < 24)) continue;
+      used.push(q);
+      L.marker(p, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lbl-shield', iconSize: [0, 0], html: `<span class="shield sm ${r.cls}">${r.name}</span>` }) }).addTo(emLbl);
+    }
+  }
+  function emHighlight() {
+    if (!emHi) return; emHi.clearLayers();
+    const r = draft && draft.road && Engine.findRoad(draft.road); if (!r) return;
+    L.polyline(Engine.latlngs(r), { color: '#ffd400', weight: 8, opacity: 0.6, interactive: false }).addTo(emHi);
+    if (draft.till != null && draft.med != null && draft.till !== draft.med)
+      L.polyline(Engine.segment(r, draft.med, draft.till), { color: '#e67e00', weight: 6, dashArray: '2 9', lineCap: 'round', interactive: false }).addTo(emHi);
+  }
+  function placeEntryMap() {
+    if (!draft || $('sheetEntry').classList.contains('hidden')) return;
+    ensureEntryMap(); entryMap.invalidateSize();
+    const ll = draft.lat != null ? [draft.lat, draft.lon] : [map.getCenter().lat, map.getCenter().lng];
+    emSilent = true; entryMap.setView(ll, entryMap.getZoom() && draft.placedOnce ? entryMap.getZoom() : 16, { animate: false }); emSilent = false;
+    draft.placedOnce = true;
+    emHighlight();
+  }
+  function pinMoved() {
+    if (!draft) return;
+    const c = entryMap.getCenter(), sameRoad = draft.road;
+    Object.assign(draft, roadInfoAt(c.lat, c.lng, draft.road, 150), { placed: true, doManual: false });
+    if (draft.road !== sameRoad) draft.till = null;
+    if (draft.snap) { draft.lat = draft.snap[0]; draft.lon = draft.snap[1]; entryMap.panTo(draft.snap, { animate: true, duration: 0.25 }); }
+    fillEntryRoad(draft); emHighlight();
   }
 
   const KRIT = { 'O': 'obs', '1': 'grön', '2': 'gul', '3': 'röd' };
@@ -328,10 +408,11 @@
   $('entrySave').onclick = async () => {
     if (!draft) return;
     readForm();
-    if (!draft.status) return toast('Välj status');
+    if (draft.lat == null) return toast('Väntar på position …');
+    if (!draft.status) { $('statLbl').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('statBox').classList.add('need'); setTimeout(() => $('statBox').classList.remove('need'), 1600); return toast('Välj status'); }
     busy(true, 'Sparar …');
     try {
-      const wmData = { ...draft, kritisk: KRIT[draft.status[0]], kategori: draft.status.replace(/ behöver åtgärdas omgående/, ''), sidaTxt: draft.sida };
+      const wmData = { ...draft, kritisk: KRIT[draft.status[0]], kategori: draft.status.replace(/ behöver åtgärdas omgående/, ''), sidaTxt: draft.sida === 'Båda' ? 'Vä+Hö' : draft.sida };
       const wms = [];
       for (const [i, ph] of draft.photos.entries()) {
         if (draft.photos.length > 1) $('busyText').textContent = `Stämplar bild ${i + 1} av ${draft.photos.length} …`;
@@ -343,53 +424,6 @@
       busy(false);
       await trySync(true);
     } catch (err) { console.error(err); busy(false); toast('Kunde inte spara: ' + err.message, 5000); }
-  };
-
-  // ---------- Mät sträcka / slutsektion ----------
-  // "parked" är en punkt som väntar på sin slutsektion medan man kör. Andra punkter kan tas under tiden.
-  let parked = null;
-  function renderStretch() {
-    $('btnStretch').classList.toggle('active', !!parked);
-    $('btnStretch').textContent = parked ? '■ Slut här' : 'Mät sträcka';
-    $('hud').classList.toggle('stretch', !!parked);
-    $('hudCancel').classList.toggle('hidden', !parked);
-  }
-  function startMeasure(d) {
-    parked = d; renderStretch();
-    toast(`Mäter från väg ${d.road} ${fmtM(d.med)}. Kör till slutet och tryck ■ Slut här. Du kan ta andra punkter under tiden.`, 5000);
-  }
-  $('btnMeasure').onclick = () => {
-    readForm();
-    if (!draft.road || draft.med == null) return toast('Punkten saknar väg');
-    const d = draft; d.stretch = true; draft = null;
-    $('sheetEntry').classList.add('hidden');
-    startMeasure(d);
-  };
-  $('hudCancel').onclick = () => {
-    if (!parked) return;
-    const hasData = parked.photos.length || parked.text || parked.status;
-    if (hasData && !confirm('Avbryta mätningen? Punkten öppnas så att du kan spara den utan slutsektion.')) return;
-    const d = parked; parked = null; renderStretch();
-    if (hasData) showEntry(d);
-  };
-  $('btnStretch').onclick = () => {
-    const hit = fix && Date.now() - fix.t < 30000 && fix.res && fix.res.hit;
-    if (!parked) {
-      if (!hit) return toast('Stå på en statlig väg för att börja mäta', 3500);
-      if (draft && !$('sheetEntry').classList.contains('hidden')) return;
-      return startMeasure({ uid: crypto.randomUUID(), created: Date.now(), text: '', photos: [], sel: 0, status: null, sida: null, konto: '', till: null, stretch: true,
-        road: hit.name, cls: hit.cls, med: hit.med, mot: hit.mot, dist: 0, also: hit.also, lat: fix.lat, lon: fix.lon, E: fix.E, N: fix.N, acc: fix.acc });
-    }
-    const d = parked;
-    if (!hit || hit.name !== d.road) {
-      if (!confirm(`Du står inte på väg ${d.road}. Avsluta ändå? Då skriver du slutsektionen själv.`)) return;
-      parked = null; renderStretch(); return showEntry(d);
-    }
-    parked = null; renderStretch();
-    d.till = hit.med;
-    if (d.till < d.med) { const t = d.med; d.med = d.till; d.till = t; }
-    d.mot = null;
-    showEntry(d);
   };
 
   // ---------- Synk ----------

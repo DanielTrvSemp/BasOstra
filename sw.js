@@ -1,8 +1,8 @@
 // Offline-stöd: appen och vägdatan sparas i telefonen, kartrutor sparas när de visas.
-const VERSION = 'bas-ostra-ark-v3';
+const VERSION = 'bas-ostra-ark-v4';
 const TILES = 'bas-ostra-tiles';
 const MAX_TILES = 6000;
-const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'sheet.js', 'report.js', 'jspdf.umd.min.js', 'engine.js', 'render.js', 'sweref.js', 'roads.js',
+const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'sheet.js', 'report.js', 'jspdf.umd.min.js', 'engine.js', 'render.js', 'sweref.js', 'roads.js', 'do.js',
   'leaflet.js', 'leaflet.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-180.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()

@@ -27,7 +27,6 @@
     </div>
   </div>
   <div id="hudInfo" class="hud-info">Väntar på GPS …</div>
-  <button id="hudCancel" class="hud-cancel hidden">Avbryt mätningen</button>
 </div>
 
 <div class="fabs">
@@ -35,16 +34,12 @@
   <button id="btnSearch" class="fab" title="Sök väg och löpande längd">⌕</button>
   <button id="btnPoints" class="fab" title="Visa punkter från listan">●</button>
   <button id="btnLayers" class="fab on" title="Visa statliga vägar">≡</button>
-  <label for="libInput" class="fab" title="Ny punkt från album">🖼</label>
   <button id="btnSettings" class="fab" title="Inställningar">⚙</button>
 </div>
 
 <div class="bar">
   <button id="btnList" class="bar-btn">Listan <span id="qBadge" class="badge warn hidden">0</span></button>
-  <label class="bar-cam" for="camInput">📷 Ny bild</label>
-  <input id="camInput" type="file" accept="image/*" capture="environment" hidden>
-  <button id="btnStretch" class="bar-btn">Mät sträcka</button>
-  <input id="libInput" type="file" accept="image/*" multiple hidden>
+  <label class="bar-cam" for="addCam" id="btnNew">📷 Ny punkt</label>
 </div>
 
 <!-- Ny punkt -->
@@ -52,33 +47,45 @@
   <div class="sheet-head"><button class="link" data-close>Avbryt</button><b id="entryTitle">Ny punkt</b><button id="entrySave" class="link strong">Spara</button></div>
   <div class="sheet-body">
     <div class="bigimg" id="bigImgBox"><img id="entryImg" class="entry-img" alt=""><button id="bigDel" class="del" title="Ta bort bilden">✕</button></div>
-    <div id="noImg" class="noimg hidden">Ingen bild ännu</div>
+    <label for="addCam" id="noImg" class="noimg hidden">📷 Ta bild</label>
     <div class="photos" id="photoStrip"></div>
     <div class="addph">
       <label for="addCam" class="sec">📷 Lägg till bild</label><input id="addCam" type="file" accept="image/*" capture="environment" hidden>
       <label for="addLib" class="sec">🖼 Från album</label><input id="addLib" type="file" accept="image/*" multiple hidden>
     </div>
-    <div class="entry-road"><span id="entryShield" class="shield none">–</span><div><div id="entryRoadTxt" class="big">–</div><div id="entryMot" class="muted">–</div></div></div>
-    <div class="sek">
-      <label class="fld">Sektion MED<input id="entryMed" inputmode="numeric" autocomplete="off"></label>
-      <label class="fld">Slutsektion (valfritt)<input id="entryTill" inputmode="numeric" placeholder="–" autocomplete="off"></label>
+    <div class="entry-road">
+      <span id="entryShield" class="shield none">–</span>
+      <div class="er-txt"><div id="entryRoadTxt" class="big">–</div><div id="entryMot" class="muted">–</div></div>
+      <label class="do-box" id="doBox"><span>DO</span><select id="entryDo"></select></label>
     </div>
-    <button id="btnMeasure" class="measure">📏 Mät slutsektion – kör till slutet</button>
-    <div class="fld-lbl">Status</div>
+    <p id="doWarn" class="dowarn hidden">Nära gränsen mellan två driftområden – kontrollera DO.</p>
+    <div class="sek">
+      <div class="sek-col">
+        <label class="fld">Start sektion MED<input id="entryMed" inputmode="numeric" autocomplete="off"></label>
+        <button id="btnMinus50" class="mini">−50 m</button>
+      </div>
+      <div class="sek-col">
+        <label class="fld">Slut sektion MED<input id="entryTill" inputmode="numeric" placeholder="Valfritt" autocomplete="off"></label>
+        <button id="btnEndHere" class="mini end">■ Slutpunkt här</button>
+      </div>
+    </div>
+    <p id="liveSek" class="hint live">–</p>
+    <div class="fld-lbl">Arbete / Konto (valfritt)</div>
+    <div class="kq" id="kontoQuick"></div>
+    <select id="entryKonto" class="selbox"><option value="">Annat konto …</option></select>
+    <label class="fld">Vad<textarea id="entryText" rows="3" placeholder="Skriv med egna ord, t.ex. potthål i höger hjulspår"></textarea></label>
+    <div class="fld-lbl">Sida i MED-riktning (valfritt, båda går att välja)</div>
+    <div class="seg2" id="sideBox"><button data-v="Vä">Vänster</button><button data-v="Hö">Höger</button></div>
+    <div class="fld-lbl" id="statLbl">Status</div>
     <div class="stat" id="statBox">
       <button data-s="Observation" class="s-obs">Observation</button>
       <button data-s="1 Ej brådskande" class="s-1"><b>1</b> Ej brådskande</button>
       <button data-s="2 Brådskande >30d" class="s-2"><b>2</b> Brådskande &gt;30 d</button>
       <button data-s="3 Kritiskt behöver åtgärdas omgående" class="s-3"><b>3</b> Kritiskt, omgående</button>
     </div>
-    <label class="fld">Vad<textarea id="entryText" rows="3" placeholder="Skriv med egna ord, t.ex. potthål i höger hjulspår"></textarea></label>
-    <div class="fld-lbl">Sida i MED-riktning (valfritt)</div>
-    <div class="seg2" id="sideBox"><button data-v="Vä">Vänster</button><button data-v="Hö">Höger</button></div>
-    <div class="fld-lbl">Ersättning/reglering (valfritt)</div>
-    <div class="kq" id="kontoQuick"></div>
-    <select id="entryKonto" class="selbox"><option value="">Annat konto …</option></select>
-    <div id="entryMap" class="entry-map"></div>
-    <p class="hint" id="pinHint">Dra i nålen om bilden är tagen en bit från platsen.</p>
+    <div class="fld-lbl">Plats</div>
+    <div class="emap-wrap"><div id="entryMap" class="entry-map"></div><div class="center-pin"></div></div>
+    <p class="hint" id="pinHint">Flytta kartan så att nålen står på rätt plats. Nålen fastnar på närmaste statliga väg.</p>
   </div>
 </div>
 
@@ -126,6 +133,7 @@
 <script src="leaflet.js"></script>
 <script src="sweref.js"></script>
 <script src="roads.js"></script>
+<script src="do.js"></script>
 <script src="engine.js"></script>
 <script src="render.js"></script>
 <script src="jspdf.umd.min.js"></script>

@@ -146,3 +146,23 @@ label.fab { display: flex; align-items: center; justify-content: center; font-si
 .hud-cancel { margin-top: 6px; border: none; background: #fff7ed; color: #9a4b00; border-radius: 8px; padding: 6px 10px; font-weight: 700; font-size: 13px; }
 
 .sheet-body { overflow-x: hidden; }
+/* v4 */
+.entry-road .er-txt { flex: 1; min-width: 0; }
+.do-box { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 2px; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.do-box select { height: 38px; border: 1.5px solid var(--line); border-radius: 9px; background: #fff; font-size: 15px; font-weight: 700; color: var(--ink); padding: 0 6px; text-transform: none; letter-spacing: 0; }
+.dowarn { margin: -4px 2px 0; color: #9a4b00; background: #fff7ed; border-radius: 8px; padding: 6px 9px; font-size: 13px; font-weight: 600; }
+.sek-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.mini { height: 38px; border-radius: 9px; border: 1.5px solid var(--line); background: #fff; font-size: 14px; font-weight: 700; color: var(--ink); }
+.mini.end { border-color: #e67e00; color: #9a4b00; background: #fff7ed; }
+.mini:disabled { opacity: .4; }
+.hint.live { margin: -2px 2px 0; min-height: 1em; font-weight: 600; color: #374151; }
+label.noimg { height: 110px; font-size: 18px; font-weight: 700; color: var(--blue); background: #eef4ff; border: 2px dashed #9dbcf0; cursor: pointer; }
+.emap-wrap { position: relative; }
+.center-pin { position: absolute; left: 50%; top: 50%; width: 30px; height: 40px; margin: -38px 0 0 -15px; z-index: 500; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='40' viewBox='0 0 30 40'%3E%3Cpath d='M15 39 C15 39 3 22 3 14 A12 12 0 0 1 27 14 C27 22 15 39 15 39Z' fill='%23d7261e' stroke='%23fff' stroke-width='2.5'/%3E%3Ccircle cx='15' cy='14' r='4.5' fill='%23fff'/%3E%3C/svg%3E") no-repeat center / contain;
+  filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
+.entry-map { height: 260px; }
+.stat.need { animation: need .4s 3; border-radius: 12px; }
+@keyframes need { 50% { box-shadow: 0 0 0 4px #d7261e; } }
+.addph.nophoto label[for=addCam] { display: none; }
+.addph.nophoto { grid-template-columns: 1fr; }

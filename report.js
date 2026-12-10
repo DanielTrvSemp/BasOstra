@@ -197,10 +197,12 @@
     const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
     const PW = 297, PH = 210, M = 10;
     const today = new Date().toISOString().slice(0, 10);
+    const doCnt = {}; list.forEach(p => { if (p.do) doCnt[p.do] = (doCnt[p.do] || 0) + 1; });
+    const doName = Object.keys(doCnt).sort((a, b) => doCnt[b] - doCnt[a])[0] || 'Östra';
     const header = t => {
       doc.setFillColor(29, 95, 180); doc.rect(0, 0, PW, 13, 'F');
       doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text(t, M, 8.7);
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(`Östra Värmland · ${today}`, PW - M, 8.7, { align: 'right' });
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(`${doName} Värmland · ${today}`, PW - M, 8.7, { align: 'right' });
       doc.setTextColor(20);
     };
 
@@ -228,7 +230,7 @@
 
     // lista
     progress('Skapar listan …');
-    const cols = [['Nr', 10], ['Sektion', 22], ['Till', 16], ['Sida', 10], ['Vad', 70], ['Ersättning/reglering', 58], ['Status', 34], ['Inlagd', 32], ['Bild', 25]];
+    const cols = [['Nr', 10], ['Sektion', 22], ['Till', 16], ['Sida', 10], ['Vad', 70], ['Arbete / Konto', 58], ['Status', 34], ['Inlagd', 32], ['Bild', 25]];
     const drawHead = y => {
       doc.setFillColor(233, 237, 243); doc.rect(M, y, PW - 2 * M, 7, 'F');
       doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); let x = M + 1.5;

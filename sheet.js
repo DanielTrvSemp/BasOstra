@@ -77,7 +77,7 @@
   async function post(p) {
     const c = conn(); if (!c) throw new Error('Inte kopplad');
     const body = {
-      key: c.key, uid: p.uid, tid: p.created, vag: p.road, med: p.med, till: p.till ?? null, sida: p.sida || null,
+      key: c.key, uid: p.uid, tid: p.created, vag: p.road, med: p.med, till: p.till ?? null, sida: p.sida || null, do: p.do || null,
       konto: p.konto || null, status: p.status, vad: p.text || '', av: LS.get('namn', ''), lat: p.lat, lon: p.lon,
       bilder: await Promise.all((p.wms || (p.wm ? [p.wm] : [])).map(toB64)),
       tumme: p.tumme ? await toB64(p.tumme) : null

@@ -143,5 +143,26 @@
     r.labels = out; return out;
   }
 
-  g.Engine = { load, locate, candidates, nearestAny, findRoad, pointAt, segment, latlngs, labelPoints, roads, roadName };
+  // Driftområde (DO) per vägsträcka, framräknat ur Trafikverkets områdeskartor (do.js)
+  function doAt(r, med) {
+    const D = g.ROAD_DO; if (!D || !r) return null;
+    const key = r.n + (r.u ? '.' + r.u : ''), runs = D.roads[key];
+    if (!runs || !runs.length) return null;
+    let v = runs[0][1], dist = Infinity;
+    for (const [m0, i] of runs) { if (med >= m0) v = i; dist = Math.min(dist, Math.abs(med - m0)); }
+    // nära en gräns mellan två områden?
+    const border = runs.length > 1 && runs.slice(1).some(([m0]) => Math.abs(med - m0) < 800);
+    return { name: D.do[v], border };
+  }
+  // DO för en godtycklig position: närmaste statliga väg som har ett DO
+  function doNear(E, N) {
+    for (const rad of [150, 600, 2000, 6000]) {
+      const l = candidates(E, N, rad).filter(c => g.ROAD_DO && g.ROAD_DO.roads[c.road.n + (c.road.u ? '.' + c.road.u : '')]);
+      if (l.length) { const c = l[0]; const d = doAt(c.road, c.med); return d && { ...d, border: d.border || c.d > 300 }; }
+    }
+    return null;
+  }
+  const DO_LIST = () => (g.ROAD_DO ? g.ROAD_DO.do : ['Norra', 'Västra', 'Östra', 'Sydvästra', 'Sydöstra']);
+
+  g.Engine = { load, locate, candidates, nearestAny, findRoad, pointAt, segment, latlngs, labelPoints, roads, roadName, doAt, doNear, DO_LIST };
 })(window);

@@ -160,7 +160,7 @@
     const sub = [e.kategori, fmtTime(e.created), e.mot != null ? `MOT ${fmtM(e.mot)}` : null, e.bildNr || null].filter(Boolean).join('   ·   ');
     ctx.fillText(sub, x2, y);
     y += small * 1.3;
-    ctx.fillText(`N ${Math.round(e.N)}  E ${Math.round(e.E)} (SWEREF 99 TM)`, x, y);
+    ctx.fillText(`N ${Math.round(e.N)}  E ${Math.round(e.E)} (SWEREF 99 TM)` + (e.do ? `   ·   DO ${e.do}` : ''), x, y);
     for (const l of textLines) { y += small * 1.3; ctx.fillText(l, x, y); }
     ctx.shadowBlur = 0;
     // karta i övre högra hörnet
