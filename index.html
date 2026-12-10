@@ -186,18 +186,20 @@
   </div>
 </div>
 
-<div id="sheetSearch" class="sheet small hidden">
+<div id="sheetSearch" class="sheet small top hidden">
   <div class="sheet-head"><button class="link" data-close>Stäng</button><b>Sök position</b><span></span></div>
   <div class="sheet-body">
-    <form id="searchForm" class="row">
-      <input id="searchRoad" placeholder="Väg, t.ex. 63" autocomplete="off">
-      <input id="searchLL" placeholder="Meter (valfritt)" inputmode="numeric" autocomplete="off">
-      <select id="searchDir"><option value="med">MED</option><option value="mot">MOT</option></select>
-      <button class="primary" type="submit">Visa</button>
+    <form id="searchForm" class="search-grid">
+      <label class="fld">Väg<input id="searchRoad" placeholder="t.ex. 63" inputmode="decimal" autocomplete="off"></label>
+      <label class="fld">Meter (valfritt)<input id="searchLL" placeholder="t.ex. 12500" inputmode="numeric" autocomplete="off"></label>
+      <div class="seg2" id="searchDirSeg"><button type="button" data-v="med" class="sel">MED</button><button type="button" data-v="mot">MOT</button></div>
+      <select id="searchDir" hidden><option value="med">MED</option><option value="mot">MOT</option></select>
+      <button class="primary" type="submit">Visa på kartan</button>
     </form>
     <div id="searchResult" class="muted"></div>
   </div>
 </div>
+
 
 <div id="busy" class="busy hidden"><div><div class="spin"></div><div id="busyText">Arbetar …</div></div></div>
 <div id="toast" class="toast hidden"></div>

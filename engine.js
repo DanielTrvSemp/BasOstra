@@ -149,11 +149,13 @@
     const out = [], len = r.lm, step = 1500;
     const marks = len < step ? [len / 2] : [];
     for (let s = step / 2; s < len; s += step) marks.push(s);
+    const meds = [];
     for (const s of marks) {
-      const p = pointAt(r, s, 'med'); if (p) out.push(Sweref.toWgs(p.E, p.N));
+      const p = pointAt(r, s, 'med'); if (p) { out.push(Sweref.toWgs(p.E, p.N)); meds.push(s); }
     }
-    r.labels = out; return out;
+    r.labels = out; r.labelM = meds; return out;
   }
+  function labelMeds(r) { labelPoints(r); return r.labelM; }
 
   // Driftområde (DO) per vägsträcka, framräknat ur Trafikverkets områdeskartor (do.js)
   function doAt(r, med) {
@@ -176,5 +178,5 @@
   }
   const DO_LIST = () => (g.ROAD_DO ? g.ROAD_DO.do : ['Norra', 'Västra', 'Östra', 'Sydvästra', 'Sydöstra']);
 
-  g.Engine = { load, locate, candidates, nearestAny, findRoad, pointAt, segment, latlngs, labelPoints, roads, roadName, doAt, doNear, DO_LIST, nearestOn };
+  g.Engine = { load, locate, candidates, nearestAny, findRoad, pointAt, segment, latlngs, labelPoints, labelMeds, roads, roadName, doAt, doNear, DO_LIST, nearestOn };
 })(window);

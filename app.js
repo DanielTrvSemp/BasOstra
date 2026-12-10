@@ -44,13 +44,18 @@
   }
 
   // ---------- Kartlager ----------
-  const LAGER = { punkter: Ark.LS.get('lgPunkter', 'av'), vagar: Ark.LS.get('lgVagar', Ark.LS.get('roads', true) ? 'nummer' : 'av'), granser: Ark.LS.get('lgGranser', 'pa') };
+  // Vägnummer är alltid valt när appen startar. Vägklass och belagd/grus gäller tills appen stängs.
+  const LAGER = { punkter: Ark.LS.get('lgPunkter', 'av'), vagar: 'nummer', granser: Ark.LS.get('lgGranser', 'pa'),
+    framhav: Ark.LS.get('lgFramhav', 'av'),          // förslag: vägarna i valt driftområde framhävs, övriga tonas ner
+    klasstext: Ark.LS.get('lgKlasstext', false),      // förslag: liten kursiv vägklass under vägskylten vid inzoomning
+    hudklass: Ark.LS.get('lgHudklass', false) };      // förslag: vägklass i rutan högst upp
   const roadLayer = L.layerGroup(), labelLayer = L.layerGroup().addTo(map), hiLayer = L.layerGroup().addTo(map);
   const pointsLayer = L.layerGroup(), granserLayer = L.layerGroup();
   let byggdVagar = null;
   function buildRoads() {
-    if (byggdVagar === LAGER.vagar) return;
-    roadLayer.clearLayers(); byggdVagar = LAGER.vagar;
+    const nyckel = LAGER.vagar + '|' + LAGER.framhav;
+    if (byggdVagar === nyckel) return;
+    roadLayer.clearLayers(); byggdVagar = nyckel;
     for (const r of Engine.roads) {
       const w = r.cls === 'l' ? 3 : 4;
       if (LAGER.vagar === 'klass' || LAGER.vagar === 'slitlager') {
@@ -58,6 +63,13 @@
         if (!runs.length) L.polyline(Engine.latlngs(r), { renderer: canvasR, color: '#9ca3af', weight: w, opacity: 0.5, interactive: false }).addTo(roadLayer);
         for (const [a, b, v] of runs) L.polyline(Engine.segment(r, a, b), { renderer: canvasR, color: (kk === 'k' ? VK_COLOR : SL_COLOR)[v] || '#9ca3af', weight: w + 0.5, opacity: 0.75,
           dashArray: kk === 's' && v === 2 ? '7 5' : null, interactive: false }).addTo(roadLayer);
+      } else if (LAGER.framhav !== 'av' && window.ROAD_DO) {
+        const runs = (ROAD_DO.roads[vdKey(r)] || []).map(([m0, i], j, a) => [m0, j + 1 < a.length ? a[j + 1][0] : r.lm, ROAD_DO.do[i]]);
+        if (!runs.length) L.polyline(Engine.latlngs(r), { renderer: canvasR, color: COLORS[r.cls], weight: w, opacity: 0.15, interactive: false }).addTo(roadLayer);
+        for (const [a, b, d] of runs) {
+          const in_ = d === LAGER.framhav;
+          L.polyline(Engine.segment(r, a, Math.min(b, r.lm)), { renderer: canvasR, color: COLORS[r.cls], weight: in_ ? w + 1 : w - 0.5, opacity: in_ ? 0.8 : 0.15, interactive: false }).addTo(roadLayer);
+        }
       } else L.polyline(Engine.latlngs(r), { renderer: canvasR, color: COLORS[r.cls], weight: w, opacity: 0.55, interactive: false }).addTo(roadLayer);
     }
   }
@@ -74,8 +86,7 @@
       granserByggda = true;
       map.createPane('granser').style.zIndex = 420;   // ovanför vägarna, under punkterna
       const cv = L.canvas({ pane: 'granser', padding: 0.3 }), lines = G.inre.concat([G.lan]);
-      for (const l of lines) L.polyline(l, { renderer: cv, color: '#fff', weight: 7, opacity: 0.8, interactive: false, lineJoin: 'round' }).addTo(granserLayer);
-      for (const l of lines) L.polyline(l, { renderer: cv, color: '#d7261e', weight: 3.5, opacity: 0.95, dashArray: '14 7', lineCap: 'butt', interactive: false, lineJoin: 'round' }).addTo(granserLayer);
+      for (const l of lines) L.polyline(l, { renderer: cv, color: '#d7261e', weight: 1.6, opacity: 0.7, dashArray: '8 5', lineCap: 'butt', interactive: false, lineJoin: 'round' }).addTo(granserLayer);
     }
     LAGER.granser === 'pa' ? granserLayer.addTo(map) : map.removeLayer(granserLayer);
     updateDoLabels();
@@ -94,12 +105,15 @@
     const order = Engine.roads.slice().sort((a, c) => (a.cls === 'l') - (c.cls === 'l'));
     for (const r of order) {
       if (r.cls === 'l' && z < 11) continue;
+      const meds = Engine.labelMeds(r);
       Engine.labelPoints(r).forEach((p, i) => {
         if (i % step || !b.contains(p)) return;
         const q = map.latLngToContainerPoint(p);
         if (used.some(u => Math.abs(u.x - q.x) < 56 && Math.abs(u.y - q.y) < 26)) return;
         used.push(q);
-        L.marker(p, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lbl-shield', iconSize: [0, 0], html: `<span class="shield sm ${r.cls}">${r.name}</span>` }) }).addTo(labelLayer);
+        const k = LAGER.klasstext && z >= 12 ? vagdata(r, meds[i]).k : null;
+        L.marker(p, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lbl-shield', iconSize: [0, 0],
+          html: `<span class="shield sm ${r.cls}">${r.name}</span>` + (k ? `<em class="lbl-klass">klass ${k}</em>` : '') }) }).addTo(labelLayer);
       });
     }
   }
@@ -205,6 +219,7 @@
       $('hudMot').innerHTML = 'MOT <b>' + fmtM(hit.mot) + '</b>';
       $('hudDir').textContent = dirText;
       const parts = [`${Math.round(hit.d)} m från vägen`, `GPS ±${Math.round(fix.acc)} m`];
+      if (LAGER.hudklass) { const vt = vdText(Engine.findRoad(hit.name), hit.med); if (vt) parts.unshift(vt); }
       if (hit.also && hit.also.length) parts.unshift('Även väg ' + hit.also.join(', '));
       $('hudInfo').textContent = parts.join(' · ');
       highlight(hit.road);
@@ -944,9 +959,13 @@
   // ---------- Sök ----------
   const searchLayer = L.layerGroup().addTo(map);
   $('btnSearch').onclick = () => { $('sheetSearch').classList.remove('hidden'); setTimeout(() => $('searchRoad').focus(), 100); };
+  document.querySelectorAll('#searchDirSeg button').forEach(b => b.onclick = () => {
+    $('searchDir').value = b.dataset.v; document.querySelectorAll('#searchDirSeg button').forEach(x => x.classList.toggle('sel', x === b));
+  });
   $('searchForm').onsubmit = ev => {
     ev.preventDefault();
-    const r = Engine.findRoad($('searchRoad').value), out = $('searchResult');
+    document.activeElement && document.activeElement.blur();
+    const r = Engine.findRoad($('searchRoad').value.trim().replace(',', '.')), out = $('searchResult');
     if (!r) { out.textContent = 'Hittar ingen statlig väg med det numret i Värmland.'; return; }
     searchLayer.clearLayers(); follow = false; $('btnFollow').classList.remove('on');
     const llTxt = $('searchLL').value.replace(/[^\d]/g, '');

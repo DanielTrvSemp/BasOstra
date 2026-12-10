@@ -254,3 +254,12 @@ label.noimg { height: 110px; font-size: 18px; font-weight: 700; color: var(--blu
 .pk-foot .primary:disabled { background: #9ca3af; }
 #ptPick { height: 44px; font-size: 15px; }
 .pop-open { padding: 6px 0 0; font-size: 14px; font-weight: 700; }
+/* v9 */
+.sheet.small.top { inset: 0 0 auto 0; max-height: 80%; border-radius: 0 0 16px 16px; box-shadow: 0 6px 24px rgba(0,0,0,.25); padding-top: var(--st); }
+.search-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.search-grid input { width: 100%; min-width: 0; }
+.search-grid .seg2 { align-self: stretch; }
+.search-grid .primary { grid-column: 1 / -1; }
+.lbl-klass { position: absolute; left: 0; top: 14px; transform: translateX(-50%); white-space: nowrap; font-size: 11px; font-style: italic; font-weight: 600; color: #374151;
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 4px #fff; pointer-events: none; }
+.do-lbl span { font-size: 12px; opacity: .7; }
