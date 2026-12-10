@@ -45,79 +45,138 @@
 
   // ---------- Kartlager ----------
   // Vägnummer är alltid valt när appen startar. Vägklass och belagd/grus gäller tills appen stängs.
-  const LAGER = { punkter: Ark.LS.get('lgPunkter', 'av'), vagar: 'nummer', granser: Ark.LS.get('lgGranser', 'pa'),
-    framhav: Ark.LS.get('lgFramhav', 'av'),          // förslag: vägarna i valt driftområde framhävs, övriga tonas ner
-    klasstext: Ark.LS.get('lgKlasstext', false),      // förslag: liten kursiv vägklass under vägskylten vid inzoomning
-    hudklass: Ark.LS.get('lgHudklass', false) };      // förslag: vägklass i rutan högst upp
+  // Mitt driftområde (sparas i telefonen) framhäver områdets vägar och styr vilka punkter som visas.
+  let gammalPunkt = Ark.LS.get('lgPunkter', 'av');
+  if (Engine.DO_LIST().includes(gammalPunkt)) { if (!Ark.LS.get('mittDo', null)) Ark.LS.set('mittDo', gammalPunkt); gammalPunkt = 'mitt'; Ark.LS.set('lgPunkter', 'mitt'); }
+  const LAGER = { punkter: gammalPunkt, vagar: 'nummer', granser: Ark.LS.get('lgGranser', 'pa'), mitt: Ark.LS.get('mittDo', 'av') };
   const roadLayer = L.layerGroup(), labelLayer = L.layerGroup().addTo(map), hiLayer = L.layerGroup().addTo(map);
   const pointsLayer = L.layerGroup(), granserLayer = L.layerGroup();
+  // Linjebredd och synlighet efter zoom: tunnt och lugnt på översikt, småvägar först när man zoomar in
+  function vagStil(o, z) {
+    const huvud = o._k !== 'l';
+    let w = z <= 8 ? (huvud ? 1.6 : 0) : z === 9 ? (huvud ? 2 : 1) : z === 10 ? (huvud ? 2.5 : 1.5) : z === 11 ? (huvud ? 3 : 2.2) : (huvud ? 4 : 3);
+    let op = z <= 9 ? (huvud ? 0.6 : 0.45) : 0.6;
+    if (o._mode === 'data') { w += w ? 0.5 : 0; op = Math.min(0.85, op + 0.15); if (o._saknas) op = 0.35; }
+    if (o._in === true) { w += w ? 0.5 : 0; op = 0.85; }
+    if (o._in === false) { w = Math.max(w - 0.5, 0); op = 0.15; }
+    return { weight: w, opacity: w ? op : 0 };
+  }
+  const vag = (ll, o) => L.polyline(ll, Object.assign({ renderer: canvasR, interactive: false }, o, vagStil(o, map.getZoom()))).addTo(roadLayer);
   let byggdVagar = null;
   function buildRoads() {
-    const nyckel = LAGER.vagar + '|' + LAGER.framhav;
+    const nyckel = LAGER.vagar + '|' + LAGER.mitt;
     if (byggdVagar === nyckel) return;
     roadLayer.clearLayers(); byggdVagar = nyckel;
     for (const r of Engine.roads) {
-      const w = r.cls === 'l' ? 3 : 4;
+      const k = r.cls === 'l' ? 'l' : 'p';
       if (LAGER.vagar === 'klass' || LAGER.vagar === 'slitlager') {
         const kk = LAGER.vagar === 'klass' ? 'k' : 's', runs = runsOf(r, kk);
-        if (!runs.length) L.polyline(Engine.latlngs(r), { renderer: canvasR, color: '#9ca3af', weight: w, opacity: 0.5, interactive: false }).addTo(roadLayer);
-        for (const [a, b, v] of runs) L.polyline(Engine.segment(r, a, b), { renderer: canvasR, color: (kk === 'k' ? VK_COLOR : SL_COLOR)[v] || '#9ca3af', weight: w + 0.5, opacity: 0.75,
-          dashArray: kk === 's' && v === 2 ? '7 5' : null, interactive: false }).addTo(roadLayer);
-      } else if (LAGER.framhav !== 'av' && window.ROAD_DO) {
+        if (!runs.length) vag(Engine.latlngs(r), { color: '#9ca3af', _k: k, _mode: 'data', _saknas: true });
+        for (const [a, b, v] of runs) vag(Engine.segment(r, a, b), { color: (kk === 'k' ? VK_COLOR : SL_COLOR)[v] || '#9ca3af', _k: k, _mode: 'data', dashArray: kk === 's' && v === 2 ? '7 5' : null });
+      } else if (LAGER.mitt !== 'av' && window.ROAD_DO) {
         const runs = (ROAD_DO.roads[vdKey(r)] || []).map(([m0, i], j, a) => [m0, j + 1 < a.length ? a[j + 1][0] : r.lm, ROAD_DO.do[i]]);
-        if (!runs.length) L.polyline(Engine.latlngs(r), { renderer: canvasR, color: COLORS[r.cls], weight: w, opacity: 0.15, interactive: false }).addTo(roadLayer);
-        for (const [a, b, d] of runs) {
-          const in_ = d === LAGER.framhav;
-          L.polyline(Engine.segment(r, a, Math.min(b, r.lm)), { renderer: canvasR, color: COLORS[r.cls], weight: in_ ? w + 1 : w - 0.5, opacity: in_ ? 0.8 : 0.15, interactive: false }).addTo(roadLayer);
-        }
-      } else L.polyline(Engine.latlngs(r), { renderer: canvasR, color: COLORS[r.cls], weight: w, opacity: 0.55, interactive: false }).addTo(roadLayer);
+        if (!runs.length) vag(Engine.latlngs(r), { color: COLORS[r.cls], _k: k, _in: false });
+        for (const [a, b, d] of runs) vag(Engine.segment(r, a, Math.min(b, r.lm)), { color: COLORS[r.cls], _k: k, _in: d === LAGER.mitt });
+      } else vag(Engine.latlngs(r), { color: COLORS[r.cls], _k: k });
     }
   }
+  function styleRoads() { const z = map.getZoom(); roadLayer.eachLayer(l => l.setStyle(vagStil(l.options, z))); }
   const showRoadsOn = () => LAGER.vagar !== 'av';
   function applyRoads() {
     if (showRoadsOn()) { buildRoads(); roadLayer.addTo(map); } else map.removeLayer(roadLayer);
     updateLabels(); renderLegend();
   }
-  // Driftområdesgränser: tydlig röd linje med vit kant under, namn på områdena vid översiktszoom
+  // Driftområdesgränser: smal röd streckad linje i eget lager ovanför vägarna
   let granserByggda = false;
+  const gransStil = z => z <= 9 ? { weight: 1.2, opacity: 0.6, dashArray: '6 4' } : { weight: 1.6, opacity: 0.7, dashArray: '8 5' };
   function applyGranser() {
     const G = window.DO_GRANSER;
     if (!granserByggda && G) {
       granserByggda = true;
-      map.createPane('granser').style.zIndex = 420;   // ovanför vägarna, under punkterna
-      const cv = L.canvas({ pane: 'granser', padding: 0.3 }), lines = G.inre.concat([G.lan]);
-      for (const l of lines) L.polyline(l, { renderer: cv, color: '#d7261e', weight: 1.6, opacity: 0.7, dashArray: '8 5', lineCap: 'butt', interactive: false, lineJoin: 'round' }).addTo(granserLayer);
+      map.createPane('granser').style.zIndex = 420;
+      const cv = L.canvas({ pane: 'granser', padding: 0.3 });
+      for (const l of G.inre.concat([G.lan])) L.polyline(l, Object.assign({ renderer: cv, color: '#d7261e', lineCap: 'butt', interactive: false, lineJoin: 'round' }, gransStil(map.getZoom()))).addTo(granserLayer);
     }
     LAGER.granser === 'pa' ? granserLayer.addTo(map) : map.removeLayer(granserLayer);
-    updateDoLabels();
+    updateOrter();
   }
-  const doLabelLayer = L.layerGroup().addTo(map);
-  function updateDoLabels() {
-    doLabelLayer.clearLayers();
-    const G = window.DO_GRANSER; if (!G || LAGER.granser !== 'pa' || map.getZoom() > 10) return;
-    for (const e of G.etiketter) L.marker([e.lat, e.lon], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'do-lbl', iconSize: [0, 0], html: `<span>${e.namn}</span>` }) }).addTo(doLabelLayer);
-  }
-  function updateLabels() {
-    labelLayer.clearLayers();
-    const z = map.getZoom(); if (!showRoadsOn() || z < 9) return;
-    const b = map.getBounds().pad(0.05), used = [];
-    const step = z >= 13 ? 1 : z === 12 ? 2 : z === 11 ? 4 : z === 10 ? 8 : 16;
+  // Ortnamn efter storlek ovanpå vägarna: Karlstad alltid, kommunhuvudorter från zoom 8, mindre orter vid inzoomning.
+  // Från zoom 11 räcker bakgrundskartans egna namn. Driftområdenas namn bara på översikt.
+  map.createPane('orter').style.zIndex = 460;
+  const orterLayer = L.layerGroup().addTo(map);
+  const ORT_MINZ = { 1: 6, 2: 8, 3: 9, 4: 10 };
+  // Vägklass som kursiv text i vägens sträck bredvid skylten, följer vägens kurva (från zoom 12)
+  const klassSvg = L.svg({ pane: 'orter', padding: 0.5 });
+  const klassLayer = L.layerGroup().addTo(map);
+  let klassText = [], klassN = 0;
+  // Alla texter på kartan placeras i prioritetsordning så att inget hamnar ovanpå något annat:
+  // ortnamn → driftområdesnamn → vägskyltar → vägklass.
+  function placeLabels() {
+    orterLayer.clearLayers(); labelLayer.clearLayers(); klassLayer.clearLayers(); klassText.splice(0).forEach(t => t.remove());
+    const z = map.getZoom(), b = map.getBounds().pad(0.08), used = [];
+    const ledig = (q, w, h, m = 4) => !used.some(u => Math.abs(u.x - q.x) < (u.w + w) / 2 + m && Math.abs(u.y - q.y) < (u.h + h) / 2 + m);
+    const ta = (q, w, h) => used.push({ x: q.x, y: q.y, w, h });
+    // ortnamn
+    if (z <= 10) for (const [namn, lat, lon, t, inne] of window.ORTER || []) {
+      if (z < ORT_MINZ[t] + (inne ? 0 : 1) || !b.contains([lat, lon])) continue;
+      const fs = t === 1 ? 15 : t === 2 ? 13 : t === 3 ? 12 : 11, w = namn.length * fs * 0.62, h = fs + 4, q = map.latLngToContainerPoint([lat, lon]);
+      if (!ledig(q, w, h)) continue; ta(q, w, h);
+      L.marker([lat, lon], { pane: 'orter', interactive: false, keyboard: false, icon: L.divIcon({ className: 'ort-lbl', iconSize: [0, 0], html: `<span class="t${t}${inne ? '' : ' ute'}">${namn}</span>` }) }).addTo(orterLayer);
+    }
+    // driftområdenas namn på översikt
+    const G = window.DO_GRANSER;
+    if (G && LAGER.granser === 'pa' && z <= 9) for (const e of G.etiketter) {
+      const q = map.latLngToContainerPoint([e.lat, e.lon]), w = e.namn.length * 10, h = 16;
+      if (!b.contains([e.lat, e.lon]) || !ledig(q, w, h)) continue; ta(q, w, h);
+      L.marker([e.lat, e.lon], { pane: 'orter', interactive: false, keyboard: false, icon: L.divIcon({ className: 'do-lbl', iconSize: [0, 0], html: `<span>${e.namn}</span>` }) }).addTo(orterLayer);
+    }
+    // vägskyltar och vägklass
+    if (!showRoadsOn() || z < 9) return;
+    const step = z >= 13 ? 1 : z === 12 ? 2 : z === 11 ? 4 : z === 10 ? 8 : 24;
     const order = Engine.roads.slice().sort((a, c) => (a.cls === 'l') - (c.cls === 'l'));
+    const klassJobb = [];
     for (const r of order) {
       if (r.cls === 'l' && z < 11) continue;
       const meds = Engine.labelMeds(r);
       Engine.labelPoints(r).forEach((p, i) => {
         if (i % step || !b.contains(p)) return;
-        const q = map.latLngToContainerPoint(p);
-        if (used.some(u => Math.abs(u.x - q.x) < 56 && Math.abs(u.y - q.y) < 26)) return;
-        used.push(q);
-        const k = LAGER.klasstext && z >= 12 ? vagdata(r, meds[i]).k : null;
-        L.marker(p, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lbl-shield', iconSize: [0, 0],
-          html: `<span class="shield sm ${r.cls}">${r.name}</span>` + (k ? `<em class="lbl-klass">klass ${k}</em>` : '') }) }).addTo(labelLayer);
+        const q = map.latLngToContainerPoint(p), w = 18 + String(r.name).length * 9;
+        if (!ledig(q, w, 22, 6)) return; ta(q, w, 22);
+        L.marker(p, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lbl-shield', iconSize: [0, 0], html: `<span class="shield sm ${r.cls}">${r.name}</span>` }) }).addTo(labelLayer);
+        if (z >= 12) klassJobb.push([r, meds[i]]);
       });
     }
+    for (const [r, m] of klassJobb) klassLangsVag(r, m, ledig, ta);
   }
-  map.on('moveend zoomend', () => { updateLabels(); updateDoLabels(); });
+  function klassLangsVag(r, med, ledig, ta) {
+    const d = vagdata(r, med); if (!d.k) return;
+    const z = map.getZoom(), mpp = 156543.03 * Math.cos(map.getCenter().lat * Math.PI / 180) / Math.pow(2, z);
+    for (const sida of [1, -1]) {   // helst efter skylten, annars före
+      let a = med + sida * 30 * mpp, b = med + sida * 100 * mpp; if (a > b) [a, b] = [b, a];
+      if (a < 0 || b > r.lm || vagdata(r, (a + b) / 2).k !== d.k) continue;
+      let ll = Engine.segment(r, a, b); if (!ll || ll.length < 2) continue;
+      // ruta runt textens verkliga sträckning på skärmen, så att två texter aldrig hamnar på varandra
+      const pts = ll.map(x => map.latLngToContainerPoint(x)), xs = pts.map(q => q.x), ys = pts.map(q => q.y);
+      const box = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 },
+        bw = Math.max(...xs) - Math.min(...xs) + 12, bh = Math.max(...ys) - Math.min(...ys) + 12;
+      if (!ledig(box, bw, bh, 2)) continue; ta(box, bw, bh);
+      const p0 = map.latLngToLayerPoint(ll[0]), p1 = map.latLngToLayerPoint(ll[ll.length - 1]);
+      if (p1.x < p0.x) ll = ll.slice().reverse();   // texten läses alltid från vänster
+      const line = L.polyline(ll, { renderer: klassSvg, stroke: true, opacity: 0, weight: 1, interactive: false }).addTo(klassLayer);
+      const id = 'kl' + (++klassN); line._path.setAttribute('id', id);
+      const NS = 'http://www.w3.org/2000/svg', t = document.createElementNS(NS, 'text'), tp = document.createElementNS(NS, 'textPath');
+      t.setAttribute('class', 'klass-txt'); tp.setAttribute('href', '#' + id); tp.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', '#' + id);
+      tp.setAttribute('startOffset', '50%'); tp.setAttribute('text-anchor', 'middle');
+      tp.textContent = 'klass ' + d.k; t.appendChild(tp);
+      line._path.parentNode.appendChild(t); klassText.push(t);
+      return;
+    }
+  }
+  const updateLabels = placeLabels, updateOrter = placeLabels;
+  function zoomKlass() { map.getContainer().classList.toggle('z-oversikt', map.getZoom() <= 10); }
+  map.on('zoomend', () => { styleRoads(); granserLayer.eachLayer(l => l.setStyle(gransStil(map.getZoom()))); zoomKlass(); });
+  map.on('moveend zoomend', placeLabels);
+  zoomKlass();
   const LEGEND = {
     nummer: [['#1a7f3c', 'Europaväg'], ['#1d5fb4', 'Väg 1–499'], ['#c2410c', 'Väg 500 och uppåt']],
     klass: [[VK_COLOR[1], 'Vägklass 1'], [VK_COLOR[2], 'Vägklass 2'], [VK_COLOR[3], 'Vägklass 3'], [VK_COLOR[4], 'Vägklass 4'], [VK_COLOR[5], 'Vägklass 5'], ['#9ca3af', 'Uppgift saknas']],
@@ -125,17 +184,21 @@
   };
   function renderLegend() {
     const l = LEGEND[LAGER.vagar];
-    $('lgLegend').innerHTML = l ? l.map(([c, t, dash]) => `<span><i style="background:${dash ? `repeating-linear-gradient(90deg,${c} 0 7px,transparent 7px 11px)` : c}"></i>${t}</span>`).join('') + (LAGER.vagar !== 'nummer' ? '<small>Källa: PMSv4</small>' : '') : '';
+    $('lgLegend').innerHTML = l ? l.map(([c, t, dash]) => `<span><i style="background:${dash ? `repeating-linear-gradient(90deg,${c} 0 7px,transparent 7px 11px)` : c}"></i>${t}</span>`).join('') + (LAGER.vagar !== 'nummer' ? '<small>Källa: PMSv4. Vägnummer väljs igen nästa gång appen öppnas.</small>' : '') : '';
   }
   function chips(el, opts, cur, set) {
     $(el).innerHTML = opts.map(([v, t]) => `<button data-v="${v}" class="${v === cur ? 'sel' : ''}">${t}</button>`).join('');
     $(el).querySelectorAll('button').forEach(b => b.onclick = () => set(b.dataset.v));
   }
   function renderLayers() {
-    chips('lgPoints', [['av', 'Av'], ['alla', 'Alla']].concat(Engine.DO_LIST().map(d => [d, d])), LAGER.punkter, async v => { LAGER.punkter = v; Ark.LS.set('lgPunkter', v); renderLayers(); await applyPoints(); });
-    chips('lgRoads', [['av', 'Av'], ['nummer', 'Vägnummer'], ['klass', 'Vägklass'], ['slitlager', 'Belagd / grus']], LAGER.vagar, v => { LAGER.vagar = v; Ark.LS.set('lgVagar', v); renderLayers(); applyRoads(); });
+    chips('lgMitt', [['av', 'Inget']].concat(Engine.DO_LIST().map(d => [d, d])), LAGER.mitt, async v => {
+      LAGER.mitt = v; Ark.LS.set('mittDo', v); if (v === 'av' && LAGER.punkter === 'mitt') { LAGER.punkter = 'alla'; Ark.LS.set('lgPunkter', 'alla'); }
+      renderLayers(); applyRoads(); if (LAGER.punkter !== 'av') await applyPoints();
+    });
+    chips('lgPoints', [['av', 'Av']].concat(LAGER.mitt !== 'av' ? [['mitt', LAGER.mitt]] : []).concat([['alla', 'Alla områden']]), LAGER.punkter, async v => { LAGER.punkter = v; Ark.LS.set('lgPunkter', v); renderLayers(); await applyPoints(); });
+    chips('lgRoads', [['nummer', 'Vägnummer'], ['klass', 'Vägklass'], ['slitlager', 'Belagd / grus'], ['av', 'Av']], LAGER.vagar, v => { LAGER.vagar = v; renderLayers(); applyRoads(); });
     chips('lgDo', [['pa', 'Visa'], ['av', 'Dölj']], LAGER.granser, v => { LAGER.granser = v; Ark.LS.set('lgGranser', v); renderLayers(); applyGranser(); });
-    $('btnLayers').classList.toggle('on', LAGER.punkter !== 'av');
+    $('btnLayers').classList.toggle('on', LAGER.punkter !== 'av' || LAGER.mitt !== 'av');
   }
   $('btnLayers').onclick = () => { renderLayers(); renderLegend(); $('sheetLayers').classList.remove('hidden'); };
   applyRoads(); applyGranser(); renderLayers();
@@ -157,7 +220,7 @@
     for (const p of list) {
       const st = (p.status || '').trim(), k = st[0] || 'O';
       if (k === '4' || k === '5') continue;
-      if (LAGER.punkter !== 'alla' && (p.do || 'Östra') !== LAGER.punkter) continue;
+      if (LAGER.punkter === 'mitt' && (p.do || 'Östra') !== LAGER.mitt) continue;
       const r = p.vag && Engine.findRoad(p.vag), med = parseInt(String(p.med || '').replace(/\D/g, ''), 10);
       const pt = r && !isNaN(med) ? Engine.pointAt(r, Math.min(med, r.lm), 'med') : null;
       if (!pt) { noPos++; continue; }
@@ -171,7 +234,7 @@
       shown++;
     }
     pointsLayer.addTo(map);
-    if (!quiet) toast(`${shown} öppna punkter i ${LAGER.punkter === 'alla' ? 'alla driftområden' : LAGER.punkter}` + (noPos ? ` · ${noPos} saknar sektion (öppna dem i listan)` : ''), 4000);
+    if (!quiet) toast(`${shown} öppna punkter i ${LAGER.punkter === 'alla' ? 'alla driftområden' : LAGER.mitt}` + (noPos ? ` · ${noPos} saknar sektion (öppna dem i listan)` : ''), 4000);
   }
   map.on('popupopen', ev => {
     const b = ev.popup.getElement().querySelector('.pop-open');
@@ -219,7 +282,7 @@
       $('hudMot').innerHTML = 'MOT <b>' + fmtM(hit.mot) + '</b>';
       $('hudDir').textContent = dirText;
       const parts = [`${Math.round(hit.d)} m från vägen`, `GPS ±${Math.round(fix.acc)} m`];
-      if (LAGER.hudklass) { const vt = vdText(Engine.findRoad(hit.name), hit.med); if (vt) parts.unshift(vt); }
+      { const vt = vdText(Engine.findRoad(hit.name), hit.med); if (vt) parts.unshift(vt); }
       if (hit.also && hit.also.length) parts.unshift('Även väg ' + hit.also.join(', '));
       $('hudInfo').textContent = parts.join(' · ');
       highlight(hit.road);
@@ -636,7 +699,7 @@
   const doOf = p => p.do || 'Östra';
   // Senast valda driftområde på den här enheten, annars där man står
   function myDo() {
-    const valt = Ark.LS.get('listDo', null); if (valt) return valt;
+    const valt = Ark.LS.get('listDo', null) || (LAGER.mitt !== 'av' ? LAGER.mitt : null); if (valt) return valt;
     const d = fix && Date.now() - fix.t < 120000 ? Engine.doNear(fix.E, fix.N) : null;
     return (d && d.name) || 'Östra';
   }
