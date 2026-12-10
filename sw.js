@@ -1,5 +1,5 @@
 // Offline-stöd: appen och vägdatan sparas i telefonen, kartrutor sparas när de visas.
-const VERSION = 'bas-ostra-ark-v10';
+const VERSION = 'bas-ostra-ark-v10b';
 const TILES = 'bas-ostra-tiles';
 const MAX_TILES = 6000;
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'sheet.js', 'report.js', 'jspdf.umd.min.js', 'engine.js', 'render.js', 'sweref.js', 'roads.js', 'do.js',
@@ -20,15 +20,15 @@ self.addEventListener('fetch', e => {
     e.respondWith(caches.open(TILES).then(async c => {
       const hit = await c.match(e.request.url); if (hit) return hit;
       try {
-        const res = await fetch(e.request.url, { mode: osm ? 'cors' : 'no-cors', credentials: 'omit' });
-        if (res.ok || res.type === 'opaque') { c.put(e.request.url, res.clone()); trimTiles(); }
+        const res = await fetch(e.request.url, { mode: 'cors', credentials: 'omit' });
+        if (res.ok) { c.put(e.request.url, res.clone()); trimTiles(); }
         return res;
-      } catch (err) { return Response.error(); }
+      } catch (err) { return fetch(e.request).catch(() => Response.error()); }
     }));
     return;
   }
   if (url.origin === location.origin && e.request.method === 'GET') {
-    e.respondWith(fetch(e.request).then(res => {
+    e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(res => {
       if (res.ok) { const cl = res.clone(); caches.open(VERSION).then(c => c.put(e.request, cl)); }
       return res;
     }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));
