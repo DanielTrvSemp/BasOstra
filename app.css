@@ -264,7 +264,7 @@ label.noimg { height: 110px; font-size: 18px; font-weight: 700; color: var(--blu
   text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 4px #fff; pointer-events: none; }
 .do-lbl span { font-size: 12px; opacity: .7; }
 /* v10: lugnare översikt, ortnamn, vägklass i vägen */
-.z-oversikt .leaflet-tile-pane { filter: saturate(.55) brightness(1.04); }
+.bg-osm.z-oversikt .leaflet-tile-pane { filter: saturate(.55) brightness(1.04); }
 .ort-lbl span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none; color: #1f2937; font-weight: 700;
   text-shadow: 0 0 2px #fff, 0 0 3px #fff, 0 0 5px #fff, 0 0 8px #fff, 0 0 12px rgba(255,255,255,.95); letter-spacing: .01em; }
 .ort-lbl .t1 { font-size: 15px; font-weight: 800; }
@@ -275,3 +275,4 @@ label.noimg { height: 110px; font-size: 18px; font-weight: 700; color: var(--blu
 .do-lbl span { font-size: 11px; opacity: .6; letter-spacing: .18em; }
 .klass-txt { font-size: 11px; font-style: italic; font-weight: 600; fill: #374151; stroke: #fff; stroke-width: 3px; paint-order: stroke; stroke-linejoin: round; dominant-baseline: central; pointer-events: none; }
 .lg-hint { margin: -4px 2px 0; font-size: 12.5px; }
+.ort-lbl .t5 { font-size: 11px; font-weight: 600; color: #4b5563; }

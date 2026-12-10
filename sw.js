@@ -1,5 +1,5 @@
 // Offline-stöd: appen och vägdatan sparas i telefonen, kartrutor sparas när de visas.
-const VERSION = 'bas-ostra-ark-v9b';
+const VERSION = 'bas-ostra-ark-v10';
 const TILES = 'bas-ostra-tiles';
 const MAX_TILES = 6000;
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'sheet.js', 'report.js', 'jspdf.umd.min.js', 'engine.js', 'render.js', 'sweref.js', 'roads.js', 'do.js',
@@ -15,11 +15,15 @@ async function trimTiles() {
 }
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  if (url.hostname === 'tile.openstreetmap.org') {
+  const osm = url.hostname === 'tile.openstreetmap.org', carto = /\.basemaps\.cartocdn\.com$/.test(url.hostname);
+  if (osm || carto) {
     e.respondWith(caches.open(TILES).then(async c => {
       const hit = await c.match(e.request.url); if (hit) return hit;
-      try { const res = await fetch(e.request.url, { mode: 'cors', credentials: 'omit' }); if (res.ok) { c.put(e.request.url, res.clone()); trimTiles(); } return res; }
-      catch (err) { return Response.error(); }
+      try {
+        const res = await fetch(e.request.url, { mode: osm ? 'cors' : 'no-cors', credentials: 'omit' });
+        if (res.ok || res.type === 'opaque') { c.put(e.request.url, res.clone()); trimTiles(); }
+        return res;
+      } catch (err) { return Response.error(); }
     }));
     return;
   }
