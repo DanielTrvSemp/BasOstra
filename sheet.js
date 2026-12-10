@@ -44,7 +44,8 @@
   async function get(action, c, extra) {
     c = c || conn(); if (!c) throw new Error('Inte kopplad');
     const r = await fetch(`${c.url}?action=${action}&key=${encodeURIComponent(c.key)}${extra || ''}`, { redirect: 'follow' });
-    const j = await r.json();
+    let j;
+    try { j = await r.json(); } catch (e) { throw new Error('Arket svarar inte som appen väntar sig. Kontrollera att Kod.gs version 5 är installerad och att en ny version är implementerad.'); }
     if (!j.ok) throw new Error(j.fel || 'Fel från arket');
     return j;
   }

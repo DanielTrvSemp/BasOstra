@@ -469,7 +469,7 @@
     renderDoChips();
     $('repRoads').innerHTML = '<p class="muted">Hämtar listan …</p>';
     try { listCache = await Ark.lista(); renderRoads(); }
-    catch (e) { $('repRoads').innerHTML = '<p class="muted">Kunde inte hämta listan.</p>'; toast(e.message, 4000); }
+    catch (e) { $('repRoads').innerHTML = `<p class="warnmsg">Kunde inte hämta listan. ${esc(e.message)}</p>`; }
   };
   function showStep(n) {
     $('listStep1').classList.toggle('hidden', n !== 1); $('listStep2').classList.toggle('hidden', n !== 2);
