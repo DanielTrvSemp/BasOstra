@@ -101,7 +101,7 @@
     updateOrter();
   }
   // Ortnamn efter storlek ovanpå vägarna: Karlstad alltid, kommunhuvudorter från zoom 8, mindre orter vid inzoomning.
-  // Från zoom 11 räcker bakgrundskartans egna namn. Driftområdenas namn bara på översikt.
+  // Ortnamnen ligger kvar till och med zoom 12, därefter tar bakgrundskartans namn över. Driftområdenas namn bara på översikt.
   map.createPane('orter').style.zIndex = 460;
   const orterLayer = L.layerGroup().addTo(map);
   const ORT_MINZ = { 1: 6, 2: 8, 3: 9, 4: 10 };
@@ -117,11 +117,12 @@
     const ledig = (q, w, h, m = 4) => !used.some(u => Math.abs(u.x - q.x) < (u.w + w) / 2 + m && Math.abs(u.y - q.y) < (u.h + h) / 2 + m);
     const ta = (q, w, h) => used.push({ x: q.x, y: q.y, w, h });
     // ortnamn
-    if (z <= 10) for (const [namn, lat, lon, t, inne] of window.ORTER || []) {
+    if (z <= 12) for (const [namn, lat, lon, t, inne] of window.ORTER || []) {
       if (z < ORT_MINZ[t] + (inne ? 0 : 1) || !b.contains([lat, lon])) continue;
-      const fs = t === 1 ? 15 : t === 2 ? 13 : t === 3 ? 12 : 11, w = namn.length * fs * 0.62, h = fs + 4, q = map.latLngToContainerPoint([lat, lon]);
+      // lite större text ju längre in man zoomar
+      const fs = (t === 1 ? 15 : t === 2 ? 13 : t === 3 ? 12 : 11) + (z >= 11 ? 2 : 0) + (z >= 12 ? 1 : 0), w = namn.length * fs * 0.62, h = fs + 4, q = map.latLngToContainerPoint([lat, lon]);
       if (!ledig(q, w, h)) continue; ta(q, w, h);
-      L.marker([lat, lon], { pane: 'orter', interactive: false, keyboard: false, icon: L.divIcon({ className: 'ort-lbl', iconSize: [0, 0], html: `<span class="t${t}${inne ? '' : ' ute'}">${namn}</span>` }) }).addTo(orterLayer);
+      L.marker([lat, lon], { pane: 'orter', interactive: false, keyboard: false, icon: L.divIcon({ className: 'ort-lbl', iconSize: [0, 0], html: `<span class="t${t}${inne ? '' : ' ute'}" style="font-size:${fs}px">${namn}</span>` }) }).addTo(orterLayer);
     }
     // driftområdenas namn på översikt
     const G = window.DO_GRANSER;
