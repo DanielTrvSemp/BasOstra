@@ -91,13 +91,13 @@
 
 <!-- Listan och rapport -->
 <div id="sheetList" class="sheet hidden">
-  <div class="sheet-head"><button class="link" id="listBack">Stäng</button><b id="listTitle">Listan och rapport</b><button class="link" id="pickAll"></button></div>
+  <div class="sheet-head"><button class="link" id="listBack">Stäng</button><b id="listTitle">Listan</b><button class="link" id="pickAll"></button></div>
   <div class="sheet-body" id="listStep1">
-    <button id="openSheet" class="sec-btn">Öppna listan i Google Kalkylark ↗</button>
     <div class="fld-lbl">Driftområde</div>
     <div class="chips" id="repDo"></div>
-    <div class="fld-lbl">Rapport – välj väg</div>
+    <div class="fld-lbl">Välj väg</div>
     <div class="roadlist" id="repRoads"><p class="muted">Hämtar listan …</p></div>
+    <button id="openSheet" class="link sheetlink">Öppna arket i Google Kalkylark ↗</button>
   </div>
   <div class="sheet-body hidden" id="listStep2">
     <div class="pick-info" id="pickInfo"></div>
@@ -105,6 +105,46 @@
   </div>
   <div class="pick-foot hidden" id="pickFoot"><button id="btnReport" class="primary">Skapa rapport</button></div>
 </div>
+
+<!-- En punkt ur listan: visa, ändra, avföra, fler bilder -->
+<div id="sheetPoint" class="sheet hidden">
+  <div class="sheet-head"><button class="link" id="ptBack">‹ Tillbaka</button><b id="ptTitle">Punkt</b><button id="ptSave" class="link strong">Spara</button></div>
+  <div class="sheet-body">
+    <div class="pt-imgs" id="ptImgs"></div>
+    <div class="addph">
+      <label for="ptCam" class="sec">📷 Lägg till bild</label><input id="ptCam" type="file" accept="image/*" capture="environment" hidden>
+      <label for="ptLib" class="sec">🖼 Från album</label><input id="ptLib" type="file" accept="image/*" multiple hidden>
+    </div>
+    <div class="entry-road">
+      <span id="ptShield" class="shield none">–</span>
+      <div class="er-txt"><div id="ptRoad" class="big">–</div><div id="ptMeta" class="muted"></div></div>
+      <label class="do-box"><span>DO</span><select id="ptDo"></select></label>
+    </div>
+    <div class="sek">
+      <label class="fld">Start sektion MED<input id="ptMed" inputmode="numeric" autocomplete="off"></label>
+      <label class="fld">Slut sektion MED<input id="ptTill" inputmode="numeric" placeholder="Valfritt" autocomplete="off"></label>
+    </div>
+    <div class="fld-lbl">Arbete / Konto</div>
+    <div class="kq" id="ptKq"></div>
+    <select id="ptKonto" class="selbox"></select>
+    <label class="fld">Vad<textarea id="ptVad" rows="3"></textarea></label>
+    <div class="fld-lbl">Sida i MED-riktning</div>
+    <div class="seg2" id="ptSide"><button data-v="Vä">Vänster</button><button data-v="Hö">Höger</button></div>
+    <div class="fld-lbl">Status</div>
+    <div class="stat" id="ptStat">
+      <button data-s="Observation" class="s-obs">Observation</button>
+      <button data-s="1 Ej brådskande" class="s-1"><b>1</b> Ej brådskande</button>
+      <button data-s="2 Brådskande >30d" class="s-2"><b>2</b> Brådskande &gt;30 d</button>
+      <button data-s="3 Kritiskt behöver åtgärdas omgående" class="s-3"><b>3</b> Kritiskt, omgående</button>
+      <button data-s="4 Genomförd" class="s-4"><b>4</b> ✓ Genomförd</button>
+      <button data-s="5 Avförd/Ej aktuell" class="s-5"><b>5</b> Avförd</button>
+    </div>
+    <div class="pt-links"><a id="ptNav" class="sec-btn" target="_blank" rel="noopener">Navigera hit</a><button id="ptMap" class="sec-btn">Visa på kartan</button></div>
+    <button id="ptRemove" class="danger">Ta bort punkt</button>
+    <p class="hint" id="ptInfo"></p>
+  </div>
+</div>
+<div id="viewer" class="viewer hidden"><img id="viewerImg" alt=""><button id="viewerClose" aria-label="Stäng">✕</button></div>
 
 <!-- Inställningar / koppling -->
 <div id="sheetSettings" class="sheet small hidden">

@@ -78,13 +78,16 @@
   const toB64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
   async function post(p) {
     const c = conn(); if (!c) throw new Error('Inte kopplad');
-    const body = {
+    const body = p.typ === 'andra' ? {
+      key: c.key, uid: p.uid, action: 'andra', id: p.id, falt: p.falt, av: LS.get('namn', ''),
+      bilder: await Promise.all((p.wms || []).map(toB64)), tumme: p.tumme ? await toB64(p.tumme) : null
+    } : {
       key: c.key, uid: p.uid, tid: p.created, vag: p.road, med: p.med, till: p.till ?? null, sida: p.sida || null, do: p.do || null,
       konto: p.konto || null, status: p.status, vad: p.text || '', av: LS.get('namn', ''), lat: p.lat, lon: p.lon,
       bilder: await Promise.all((p.wms || (p.wm ? [p.wm] : [])).map(toB64)),
       tumme: p.tumme ? await toB64(p.tumme) : null
     };
-    body.bild = body.bilder[0] || null; // äldre Kod.gs (version 1) läser bara en bild
+    if (p.typ !== 'andra') body.bild = body.bilder[0] || null; // äldre Kod.gs (version 1) läser bara en bild
     const r = await fetch(c.url, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow' });
     const j = await r.json();
     if (!j.ok) throw new Error(j.fel || 'Arket tog inte emot punkten');
@@ -95,7 +98,7 @@
     if (syncing || !conn() || !navigator.onLine) return { sent: 0 };
     syncing = true; let sent = 0, failed = 0, lastId = null, lastError = null;
     try {
-      for (const q of await queue.all()) {
+      for (const q of (await queue.all()).sort((a, b) => (a.created || 0) - (b.created || 0))) {
         try { const j = await post(q); await queue.del(q.uid); sent++; lastId = j.id; }
         catch (e) { failed++; lastError = e.message; q.lastError = e.message; await queue.put(q); }
       }
