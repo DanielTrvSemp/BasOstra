@@ -21,7 +21,7 @@
   // "Detaljerad" är OpenStreetMaps vanliga karta med egna namn, vägnummer och toppar.
   const OSM_ATTR = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
   const BAKGRUND = {
-    ren: () => L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 20, attribution: OSM_ATTR + ' © <a href="https://carto.com/attributions">CARTO</a> · vägdata Trafikverket PMSv4' }),
+    ren: () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: OSM_ATTR + ' · vägdata Trafikverket PMSv4' }),   // tillfälligt tills ren karta är klar
     osm: () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: OSM_ATTR + ' · vägdata Trafikverket PMSv4' })
   };
   let bakgrund = Ark.LS.get('bakgrund', 'ren'); if (!BAKGRUND[bakgrund]) bakgrund = 'ren';
