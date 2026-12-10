@@ -55,7 +55,7 @@
     </div>
     <div class="entry-road">
       <span id="entryShield" class="shield none">–</span>
-      <div class="er-txt"><div id="entryRoadTxt" class="big">–</div><div id="entryMot" class="muted">–</div></div>
+      <div class="er-txt"><label class="road-in"><span>Väg</span><input id="entryVag" inputmode="decimal" autocomplete="off" placeholder="Vägnr"></label><div id="entryMot" class="muted">–</div></div>
       <label class="do-box" id="doBox"><span>DO</span><select id="entryDo"></select></label>
     </div>
     <p id="doWarn" class="dowarn hidden">Nära gränsen mellan två driftområden – kontrollera DO.</p>
@@ -93,6 +93,7 @@
 <div id="sheetList" class="sheet hidden">
   <div class="sheet-head"><button class="link" id="listBack">Stäng</button><b id="listTitle">Listan</b><button class="link" id="pickAll"></button></div>
   <div class="sheet-body" id="listStep1">
+    <div id="listNote" class="hidden"></div>
     <div class="fld-lbl">Driftområde</div>
     <div class="chips" id="repDo"></div>
     <div class="fld-lbl">Välj väg</div>
@@ -117,7 +118,7 @@
     </div>
     <div class="entry-road">
       <span id="ptShield" class="shield none">–</span>
-      <div class="er-txt"><div id="ptRoad" class="big">–</div><div id="ptMeta" class="muted"></div></div>
+      <div class="er-txt"><label class="road-in"><span>Väg</span><input id="ptVag" inputmode="decimal" autocomplete="off" placeholder="Vägnr"></label><div id="ptMeta" class="muted"></div></div>
       <label class="do-box"><span>DO</span><select id="ptDo"></select></label>
     </div>
     <div class="sek">

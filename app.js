@@ -253,18 +253,19 @@
   $('entryDo').onchange = () => { draft.do = $('entryDo').value || null; draft.doManual = true; draft.doBorder = false; fillEntryRoad(draft); };
   function fillEntryRoad(e) {
     if (e.lat == null) {
-      setShield($('entryShield'), null); $('entryRoadTxt').textContent = 'Hämtar position …'; $('entryMot').textContent = '';
+      setShield($('entryShield'), null); $('entryMot').textContent = 'Hämtar position …';
     } else {
       autoDo(e);
       setShield($('entryShield'), e.road ? { name: e.road, cls: e.cls } : null);
-      $('entryRoadTxt').textContent = e.road ? `Väg ${e.road}` : 'Ingen statlig väg här';
       const t = e.till != null && e.till !== e.med ? e.till : null;
-      $('entryMot').textContent = !e.road ? 'Flytta kartan längst ner så att nålen hamnar på vägen' :
+      $('entryMot').textContent = !e.road ? 'Ingen statlig väg här – skriv vägnummer eller flytta kartan' :
+        !Engine.findRoad(e.road) ? 'Finns inte i vägdatan – skriv sektionen själv' :
         t != null && e.med != null ? `Sträcka ${fmtM(Math.abs(t - e.med))}` :
         (e.mot != null ? `MOT ${fmtM(e.mot)}` : '') + (e.also && e.also.length ? ' · även ' + e.also.join(', ') : '');
     }
     $('entryDo').value = e.do || '';
     $('doWarn').classList.toggle('hidden', !e.doBorder);
+    if (document.activeElement !== $('entryVag')) $('entryVag').value = e.road || '';
     if (document.activeElement !== $('entryMed')) $('entryMed').value = e.med != null ? e.med : '';
     if (document.activeElement !== $('entryTill')) $('entryTill').value = e.till != null ? e.till : '';
     $('btnMinus50').disabled = !e.road || e.med == null;
@@ -297,6 +298,26 @@
     fillEntryRoad(draft);
   };
   $('entryMed').addEventListener('input', () => { draft.med = num($('entryMed').value); fillEntryRoad(draft); });
+  // Skriven sektion eller väg: flytta nålen dit
+  function placeOnRoad(R, med) {
+    const q = Engine.pointAt(R, Math.max(0, Math.min(med, R.lm)), 'med'); if (!q) return;
+    const [lat, lon] = Sweref.toWgs(q.E, q.N);
+    Object.assign(draft, { lat, lon, E: q.E, N: q.N, mot: q.mot, dist: 0, placed: true });
+    placeEntryMap();
+  }
+  $('entryMed').addEventListener('change', () => { const R = draft.road && Engine.findRoad(draft.road); if (R && draft.med != null) { placeOnRoad(R, draft.med); fillEntryRoad(draft); } });
+  $('entryVag').addEventListener('input', () => { const t = $('entryVag').value.trim(), R = t && Engine.findRoad(t.replace(',', '.')); setShield($('entryShield'), R ? R : t ? { name: t, cls: 'l' } : null); });
+  $('entryVag').addEventListener('change', () => {
+    const t = $('entryVag').value.trim().replace(',', '.').toUpperCase();
+    draft.doManual = false; draft.also = [];
+    if (!t) { draft.road = null; draft.cls = null; draft.med = null; draft.till = null; fillEntryRoad(draft); return; }
+    const R = Engine.findRoad(t);
+    if (!R) { Object.assign(draft, { road: t, cls: 'l', mot: null }); fillEntryRoad(draft); return; }
+    const wasRoad = draft.road; Object.assign(draft, { road: R.name, cls: R.cls });
+    if (draft.med != null && wasRoad === R.name) placeOnRoad(R, draft.med);
+    else if (draft.E != null) { const q = Engine.nearestOn(R, draft.E, draft.N); draft.med = q.med; draft.till = null; placeOnRoad(R, q.med); }
+    fillEntryRoad(draft);
+  });
   $('entryTill').addEventListener('input', () => { draft.till = num($('entryTill').value); fillEntryRoad(draft); });
   const SIDA = { 'Vä': ['Vä'], 'Hö': ['Hö'], 'Båda': ['Vä', 'Hö'] };
   function renderChoices() {
@@ -461,25 +482,46 @@
   const firstImg = p => String(p.bilder || '').split(/[,\s]+/).filter(Boolean)[0];
   const roadSort = (a, b) => (parseFloat(String(a).replace(/^E/i, '')) || 0) - (parseFloat(String(b).replace(/^E/i, '')) || 0);
   const doOf = p => p.do || 'Östra';
+  // Senast valda driftområde på den här enheten, annars där man står
   function myDo() {
+    const valt = Ark.LS.get('listDo', null); if (valt) return valt;
     const d = fix && Date.now() - fix.t < 120000 ? Engine.doNear(fix.E, fix.N) : null;
-    return (d && d.name) || Ark.LS.get('listDo', 'Östra');
+    return (d && d.name) || 'Östra';
   }
   async function reloadList() {
     listCache = await Ark.lista();
+    $('listNote').classList.add('hidden');
+    Ark.loadKonton(true).catch(() => {});
     renderRoads();
     if (!$('listStep2').classList.contains('hidden')) refreshPicks();
   }
   $('btnList').onclick = async () => {
     if (!Ark.conn()) return openSettings('Koppla appen till listan först.');
-    listDo = listDo || myDo();
+    listDo = myDo();
     showStep(1);
     $('sheetList').classList.remove('hidden');
     renderDoChips();
-    $('repRoads').innerHTML = '<p class="muted">Hämtar listan …</p>';
-    try { await reloadList(); }
-    catch (e) { $('repRoads').innerHTML = `<p class="warnmsg">Kunde inte hämta listan. ${esc(e.message)}</p>`; }
+    await loadListUi();
   };
+  // Hämtar listan. Går det inte: ett nytt försök, sedan sparad lista och en förklaring av vad som är fel.
+  async function loadListUi() {
+    const cached = Ark.LS.get('listaCache', null);
+    if (!listCache) $('repRoads').innerHTML = '<p class="muted">Hämtar listan …</p>';
+    $('listNote').classList.add('hidden');
+    let err = null;
+    for (let i = 0; i < 2; i++) {
+      try { await reloadList(); return; } catch (e) { err = e; if (!e.natet) break; await new Promise(r => setTimeout(r, 1500)); }
+    }
+    const d = await Ark.diagnos();
+    const why = d.gammal ? `Arket kör en äldre version av skriptet (version ${d.v || 'okänd'}, appen behöver ${Ark.BEHOV}). I Apps Script: Implementera → Hantera implementeringar → pennan → Version: Ny version → Implementera.`
+      : d.natet ? 'Får ingen kontakt med arket. Kontrollera täckningen och försök igen.' : `Arket svarade: ${err ? err.message : 'okänt fel'}`;
+    if (!listCache && cached && cached.punkter) listCache = cached.punkter;
+    const t = cached && new Date(cached.t);
+    $('listNote').innerHTML = `<p class="warnmsg">${listCache ? `Visar sparad lista${t ? ` från ${t.toLocaleDateString('sv-SE')} ${t.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}` : ''}. ` : 'Kunde inte hämta listan. '}${esc(why)}</p><button class="sec-btn retry" id="listRetry">Försök igen</button>`;
+    $('listNote').classList.remove('hidden');
+    $('listRetry').onclick = loadListUi;
+    if (listCache) renderRoads(); else $('repRoads').innerHTML = '';
+  }
   function showStep(n) {
     $('listStep1').classList.toggle('hidden', n !== 1); $('listStep2').classList.toggle('hidden', n !== 2);
     $('pickFoot').classList.toggle('hidden', n !== 2);
@@ -519,7 +561,8 @@
   }
   const STCLS = { 'O': 'so', '1': 's1', '2': 's2', '3': 's3', '4': 's4', '5': 's4' };
   const sekTxt = p => { const m = medOf(p.med), t = medOf(p.till); return m == null ? 'Ingen sektion' : t != null && t !== m ? `${fmtM(m)} – ${fmtM(t)}` : fmtM(m); };
-  const imgHtml = id => id ? (thumbs.get(id) ? `<img src="${thumbs.get(id)}" alt="">` : '<span class="pk-wait"></span>') : '<span class="pk-none">Ingen bild</span>';
+  const NOIMG = '<img class="noimg" src="ingen-bild.jpg" alt="Bild saknas">';
+  const imgHtml = id => id ? (thumbs.get(id) ? `<img src="${thumbs.get(id)}" alt="">` : '<span class="pk-wait"></span>') : NOIMG;
   function renderPicks() {
     const item = x => {
       const p = x.p, i = picks.indexOf(x), id = firstImg(p), st = String(p.status || '').trim(), k = st[0] || 'O';
@@ -579,14 +622,14 @@
 
   // ---------- En punkt: visa, ändra, avför, lägg till bilder ----------
   let pt = null;
-  const PT_FALT = ['vad', 'konto', 'status', 'sida', 'med', 'till', 'do'];
+  const PT_FALT = ['vag', 'vad', 'konto', 'status', 'sida', 'med', 'till', 'do'];
   $('ptDo').innerHTML = Engine.DO_LIST().map(d => `<option value="${d}">${d}</option>`).join('');
   function openPoint(p) {
-    const v = { vad: p.vad || '', konto: p.konto || '', status: String(p.status || '').trim() || 'Observation', sida: p.sida || '', med: medOf(p.med), till: medOf(p.till), do: doOf(p) };
+    const v = { vag: String(p.vag || ''), vad: p.vad || '', konto: p.konto || '', status: String(p.status || '').trim() || 'Observation', sida: p.sida || '', med: medOf(p.med), till: medOf(p.till), do: doOf(p) };
     pt = { p, v, orig: { ...v }, nya: [] };
     const R = Engine.findRoad(p.vag);
     setShield($('ptShield'), R ? { name: R.name, cls: R.cls } : (p.vag ? { name: p.vag, cls: 'l' } : null));
-    $('ptRoad').textContent = p.vag ? `Väg ${p.vag}` : 'Ingen väg';
+    $('ptVag').value = p.vag || '';
     $('ptMeta').textContent = p.id || 'Saknar ID';
     $('ptTitle').textContent = sekTxt(p);
     $('ptDo').value = v.do; $('ptMed').value = v.med ?? ''; $('ptTill').value = v.till ?? ''; $('ptVad').value = v.vad;
@@ -622,7 +665,7 @@
     const ids = String(pt.p.bilder || '').split(/[,\s]+/).filter(Boolean);
     const gamla = ids.map(id => `<button class="pt-img" data-full="${esc(id)}"><span data-id="${esc(id)}">${imgHtml(id)}</span></button>`);
     const nya = pt.nya.map((b, i) => { const u = URL.createObjectURL(b); ptThumbUrls.push(u); return `<div class="pt-img ny"><img src="${u}" alt=""><span class="ny-tag">Ny</span><button class="del" data-i="${i}" title="Ta bort">✕</button></div>`; });
-    $('ptImgs').innerHTML = gamla.concat(nya).join('') || '<p class="muted pt-noimg">Inga bilder än</p>';
+    $('ptImgs').innerHTML = gamla.concat(nya).join('') || `<div class="pt-img">${NOIMG}</div>`;
     $('ptImgs').querySelectorAll('[data-full]').forEach(b => b.onclick = () => showFull(b.dataset.full));
     $('ptImgs').querySelectorAll('.ny .del').forEach(b => b.onclick = () => { pt.nya.splice(+b.dataset.i, 1); renderPtImgs(); });
     loadThumbs(ids);
@@ -632,6 +675,7 @@
     if (!files.length || !pt) return;
     busy(true, 'Lägger till bild …'); pt.nya.push(...await readFiles(files)); busy(false); renderPtImgs();
   }
+  $('ptVag').addEventListener('input', () => { const t = $('ptVag').value.trim(), R = t && Engine.findRoad(t.replace(',', '.')); setShield($('ptShield'), R ? R : t ? { name: t, cls: 'l' } : null); });
   $('ptCam').onchange = ptAddPhotos; $('ptLib').onchange = ptAddPhotos;
   async function showFull(id) {
     $('viewerImg').src = thumbs.get(id) || ''; $('viewer').classList.remove('hidden');
@@ -646,6 +690,8 @@
   };
   function ptRead() {
     const v = pt.v;
+    const vt = $('ptVag').value.trim().replace(',', '.').toUpperCase(), VR = vt && Engine.findRoad(vt);
+    v.vag = VR ? VR.name : vt;
     v.vad = $('ptVad').value.trim(); v.med = medOf($('ptMed').value); v.till = medOf($('ptTill').value); v.do = $('ptDo').value;
     if (v.till != null && v.med != null && v.till < v.med) { const t = v.till; v.till = v.med; v.med = t; }
     if (v.till === v.med) v.till = null;
@@ -712,8 +758,12 @@
     $('setName').disabled = !!(c && c.personlig); $('nameHint').classList.toggle('hidden', !(c && c.personlig));
     $('setCode').value = '';
     $('connInfo').innerHTML = (msg ? `<p class="warnmsg">${esc(msg)}</p>` : '') +
-      (c ? `<p>✓ Kopplad till <b>${esc(c.ark)}</b></p>` : '<p>Inte kopplad till någon lista än.</p>');
+      (c ? `<p>✓ Kopplad till <b>${esc(c.ark)}</b></p><p class="muted" id="skriptInfo">Kontrollerar skriptet …</p>` : '<p>Inte kopplad till någon lista än.</p>');
     $('sheetSettings').classList.remove('hidden');
+    if (c) Ark.diagnos().then(d => {
+      const el = $('skriptInfo'); if (!el) return;
+      el.innerHTML = d.ok ? `Skriptversion ${d.v} ✓` : d.gammal ? `<span class="warnmsg">Arket kör skriptversion ${d.v || 'okänd'} – appen behöver ${Ark.BEHOV}. Gör en ny version av implementeringen i Apps Script.</span>` : `<span class="warnmsg">Får ingen kontakt med arket just nu.</span>`;
+    });
   }
   $('btnSettings').onclick = () => openSettings();
   $('setSave').onclick = async () => {

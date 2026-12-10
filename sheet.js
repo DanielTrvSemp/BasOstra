@@ -43,9 +43,11 @@
   }
   async function get(action, c, extra) {
     c = c || conn(); if (!c) throw new Error('Inte kopplad');
-    const r = await fetch(`${c.url}?action=${action}&key=${encodeURIComponent(c.key)}${extra || ''}`, { redirect: 'follow' });
-    let j;
-    try { j = await r.json(); } catch (e) { throw new Error('Arket svarar inte som appen väntar sig. Kontrollera att Kod.gs version 5 är installerad och att en ny version är implementerad.'); }
+    let r, j;
+    try { r = await fetch(`${c.url}?action=${action}&key=${encodeURIComponent(c.key)}${extra || ''}`, { redirect: 'follow' }); }
+    catch (e) { throw Object.assign(new Error('Får ingen kontakt med arket (' + e.message + ').'), { natet: true }); }
+    try { j = await r.json(); } catch (e) { throw Object.assign(new Error('Arket svarade inte med data.'), { natet: true }); }
+    LS.set('skriptv', j.v || 0);
     if (!j.ok) throw new Error(j.fel || 'Fel från arket');
     return j;
   }
@@ -65,7 +67,17 @@
     const j = await get('konton');
     LS.set('konton', j.konton); LS.set('topp', j.topp || []); return j.konton;
   }
-  async function lista() { const j = await get('lista'); if (j.flikar) LS.set('flikar', j.flikar); return j.punkter; }
+  async function lista() {
+    const j = await get('lista'); if (j.flikar) LS.set('flikar', j.flikar);
+    LS.set('listaCache', { t: Date.now(), punkter: j.punkter });
+    return j.punkter;
+  }
+  const BEHOV = 7; // lägsta skriptversion som appen behöver
+  // Varför fungerar inte listan? Svarar arket alls, och i så fall med rätt skriptversion?
+  async function diagnos() {
+    try { const j = await get('ping'); return (j.v || 0) < BEHOV ? { gammal: true, v: j.v || 0 } : { ok: true, v: j.v }; }
+    catch (e) { return { natet: true, fel: e.message }; }
+  }
   async function tummar(ids) { const j = await get('tummar', null, '&ids=' + encodeURIComponent(ids.join(','))); return j.data || {}; }
   async function bild(id) {
     const j = await get('bild', null, '&id=' + encodeURIComponent(id));
@@ -106,5 +118,5 @@
     return { sent, failed, lastId, lastError };
   }
 
-  g.Ark = { LS, queue, conn, connect, parseCode, loadKonton, lista, tummar, bild, sync, namn: () => LS.get('namn', ''), setNamn: n => LS.set('namn', n) };
+  g.Ark = { LS, queue, conn, connect, parseCode, loadKonton, lista, tummar, diagnos, BEHOV, get, bild, sync, namn: () => LS.get('namn', ''), setNamn: n => LS.set('namn', n) };
 })(window);

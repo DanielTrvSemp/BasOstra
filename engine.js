@@ -112,6 +112,18 @@
     return best;
   }
 
+  // Närmaste punkt på en viss väg, hur långt bort den än ligger
+  function nearestOn(r, E, N) {
+    let best = null;
+    for (let i = 0; i < r.x.length - 1; i++) {
+      const ax = r.x[i], ay = r.y[i], dx = r.x[i + 1] - ax, dy = r.y[i + 1] - ay, L2 = dx * dx + dy * dy;
+      const f = L2 ? Math.max(0, Math.min(1, ((E - ax) * dx + (N - ay) * dy) / L2)) : 0;
+      const d = Math.hypot(E - (ax + f * dx), N - (ay + f * dy));
+      if (!best || d < best.d) best = { ri: roads.indexOf(r), i, f, d };
+    }
+    return best && describe(best);
+  }
+
   // Vägens linje mellan två löpande längder (MED), som [lat, lon]
   function segment(r, a, b) {
     if (a > b) { const t = a; a = b; b = t; }
@@ -164,5 +176,5 @@
   }
   const DO_LIST = () => (g.ROAD_DO ? g.ROAD_DO.do : ['Norra', 'Västra', 'Östra', 'Sydvästra', 'Sydöstra']);
 
-  g.Engine = { load, locate, candidates, nearestAny, findRoad, pointAt, segment, latlngs, labelPoints, roads, roadName, doAt, doNear, DO_LIST };
+  g.Engine = { load, locate, candidates, nearestAny, findRoad, pointAt, segment, latlngs, labelPoints, roads, roadName, doAt, doNear, DO_LIST, nearestOn };
 })(window);

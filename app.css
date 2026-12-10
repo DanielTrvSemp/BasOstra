@@ -222,3 +222,14 @@ label.noimg { height: 110px; font-size: 18px; font-weight: 700; color: var(--blu
 .viewer { position: fixed; inset: 0; z-index: 2600; background: rgba(0,0,0,.92); display: flex; align-items: center; justify-content: center; }
 .viewer img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .viewer button { position: absolute; top: calc(12px + var(--st)); right: 12px; width: 44px; height: 44px; border-radius: 50%; border: none; background: rgba(255,255,255,.18); color: #fff; font-size: 20px; }
+/* v7 */
+.road-in { display: flex; align-items: baseline; gap: 6px; }
+.road-in span { font-size: 22px; font-weight: 800; }
+.road-in input { width: 100%; min-width: 0; font-size: 22px; font-weight: 800; color: var(--ink); border: none; border-bottom: 2px dashed #c3c9d4; background: transparent; padding: 0 0 1px; border-radius: 0; font-variant-numeric: tabular-nums; }
+.road-in input:focus { outline: none; border-bottom-color: var(--blue); }
+.pk-img img.noimg, .pt-img img.noimg { object-fit: cover; }
+.retry { align-self: flex-start; }
+.entry-road { gap: 10px; }
+.entry-road > .shield { min-width: 52px; height: 40px; font-size: 20px; padding: 0 7px; }
+.entry-road #entryMot, .entry-road #ptMeta { font-size: 13px; line-height: 1.25; margin-top: 2px; }
+.road-in span, .road-in input { font-size: 21px; }
