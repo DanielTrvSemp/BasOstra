@@ -233,3 +233,24 @@ label.noimg { height: 110px; font-size: 18px; font-weight: 700; color: var(--blu
 .entry-road > .shield { min-width: 52px; height: 40px; font-size: 20px; padding: 0 7px; }
 .entry-road #entryMot, .entry-road #ptMeta { font-size: 13px; line-height: 1.25; margin-top: 2px; }
 .road-in span, .road-in input { font-size: 21px; }
+/* v8: kartlager, driftområden, välj på kartan */
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); margin-top: -2px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 22px; height: 4px; border-radius: 2px; display: inline-block; }
+.legend small { width: 100%; font-size: 11px; }
+.do-lbl span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase;
+  color: #b91c1c; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 6px #fff; pointer-events: none; }
+.pick-sheet { display: flex; flex-direction: column; }
+.pick-sheet.hidden { display: none; }
+.pk-mapwrap { position: relative; flex: 1; min-height: 0; }
+#pkMap { position: absolute; inset: 0; }
+.pk-info { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 600; background: rgba(17,24,39,.88); color: #fff; font-size: 15px;
+  padding: 8px 14px; border-radius: 20px; white-space: nowrap; max-width: calc(100% - 80px); overflow: hidden; text-overflow: ellipsis; }
+.pk-foot { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; padding: 10px 14px calc(10px + var(--sb)); background: #fff; border-top: 1px solid var(--line); }
+.pk-val { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.pk-val b { font-size: 16px; color: var(--ink); text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.pk-foot .primary { height: 48px; font-size: 16px; }
+.pk-foot .primary.end { background: #c2410c; }
+.pk-foot .primary:disabled { background: #9ca3af; }
+#ptPick { height: 44px; font-size: 15px; }
+.pop-open { padding: 6px 0 0; font-size: 14px; font-weight: 700; }

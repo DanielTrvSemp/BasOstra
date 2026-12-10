@@ -32,8 +32,7 @@
 <div class="fabs">
   <button id="btnFollow" class="fab on" title="Följ min position">◎</button>
   <button id="btnSearch" class="fab" title="Sök väg och löpande längd">⌕</button>
-  <button id="btnPoints" class="fab" title="Visa punkter från listan">●</button>
-  <button id="btnLayers" class="fab on" title="Visa statliga vägar">≡</button>
+  <button id="btnLayers" class="fab" title="Kartlager: punkter, vägar och driftområden">◫</button>
   <button id="btnSettings" class="fab" title="Inställningar">⚙</button>
 </div>
 
@@ -125,6 +124,7 @@
       <label class="fld">Start sektion MED<input id="ptMed" inputmode="numeric" autocomplete="off"></label>
       <label class="fld">Slut sektion MED<input id="ptTill" inputmode="numeric" placeholder="Valfritt" autocomplete="off"></label>
     </div>
+    <button id="ptPick" class="sec-btn">📍 Välj start och slut på kartan</button>
     <div class="fld-lbl">Arbete / Konto</div>
     <div class="kq" id="ptKq"></div>
     <select id="ptKonto" class="selbox"></select>
@@ -146,6 +146,33 @@
   </div>
 </div>
 <div id="viewer" class="viewer hidden"><img id="viewerImg" alt=""><button id="viewerClose" aria-label="Stäng">✕</button></div>
+
+<!-- Välj start och slut på kartan -->
+<div id="sheetPick" class="sheet hidden pick-sheet">
+  <div class="sheet-head"><button class="link" id="pkCancel">Avbryt</button><b>Välj på kartan</b><button class="link strong" id="pkDone">Klar</button></div>
+  <div class="pk-mapwrap"><div id="pkMap"></div><div class="center-pin"></div>
+    <div class="pk-info" id="pkInfo">Flytta kartan så att nålen står på vägen</div></div>
+  <div class="pk-foot">
+    <div class="pk-val"><span>Start</span><b id="pkStart">–</b></div>
+    <div class="pk-val"><span>Slut</span><b id="pkEnd">–</b></div>
+    <button id="pkSetStart" class="primary">Sätt start här</button>
+    <button id="pkSetEnd" class="primary end">Sätt slut här</button>
+  </div>
+</div>
+
+<!-- Kartlager -->
+<div id="sheetLayers" class="sheet small hidden">
+  <div class="sheet-head"><span></span><b>Kartlager</b><button class="link" data-close>Klar</button></div>
+  <div class="sheet-body">
+    <div class="fld-lbl">Punkter från listan</div>
+    <div class="chips" id="lgPoints"></div>
+    <div class="fld-lbl">Statliga vägar</div>
+    <div class="chips" id="lgRoads"></div>
+    <div class="legend" id="lgLegend"></div>
+    <div class="fld-lbl">Driftområdesgränser</div>
+    <div class="chips" id="lgDo"></div>
+  </div>
+</div>
 
 <!-- Inställningar / koppling -->
 <div id="sheetSettings" class="sheet small hidden">
@@ -179,6 +206,8 @@
 <script src="sweref.js"></script>
 <script src="roads.js"></script>
 <script src="do.js"></script>
+<script src="granser.js"></script>
+<script src="vagdata.js"></script>
 <script src="engine.js"></script>
 <script src="render.js"></script>
 <script src="jspdf.umd.min.js"></script>
