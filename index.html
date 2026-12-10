@@ -27,6 +27,7 @@
     </div>
   </div>
   <div id="hudInfo" class="hud-info">Väntar på GPS …</div>
+  <button id="hudCancel" class="hud-cancel hidden">Avbryt mätningen</button>
 </div>
 
 <div class="fabs">
@@ -34,6 +35,7 @@
   <button id="btnSearch" class="fab" title="Sök väg och löpande längd">⌕</button>
   <button id="btnPoints" class="fab" title="Visa punkter från listan">●</button>
   <button id="btnLayers" class="fab on" title="Visa statliga vägar">≡</button>
+  <label for="libInput" class="fab" title="Ny punkt från album">🖼</label>
   <button id="btnSettings" class="fab" title="Inställningar">⚙</button>
 </div>
 
@@ -41,16 +43,27 @@
   <button id="btnList" class="bar-btn">Listan <span id="qBadge" class="badge warn hidden">0</span></button>
   <label class="bar-cam" for="camInput">📷 Ny bild</label>
   <input id="camInput" type="file" accept="image/*" capture="environment" hidden>
-  <label class="bar-btn" for="libInput">Från album</label>
-  <input id="libInput" type="file" accept="image/*" hidden>
+  <button id="btnStretch" class="bar-btn">Mät sträcka</button>
+  <input id="libInput" type="file" accept="image/*" multiple hidden>
 </div>
 
 <!-- Ny punkt -->
 <div id="sheetEntry" class="sheet hidden">
-  <div class="sheet-head"><button class="link" data-close>Avbryt</button><b>Ny punkt</b><button id="entrySave" class="link strong">Spara</button></div>
+  <div class="sheet-head"><button class="link" data-close>Avbryt</button><b id="entryTitle">Ny punkt</b><button id="entrySave" class="link strong">Spara</button></div>
   <div class="sheet-body">
-    <img id="entryImg" class="entry-img" alt="">
-    <div class="entry-road"><span id="entryShield" class="shield none">–</span><div><div id="entryMed" class="big">–</div><div id="entryMot" class="muted">–</div></div></div>
+    <div class="bigimg" id="bigImgBox"><img id="entryImg" class="entry-img" alt=""><button id="bigDel" class="del" title="Ta bort bilden">✕</button></div>
+    <div id="noImg" class="noimg hidden">Ingen bild ännu</div>
+    <div class="photos" id="photoStrip"></div>
+    <div class="addph">
+      <label for="addCam" class="sec">📷 Lägg till bild</label><input id="addCam" type="file" accept="image/*" capture="environment" hidden>
+      <label for="addLib" class="sec">🖼 Från album</label><input id="addLib" type="file" accept="image/*" multiple hidden>
+    </div>
+    <div class="entry-road"><span id="entryShield" class="shield none">–</span><div><div id="entryRoadTxt" class="big">–</div><div id="entryMot" class="muted">–</div></div></div>
+    <div class="sek">
+      <label class="fld">Sektion MED<input id="entryMed" inputmode="numeric" autocomplete="off"></label>
+      <label class="fld">Slutsektion (valfritt)<input id="entryTill" inputmode="numeric" placeholder="–" autocomplete="off"></label>
+    </div>
+    <button id="btnMeasure" class="measure">📏 Mät slutsektion – kör till slutet</button>
     <div class="fld-lbl">Status</div>
     <div class="stat" id="statBox">
       <button data-s="Observation" class="s-obs">Observation</button>
@@ -61,10 +74,24 @@
     <label class="fld">Vad<textarea id="entryText" rows="3" placeholder="Skriv med egna ord, t.ex. potthål i höger hjulspår"></textarea></label>
     <div class="fld-lbl">Sida i MED-riktning (valfritt)</div>
     <div class="seg2" id="sideBox"><button data-v="Vä">Vänster</button><button data-v="Hö">Höger</button></div>
-    <label class="fld">Ersättning/reglering (valfritt)<input id="entryKonto" list="kontoList" placeholder="Sök SBV-konto, t.ex. 83.131" autocomplete="off"></label>
-    <datalist id="kontoList"></datalist>
+    <div class="fld-lbl">Ersättning/reglering (valfritt)</div>
+    <div class="kq" id="kontoQuick"></div>
+    <select id="entryKonto" class="selbox"><option value="">Annat konto …</option></select>
     <div id="entryMap" class="entry-map"></div>
-    <p class="hint">Dra i nålen om bilden är tagen en bit från platsen.</p>
+    <p class="hint" id="pinHint">Dra i nålen om bilden är tagen en bit från platsen.</p>
+  </div>
+</div>
+
+<!-- Listan och rapport -->
+<div id="sheetList" class="sheet small hidden">
+  <div class="sheet-head"><button class="link" data-close>Stäng</button><b>Listan</b><span></span></div>
+  <div class="sheet-body">
+    <button id="openSheet" class="primary">Öppna listan i Google Kalkylark</button>
+    <div class="fld-lbl">Rapport för ett vägnummer</div>
+    <select id="repRoad" class="selbox"><option value="">Hämtar vägar …</option></select>
+    <label class="chk"><input type="checkbox" id="repOpen" checked> Bara öppna punkter (inte genomförda eller avförda)</label>
+    <button id="btnReport" class="primary">Skapa rapport (PDF)</button>
+    <p class="hint">Rapporten visar en karta med alla punkter och listan sorterad på sektion, med bilderna sist.</p>
   </div>
 </div>
 
@@ -73,6 +100,7 @@
   <div class="sheet-head"><button class="link" data-close>Stäng</button><b>Inställningar</b><button id="setSave" class="link strong">Spara</button></div>
   <div class="sheet-body">
     <label class="fld">Ditt namn (blir "Inlagd av" i listan)<input id="setName" autocomplete="name"></label>
+    <p id="nameHint" class="hint hidden">Namnet kommer från din personliga länk.</p>
     <div id="connInfo" class="conn"></div>
     <label class="fld">Kopplingslänk<input id="setCode" placeholder="Klistra in länken du fått" autocomplete="off"></label>
     <p class="hint">Länken får du av den som administrerar listan.</p>
@@ -100,7 +128,9 @@
 <script src="roads.js"></script>
 <script src="engine.js"></script>
 <script src="render.js"></script>
+<script src="jspdf.umd.min.js"></script>
 <script src="sheet.js"></script>
+<script src="report.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

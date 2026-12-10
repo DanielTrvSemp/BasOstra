@@ -112,6 +112,17 @@
     return best;
   }
 
+  // Vägens linje mellan två löpande längder (MED), som [lat, lon]
+  function segment(r, a, b) {
+    if (a > b) { const t = a; a = b; b = t; }
+    a = Math.max(0, a); b = Math.min(r.lm, b);
+    const out = [], p0 = pointAt(r, a, 'med'), p1 = pointAt(r, b, 'med');
+    if (p0) out.push([p0.E, p0.N]);
+    for (let i = 0; i < r.m.length; i++) if (r.m[i] > a && r.m[i] < b) out.push([r.x[i], r.y[i]]);
+    if (p1) out.push([p1.E, p1.N]);
+    return out.map(p => Sweref.toWgs(p[0], p[1]));
+  }
+
   function latlngs(r) {
     if (!r.latlngs) {
       r.latlngs = [];
@@ -132,5 +143,5 @@
     r.labels = out; return out;
   }
 
-  g.Engine = { load, locate, candidates, nearestAny, findRoad, pointAt, latlngs, labelPoints, roads, roadName };
+  g.Engine = { load, locate, candidates, nearestAny, findRoad, pointAt, segment, latlngs, labelPoints, roads, roadName };
 })(window);

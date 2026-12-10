@@ -145,7 +145,8 @@
     const x = 20 * u;
     ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 4 * u;
     ctx.font = `bold ${big}px Helvetica, Arial`;
-    const main = e.road ? `Väg ${e.road}   MED ${fmtM(e.med)}${e.sidaTxt ? '   ' + e.sidaTxt : ''}` : 'Ingen statlig väg i närheten';
+    const medTxt = e.till != null && e.till !== '' ? `${fmtM(e.med).replace(' m', '')}–${fmtM(+e.till)}` : fmtM(e.med);
+    const main = e.road ? `Väg ${e.road}   MED ${medTxt}${e.sidaTxt ? '   ' + e.sidaTxt : ''}` : 'Ingen statlig väg i närheten';
     ctx.fillText(main, x, y);
     y += small * 1.5;
     ctx.font = `${small}px Helvetica, Arial`;
@@ -156,7 +157,7 @@
       ctx.beginPath(); ctx.arc(x2 + small * 0.45, y - small * 0.35, small * 0.45, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore();
       x2 += small * 1.2;
     }
-    const sub = [e.kategori, fmtTime(e.created), e.mot != null ? `MOT ${fmtM(e.mot)}` : null].filter(Boolean).join('   ·   ');
+    const sub = [e.kategori, fmtTime(e.created), e.mot != null ? `MOT ${fmtM(e.mot)}` : null, e.bildNr || null].filter(Boolean).join('   ·   ');
     ctx.fillText(sub, x2, y);
     y += small * 1.3;
     ctx.fillText(`N ${Math.round(e.N)}  E ${Math.round(e.E)} (SWEREF 99 TM)`, x, y);

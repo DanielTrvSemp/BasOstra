@@ -41,9 +41,9 @@
     } catch {}
     return null;
   }
-  async function get(action, c) {
+  async function get(action, c, extra) {
     c = c || conn(); if (!c) throw new Error('Inte kopplad');
-    const r = await fetch(`${c.url}?action=${action}&key=${encodeURIComponent(c.key)}`, { redirect: 'follow' });
+    const r = await fetch(`${c.url}?action=${action}&key=${encodeURIComponent(c.key)}${extra || ''}`, { redirect: 'follow' });
     const j = await r.json();
     if (!j.ok) throw new Error(j.fel || 'Fel från arket');
     return j;
@@ -52,8 +52,9 @@
     const c = parseCode(text);
     if (!c) throw new Error('Länken känns inte igen');
     const j = await get('ping', c);
-    const saved = { ...c, ark: j.ark, arkUrl: j.url };
+    const saved = { ...c, ark: j.ark, arkUrl: j.url, personlig: !!j.namn };
     LS.set('conn', saved);
+    if (j.namn) LS.set('namn', j.namn);
     loadKonton(true).catch(() => {});
     return saved;
   }
@@ -61,9 +62,15 @@
     const cached = LS.get('konton', null);
     if (cached && !force) return cached;
     const j = await get('konton');
-    LS.set('konton', j.konton); return j.konton;
+    LS.set('konton', j.konton); LS.set('topp', j.topp || []); return j.konton;
   }
   async function lista() { return (await get('lista')).punkter; }
+  async function bild(id) {
+    const j = await get('bild', null, '&id=' + encodeURIComponent(id));
+    const bin = atob(j.data), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return new Blob([u8], { type: 'image/jpeg' });
+  }
 
   // ---------- Skicka ----------
   const toB64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
@@ -72,8 +79,10 @@
     const body = {
       key: c.key, uid: p.uid, tid: p.created, vag: p.road, med: p.med, till: p.till ?? null, sida: p.sida || null,
       konto: p.konto || null, status: p.status, vad: p.text || '', av: LS.get('namn', ''), lat: p.lat, lon: p.lon,
-      bild: p.wm ? await toB64(p.wm) : null
+      bilder: await Promise.all((p.wms || (p.wm ? [p.wm] : [])).map(toB64)),
+      tumme: p.tumme ? await toB64(p.tumme) : null
     };
+    body.bild = body.bilder[0] || null; // äldre Kod.gs (version 1) läser bara en bild
     const r = await fetch(c.url, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow' });
     const j = await r.json();
     if (!j.ok) throw new Error(j.fel || 'Arket tog inte emot punkten');
@@ -92,5 +101,5 @@
     return { sent, failed, lastId, lastError };
   }
 
-  g.Ark = { LS, queue, conn, connect, parseCode, loadKonton, lista, sync, namn: () => LS.get('namn', ''), setNamn: n => LS.set('namn', n) };
+  g.Ark = { LS, queue, conn, connect, parseCode, loadKonton, lista, bild, sync, namn: () => LS.get('namn', ''), setNamn: n => LS.set('namn', n) };
 })(window);
