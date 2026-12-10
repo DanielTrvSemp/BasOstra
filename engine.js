@@ -1,0 +1,136 @@
+// Vägmotor: hittar närmaste statliga väg och räknar löpande längd (MED/MOT)
+// Data från PMSv4 (Trafikverket), kalibrerad mot PMSv4 Position.
+(function (g) {
+  const E_ROADS = new Set([4, 6, 10, 12, 14, 16, 18, 20, 22, 45, 47, 55, 65]);
+  const CELL = 400;
+  const roads = [];
+  const grid = new Map();
+  const key = (cx, cy) => cx * 1000003 + cy;
+
+  function roadName(r) { return (E_ROADS.has(r.n) ? 'E' : '') + r.n + (r.u ? '.' + r.u : ''); }
+  function roadClass(r) { return E_ROADS.has(r.n) ? 'e' : (r.n < 500 ? 'r' : 'l'); }
+
+  function load(R) {
+    for (const src of R.roads) {
+      const p = src.p, n = p.length / 4;
+      const x = new Float64Array(n), y = new Float64Array(n), m = new Float64Array(n), t = new Float64Array(n);
+      let a = 0, b = 0, c = 0, d = 0;
+      for (let i = 0; i < n; i++) {
+        a += p[i * 4]; b += p[i * 4 + 1]; c += p[i * 4 + 2]; d += p[i * 4 + 3];
+        x[i] = a; y[i] = b; m[i] = c; t[i] = d;
+      }
+      const r = { n: src.n, u: src.u, lm: src.lm, lt: src.lt, hasMot: src.lt != null, x, y, m, t, latlngs: null };
+      r.name = roadName(r); r.cls = roadClass(r);
+      const ri = roads.push(r) - 1;
+      for (let i = 0; i < n - 1; i++) {
+        const x0 = Math.floor(Math.min(x[i], x[i + 1]) / CELL), x1 = Math.floor(Math.max(x[i], x[i + 1]) / CELL);
+        const y0 = Math.floor(Math.min(y[i], y[i + 1]) / CELL), y1 = Math.floor(Math.max(y[i], y[i + 1]) / CELL);
+        for (let cx = x0; cx <= x1; cx++) for (let cy = y0; cy <= y1; cy++) {
+          const k = key(cx, cy); let arr = grid.get(k);
+          if (!arr) grid.set(k, arr = []);
+          arr.push(ri, i);
+        }
+      }
+    }
+  }
+
+  // Alla vägar inom maxD meter, bästa träff per väg, sorterat på avstånd
+  function candidates(E, N, maxD) {
+    const best = new Map();
+    const r0 = Math.ceil(maxD / CELL), cx0 = Math.floor(E / CELL), cy0 = Math.floor(N / CELL);
+    for (let cx = cx0 - r0; cx <= cx0 + r0; cx++) for (let cy = cy0 - r0; cy <= cy0 + r0; cy++) {
+      const arr = grid.get(key(cx, cy)); if (!arr) continue;
+      for (let j = 0; j < arr.length; j += 2) {
+        const ri = arr[j], i = arr[j + 1], r = roads[ri];
+        const ax = r.x[i], ay = r.y[i], dx = r.x[i + 1] - ax, dy = r.y[i + 1] - ay;
+        const L2 = dx * dx + dy * dy;
+        let f = L2 ? ((E - ax) * dx + (N - ay) * dy) / L2 : 0;
+        f = Math.max(0, Math.min(1, f));
+        const px = ax + f * dx, py = ay + f * dy, d = Math.hypot(E - px, N - py);
+        if (d > maxD) continue;
+        const cur = best.get(ri);
+        if (!cur || d < cur.d) best.set(ri, { ri, i, f, d, px, py });
+      }
+    }
+    return [...best.values()].sort((a, b) => a.d - b.d).map(c => describe(c));
+  }
+
+  function describe(c) {
+    const r = roads[c.ri], i = c.i, f = c.f;
+    const med = r.m[i] + f * (r.m[i + 1] - r.m[i]);
+    const mot = r.hasMot ? r.t[i] + f * (r.t[i + 1] - r.t[i]) : null;
+    // vägens riktning (MED) i grader från norr
+    const bearing = (Math.atan2(r.x[i + 1] - r.x[i], r.y[i + 1] - r.y[i]) * 180 / Math.PI + 360) % 360;
+    const px = r.x[i] + f * (r.x[i + 1] - r.x[i]), py = r.y[i] + f * (r.y[i + 1] - r.y[i]);
+    return { road: r, name: r.name, cls: r.cls, d: c.d, med: Math.round(med), mot: mot == null ? null : Math.round(mot), E: px, N: py, bearing };
+  }
+
+  // Bästa väg med "klibbighet" mot förra vägen så att den inte hoppar i korsningar
+  function locate(E, N, opts) {
+    opts = opts || {};
+    const maxD = opts.maxD || 75;
+    const list = candidates(E, N, maxD);
+    if (!list.length) return { hit: null, list };
+    let hit = list[0];
+    const prev = opts.prevName && list.find(c => c.name === opts.prevName);
+    if (prev && prev.d <= list[0].d + 12) {
+      hit = prev; // stanna kvar på samma väg genom korsningar
+    } else if (opts.heading != null && list.length > 1) {
+      // vid jämna avstånd: välj vägen vars riktning stämmer med färdriktningen
+      const diff = c => { const a = Math.abs(((opts.heading - c.bearing) % 180 + 180) % 180); return Math.min(a, 180 - a); };
+      const close = list.filter(c => c.d <= list[0].d + 8);
+      if (close.length > 1) hit = close.sort((a, b) => diff(a) - diff(b))[0];
+    }
+    // andra vägnummer på samma sträcka (gästvägar)
+    hit.also = list.filter(c => c !== hit && c.d <= hit.d + 4).map(c => c.name);
+    return { hit, list };
+  }
+
+  function nearestAny(E, N) {
+    for (const r of [200, 600, 2000, 6000]) { const l = candidates(E, N, r); if (l.length) return l[0]; }
+    return null;
+  }
+
+  function findRoad(name) {
+    name = String(name).trim().toUpperCase().replace(/^(VÄG|V|RV|LV|E)\s*/, m => m.trim() === 'E' ? 'E' : '');
+    return roads.find(r => r.name.toUpperCase() === name || (r.n + (r.u ? '.' + r.u : '')) === name.replace(/^E/, ''));
+  }
+
+  // Punkt på väg vid löpande längd (MED eller MOT)
+  function pointAt(r, ll, dir) {
+    const arr = dir === 'mot' ? r.t : r.m;
+    if (dir === 'mot' && !r.hasMot) return null;
+    const n = arr.length; let best = null;
+    for (let i = 0; i < n - 1; i++) {
+      const a = arr[i], b = arr[i + 1], lo = Math.min(a, b), hi = Math.max(a, b);
+      if (ll >= lo && ll <= hi) {
+        const f = b === a ? 0 : (ll - a) / (b - a);
+        best = describe({ ri: roads.indexOf(r), i, f, d: 0 });
+        break;
+      }
+    }
+    return best;
+  }
+
+  function latlngs(r) {
+    if (!r.latlngs) {
+      r.latlngs = [];
+      for (let i = 0; i < r.x.length; i++) r.latlngs.push(Sweref.toWgs(r.x[i], r.y[i]));
+    }
+    return r.latlngs;
+  }
+
+  // Etikettpositioner längs vägen var 1,5 km
+  function labelPoints(r) {
+    if (r.labels) return r.labels;
+    const out = [], len = r.lm, step = 1500;
+    const marks = len < step ? [len / 2] : [];
+    for (let s = step / 2; s < len; s += step) marks.push(s);
+    for (const s of marks) {
+      const p = pointAt(r, s, 'med'); if (p) out.push(Sweref.toWgs(p.E, p.N));
+    }
+    r.labels = out; return out;
+  }
+
+  g.Engine = { load, locate, candidates, nearestAny, findRoad, pointAt, latlngs, labelPoints, roads, roadName };
+})(window);

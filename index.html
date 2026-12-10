@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<title>BAS Östra</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d5fb4">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BAS Östra">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="leaflet.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="map"></div>
+
+<div id="hud" class="hud">
+  <div class="hud-main">
+    <div id="hudShield" class="shield none">–</div>
+    <div class="hud-ll">
+      <div class="hud-med"><span class="lbl">MED</span> <span id="hudMed">–</span></div>
+      <div class="hud-sub"><span id="hudMot">MOT –</span><span id="hudDir"></span></div>
+    </div>
+  </div>
+  <div id="hudInfo" class="hud-info">Väntar på GPS …</div>
+</div>
+
+<div class="fabs">
+  <button id="btnFollow" class="fab on" title="Följ min position">◎</button>
+  <button id="btnSearch" class="fab" title="Sök väg och löpande längd">⌕</button>
+  <button id="btnPoints" class="fab" title="Visa punkter från listan">●</button>
+  <button id="btnLayers" class="fab on" title="Visa statliga vägar">≡</button>
+  <button id="btnSettings" class="fab" title="Inställningar">⚙</button>
+</div>
+
+<div class="bar">
+  <button id="btnList" class="bar-btn">Listan <span id="qBadge" class="badge warn hidden">0</span></button>
+  <label class="bar-cam" for="camInput">📷 Ny bild</label>
+  <input id="camInput" type="file" accept="image/*" capture="environment" hidden>
+  <label class="bar-btn" for="libInput">Från album</label>
+  <input id="libInput" type="file" accept="image/*" hidden>
+</div>
+
+<!-- Ny punkt -->
+<div id="sheetEntry" class="sheet hidden">
+  <div class="sheet-head"><button class="link" data-close>Avbryt</button><b>Ny punkt</b><button id="entrySave" class="link strong">Spara</button></div>
+  <div class="sheet-body">
+    <img id="entryImg" class="entry-img" alt="">
+    <div class="entry-road"><span id="entryShield" class="shield none">–</span><div><div id="entryMed" class="big">–</div><div id="entryMot" class="muted">–</div></div></div>
+    <div class="fld-lbl">Status</div>
+    <div class="stat" id="statBox">
+      <button data-s="Observation" class="s-obs">Observation</button>
+      <button data-s="1 Ej brådskande" class="s-1"><b>1</b> Ej brådskande</button>
+      <button data-s="2 Brådskande >30d" class="s-2"><b>2</b> Brådskande &gt;30 d</button>
+      <button data-s="3 Kritiskt behöver åtgärdas omgående" class="s-3"><b>3</b> Kritiskt, omgående</button>
+    </div>
+    <label class="fld">Vad<textarea id="entryText" rows="3" placeholder="Skriv med egna ord, t.ex. potthål i höger hjulspår"></textarea></label>
+    <div class="fld-lbl">Sida i MED-riktning (valfritt)</div>
+    <div class="seg2" id="sideBox"><button data-v="Vä">Vänster</button><button data-v="Hö">Höger</button></div>
+    <label class="fld">Ersättning/reglering (valfritt)<input id="entryKonto" list="kontoList" placeholder="Sök SBV-konto, t.ex. 83.131" autocomplete="off"></label>
+    <datalist id="kontoList"></datalist>
+    <div id="entryMap" class="entry-map"></div>
+    <p class="hint">Dra i nålen om bilden är tagen en bit från platsen.</p>
+  </div>
+</div>
+
+<!-- Inställningar / koppling -->
+<div id="sheetSettings" class="sheet small hidden">
+  <div class="sheet-head"><button class="link" data-close>Stäng</button><b>Inställningar</b><button id="setSave" class="link strong">Spara</button></div>
+  <div class="sheet-body">
+    <label class="fld">Ditt namn (blir "Inlagd av" i listan)<input id="setName" autocomplete="name"></label>
+    <div id="connInfo" class="conn"></div>
+    <label class="fld">Kopplingslänk<input id="setCode" placeholder="Klistra in länken du fått" autocomplete="off"></label>
+    <p class="hint">Länken får du av den som administrerar listan.</p>
+  </div>
+</div>
+
+<div id="sheetSearch" class="sheet small hidden">
+  <div class="sheet-head"><button class="link" data-close>Stäng</button><b>Sök position</b><span></span></div>
+  <div class="sheet-body">
+    <form id="searchForm" class="row">
+      <input id="searchRoad" placeholder="Väg, t.ex. 63" autocomplete="off">
+      <input id="searchLL" placeholder="Meter (valfritt)" inputmode="numeric" autocomplete="off">
+      <select id="searchDir"><option value="med">MED</option><option value="mot">MOT</option></select>
+      <button class="primary" type="submit">Visa</button>
+    </form>
+    <div id="searchResult" class="muted"></div>
+  </div>
+</div>
+
+<div id="busy" class="busy hidden"><div><div class="spin"></div><div id="busyText">Arbetar …</div></div></div>
+<div id="toast" class="toast hidden"></div>
+
+<script src="leaflet.js"></script>
+<script src="sweref.js"></script>
+<script src="roads.js"></script>
+<script src="engine.js"></script>
+<script src="render.js"></script>
+<script src="sheet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

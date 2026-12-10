@@ -1,0 +1,32 @@
+// Offline-stöd: appen och vägdatan sparas i telefonen, kartrutor sparas när de visas.
+const VERSION = 'bas-ostra-ark-v1';
+const TILES = 'bas-ostra-tiles';
+const MAX_TILES = 6000;
+const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'sheet.js', 'engine.js', 'render.js', 'sweref.js', 'roads.js',
+  'leaflet.js', 'leaflet.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-180.png'];
+self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
+self.addEventListener('activate', e => e.waitUntil(caches.keys()
+  .then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== TILES).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+let trimming = false;
+async function trimTiles() {
+  if (trimming) return; trimming = true;
+  try { const c = await caches.open(TILES), keys = await c.keys(); for (let i = 0; i < keys.length - MAX_TILES; i++) await c.delete(keys[i]); }
+  finally { trimming = false; }
+}
+self.addEventListener('fetch', e => {
+  const url = new URL(e.request.url);
+  if (url.hostname === 'tile.openstreetmap.org') {
+    e.respondWith(caches.open(TILES).then(async c => {
+      const hit = await c.match(e.request.url); if (hit) return hit;
+      try { const res = await fetch(e.request.url, { mode: 'cors', credentials: 'omit' }); if (res.ok) { c.put(e.request.url, res.clone()); trimTiles(); } return res; }
+      catch (err) { return Response.error(); }
+    }));
+    return;
+  }
+  if (url.origin === location.origin && e.request.method === 'GET') {
+    e.respondWith(fetch(e.request).then(res => {
+      if (res.ok) { const cl = res.clone(); caches.open(VERSION).then(c => c.put(e.request, cl)); }
+      return res;
+    }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));
+  }
+});
