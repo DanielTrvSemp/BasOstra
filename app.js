@@ -503,6 +503,7 @@
     renderDoChips();
     await loadListUi();
   };
+  const implId = () => { const c = Ark.conn(), m = c && /\/s\/([^/]+)\/exec/.exec(c.url); return m ? m[1] : ''; };
   // Hämtar listan. Går det inte: ett nytt försök, sedan sparad lista och en förklaring av vad som är fel.
   async function loadListUi() {
     const cached = Ark.LS.get('listaCache', null);
@@ -513,7 +514,7 @@
       try { await reloadList(); return; } catch (e) { err = e; if (!e.natet) break; await new Promise(r => setTimeout(r, 1500)); }
     }
     const d = await Ark.diagnos();
-    const why = d.gammal ? `Arket kör en äldre version av skriptet (version ${d.v || 'okänd'}, appen behöver ${Ark.BEHOV}). I Apps Script: Implementera → Hantera implementeringar → pennan → Version: Ny version → Implementera.`
+    const why = d.gammal ? `Implementeringen som appen är kopplad till (ID som slutar på …${implId().slice(-6)}) kör en äldre version av skriptet. I Apps Script: Implementera → Hantera implementeringar → välj den implementeringen → pennan → Version: Ny version → Implementera.`
       : d.natet ? 'Får ingen kontakt med arket. Kontrollera täckningen och försök igen.' : `Arket svarade: ${err ? err.message : 'okänt fel'}`;
     if (!listCache && cached && cached.punkter) listCache = cached.punkter;
     const t = cached && new Date(cached.t);
@@ -762,7 +763,8 @@
     $('sheetSettings').classList.remove('hidden');
     if (c) Ark.diagnos().then(d => {
       const el = $('skriptInfo'); if (!el) return;
-      el.innerHTML = d.ok ? `Skriptversion ${d.v} ✓` : d.gammal ? `<span class="warnmsg">Arket kör skriptversion ${d.v || 'okänd'} – appen behöver ${Ark.BEHOV}. Gör en ny version av implementeringen i Apps Script.</span>` : `<span class="warnmsg">Får ingen kontakt med arket just nu.</span>`;
+      const id = implId(), kort = id ? `Implementerings-ID: ${esc(id.slice(0, 8))}…${esc(id.slice(-6))}` : '';
+      el.innerHTML = (d.ok ? `Skriptversion ${d.v} ✓` : d.gammal ? `<span class="warnmsg">Implementeringen kör en äldre skriptversion – appen behöver ${Ark.BEHOV}. Gör Ny version på just den implementeringen i Apps Script.</span>` : `<span class="warnmsg">Får ingen kontakt med arket just nu.</span>`) + (kort ? `<br><small>${kort}</small>` : '');
     });
   }
   $('btnSettings').onclick = () => openSettings();
