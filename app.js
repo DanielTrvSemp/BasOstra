@@ -16,26 +16,50 @@
   const PIN = L.divIcon({ className: '', iconSize: [30, 40], iconAnchor: [15, 38], popupAnchor: [0, -34], html: pinSvg('#d7261e') });
 
   // ---------- Karta ----------
-  const map = L.map('map', { zoomControl: false, preferCanvas: true }).setView([59.78, 14.05], 9);
-  // Bakgrundskarta: "Ren" saknar egen text och symboler (ortnamn och vägnummer ritar appen själv),
-  // "Detaljerad" är OpenStreetMaps vanliga karta med egna namn, vägnummer och toppar.
+  const map = L.map('map', { zoomControl: false, preferCanvas: true, maxZoom: 19 }).setView([59.78, 14.05], 9);
+  // Bakgrundskarta:
+  //  "ren" = OpenFreeMap (OpenStreetMaps data, ritas i telefonen) utan text, symboler, toppar och vägnummer –
+  //          ortnamn och vägnummer ritar appen själv. Stilen ligger i bakgrund.json.
+  //  "osm" = OpenStreetMaps vanliga karta med egna namn, vägnummer och toppar.
+  // Kan telefonen inte rita den rena kartan (ingen WebGL, eller stilen går inte att hämta) visas OSM i stället.
+  const ATTR_VAG = ' · vägdata Trafikverket PMSv4';
   const OSM_ATTR = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-  const BAKGRUND = {
-    ren: () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: OSM_ATTR + ' · vägdata Trafikverket PMSv4' }),   // tillfälligt tills ren karta är klar
-    osm: () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: OSM_ATTR + ' · vägdata Trafikverket PMSv4' })
-  };
-  let bakgrund = Ark.LS.get('bakgrund', 'ren'); if (!BAKGRUND[bakgrund]) bakgrund = 'ren';
-  let bgLayer = BAKGRUND[bakgrund]().addTo(map);
-  const nyBakgrund = () => BAKGRUND[bakgrund]();
+  const OFM_ATTR = '<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a> ' + OSM_ATTR;
+  const HAR_GL = (() => {
+    try { const c = document.createElement('canvas'); return !!(window.maplibregl && L.maplibreGL && (c.getContext('webgl2') || c.getContext('webgl'))); }
+    catch (e) { return false; }
+  })();
+  let renStil = null, renFel = !HAR_GL;
+  const hamtaRenStil = () => renStil || (renStil = fetch('bakgrund.json').then(r => { if (!r.ok) throw new Error('bakgrund ' + r.status); return r.json(); })
+    .catch(e => { renStil = null; throw e; }));
+  const osmLager = () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: OSM_ATTR + ATTR_VAG });
+  function renLager() {
+    const g = L.layerGroup();
+    if (!HAR_GL) return g.addLayer(osmLager());
+    hamtaRenStil().then(st => {
+      g.addLayer(L.maplibreGL({ style: st, interactive: false, attributionControl: { customAttribution: OFM_ATTR + ATTR_VAG } }));
+    }).catch(e => {
+      console.warn('Ren karta gick inte att ladda, visar OpenStreetMap', e);
+      if (!renFel) { renFel = true; visaOsmKlass(); placeLabels(); }
+      g.addLayer(osmLager());
+    });
+    return g;
+  }
+  let bakgrund = Ark.LS.get('bakgrund', 'ren'); if (bakgrund !== 'osm') bakgrund = 'ren';
+  const visarOsm = () => bakgrund === 'osm' || renFel;
+  const visaOsmKlass = () => map.getContainer().classList.toggle('bg-osm', visarOsm());
+  function sattBakgrund(m) {
+    if (!m) return;
+    if (m._basBg) m.removeLayer(m._basBg);
+    m._basBg = (bakgrund === 'osm' ? osmLager() : renLager()).addTo(m);
+  }
+  sattBakgrund(map);
   function setBakgrund(v) {
     bakgrund = v; Ark.LS.set('bakgrund', v);
-    map.removeLayer(bgLayer); bgLayer = BAKGRUND[v]().addTo(map); bgLayer.bringToBack();
-    map.getContainer().classList.toggle('bg-osm', v === 'osm');
-    if (entryMap) { entryMap.eachLayer(l => { if (l instanceof L.TileLayer) entryMap.removeLayer(l); }); nyBakgrund().addTo(entryMap).bringToBack(); }
-    if (pkMap) { pkMap.eachLayer(l => { if (l instanceof L.TileLayer) pkMap.removeLayer(l); }); nyBakgrund().addTo(pkMap).bringToBack(); }
-    placeLabels();
+    sattBakgrund(map); sattBakgrund(entryMap); sattBakgrund(pkMap);
+    visaOsmKlass(); placeLabels();
   }
-  map.getContainer().classList.toggle('bg-osm', bakgrund === 'osm');
+  visaOsmKlass();
   const canvasR = L.canvas({ padding: 0.3 });
   // ---------- Vägdata från PMSv4: vägklass, slitlager, ÅDT, hastighet, bärighet per MED ----------
   const VK_COLOR = { 1: '#3e4de7', 2: '#ff26b3', 3: '#006137', 4: '#a907f2', 5: '#e17b04' };  // samma färger som PMSv4
@@ -133,9 +157,9 @@
     const ledig = (q, w, h, m = 4) => !used.some(u => Math.abs(u.x - q.x) < (u.w + w) / 2 + m && Math.abs(u.y - q.y) < (u.h + h) / 2 + m);
     const ta = (q, w, h) => used.push({ x: q.x, y: q.y, w, h });
     // ortnamn
-    const ortMax = bakgrund === 'osm' ? 9 : 99;   // OSM har egna namn från zoom 10 – undvik dubbla
+    const ortMax = visarOsm() ? 9 : 99;   // OSM har egna namn från zoom 10 – undvik dubbla
     if (z <= ortMax) for (const [namn, lat, lon, t, inne] of window.ORTER || []) {
-      if (t === 5 && bakgrund === 'osm') continue;
+      if (t === 5 && visarOsm()) continue;
       if (z < ORT_MINZ[t] + (inne ? 0 : 1) || !b.contains([lat, lon])) continue;
       // lite större text ju längre in man zoomar
       const fs = (t === 1 ? 15 : t === 2 ? 13 : t === 3 ? 12 : t === 4 ? 11 : 11) + (z >= 11 && t < 5 ? 2 : 0) + (z >= 12 ? 1 : 0) + (z >= 14 ? 1 : 0), w = namn.length * fs * 0.62, h = fs + 4, q = map.latLngToContainerPoint([lat, lon]);
@@ -549,8 +573,8 @@
   let emHi = null, emLbl = null, emSilent = false;
   function ensureEntryMap() {
     if (entryMap) return;
-    entryMap = L.map('entryMap', { zoomControl: true, attributionControl: false, inertia: false, touchZoom: 'center', scrollWheelZoom: 'center', doubleClickZoom: 'center', preferCanvas: true });
-    nyBakgrund().addTo(entryMap);
+    entryMap = L.map('entryMap', { maxZoom: 19, zoomControl: true, attributionControl: false, inertia: false, touchZoom: 'center', scrollWheelZoom: 'center', doubleClickZoom: 'center', preferCanvas: true });
+    sattBakgrund(entryMap);
     const cv = L.canvas({ padding: 0.3 });
     for (const r of Engine.roads) L.polyline(Engine.latlngs(r), { renderer: cv, color: COLORS[r.cls], weight: 3, opacity: 0.5, interactive: false }).addTo(entryMap);
     emHi = L.layerGroup().addTo(entryMap); emLbl = L.layerGroup().addTo(entryMap);
@@ -600,8 +624,8 @@
     pk = { road: init.road || null, med: init.med ?? null, till: init.till ?? null, hit: null }; pkDone = done;
     $('sheetPick').classList.remove('hidden');
     if (!pkMap) {
-      pkMap = L.map('pkMap', { zoomControl: true, attributionControl: false, inertia: false, touchZoom: 'center', scrollWheelZoom: 'center', doubleClickZoom: 'center', preferCanvas: true });
-      nyBakgrund().addTo(pkMap);
+      pkMap = L.map('pkMap', { maxZoom: 19, zoomControl: true, attributionControl: false, inertia: false, touchZoom: 'center', scrollWheelZoom: 'center', doubleClickZoom: 'center', preferCanvas: true });
+      sattBakgrund(pkMap);
       const cv = L.canvas({ padding: 0.3 });
       for (const r of Engine.roads) L.polyline(Engine.latlngs(r), { renderer: cv, color: COLORS[r.cls], weight: 3, opacity: 0.55, interactive: false }).addTo(pkMap);
       if (window.DO_GRANSER) for (const l of DO_GRANSER.inre.concat([DO_GRANSER.lan])) L.polyline(l, { renderer: cv, color: '#d7261e', weight: 2, opacity: 0.7, interactive: false }).addTo(pkMap);

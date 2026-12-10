@@ -1,12 +1,14 @@
 // Offline-stöd: appen och vägdatan sparas i telefonen, kartrutor sparas när de visas.
-const VERSION = 'bas-ostra-ark-v10c';
+const VERSION = 'bas-ostra-ark-v11';
 const TILES = 'bas-ostra-tiles';
 const MAX_TILES = 6000;
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'sheet.js', 'report.js', 'jspdf.umd.min.js', 'engine.js', 'render.js', 'sweref.js', 'roads.js', 'do.js',
-  'leaflet.js', 'leaflet.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-180.png', 'ingen-bild.jpg', 'granser.js', 'vagdata.js', 'orter.js'];
+  'leaflet.js', 'leaflet.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-180.png', 'ingen-bild.jpg', 'granser.js', 'vagdata.js', 'orter.js',
+  'maplibre-gl.js', 'maplibre-gl.css', 'leaflet-maplibre-gl.js', 'bakgrund.json'];
+const STIL = 'bas-ostra-kartstil';   // OpenFreeMaps TileJSON och ikoner: nätet först, sparad kopia utan täckning
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
-  .then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== TILES).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+  .then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== TILES && k !== STIL).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 let trimming = false;
 async function trimTiles() {
   if (trimming) return; trimming = true;
@@ -15,8 +17,14 @@ async function trimTiles() {
 }
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  const osm = url.hostname === 'tile.openstreetmap.org', carto = /\.basemaps\.cartocdn\.com$/.test(url.hostname);
-  if (osm || carto) {
+  const osm = url.hostname === 'tile.openstreetmap.org', ofm = url.hostname === 'tiles.openfreemap.org';
+  if (ofm && !/\.(pbf|mvt)$|\/natural_earth\//.test(url.pathname)) {
+    e.respondWith(caches.open(STIL).then(c => fetch(e.request.url, { mode: 'cors', credentials: 'omit', cache: 'no-cache' })
+      .then(res => { if (res.ok) c.put(e.request.url, res.clone()); return res; })
+      .catch(() => c.match(e.request.url).then(r => r || Response.error()))));
+    return;
+  }
+  if (osm || ofm) {
     e.respondWith(caches.open(TILES).then(async c => {
       const hit = await c.match(e.request.url); if (hit) return hit;
       try {

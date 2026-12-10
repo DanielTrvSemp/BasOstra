@@ -264,7 +264,7 @@ label.noimg { height: 110px; font-size: 18px; font-weight: 700; color: var(--blu
   text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 4px #fff; pointer-events: none; }
 .do-lbl span { font-size: 12px; opacity: .7; }
 /* v10: lugnare översikt, ortnamn, vägklass i vägen */
-.bg-osm.z-oversikt .leaflet-tile-pane { filter: saturate(.55) brightness(1.04); }
+.z-oversikt .leaflet-tile-pane { filter: saturate(.55) brightness(1.04); }
 .ort-lbl span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none; color: #1f2937; font-weight: 700;
   text-shadow: 0 0 2px #fff, 0 0 3px #fff, 0 0 5px #fff, 0 0 8px #fff, 0 0 12px rgba(255,255,255,.95); letter-spacing: .01em; }
 .ort-lbl .t1 { font-size: 15px; font-weight: 800; }
