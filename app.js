@@ -33,11 +33,16 @@
   const hamtaRenStil = () => renStil || (renStil = fetch('bakgrund.json').then(r => { if (!r.ok) throw new Error('bakgrund ' + r.status); return r.json(); })
     .catch(e => { renStil = null; throw e; }));
   const osmLager = () => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: OSM_ATTR + ATTR_VAG });
-  function renLager() {
+  function renLager(m) {
     const g = L.layerGroup();
     if (!HAR_GL) return g.addLayer(osmLager());
     hamtaRenStil().then(st => {
-      g.addLayer(L.maplibreGL({ style: st, interactive: false, attributionControl: { customAttribution: OFM_ATTR + ATTR_VAG } }));
+      if (m._basBg !== g) return;   // hann bytas
+      const gl = L.maplibreGL({ style: st, interactive: false, attributionControl: { customAttribution: OFM_ATTR + ATTR_VAG } });
+      g.addLayer(gl); m._basGL = gl;
+      // när kartdata har laddats: placera landmärken (bara huvudkartan)
+      const gm = gl.getMaplibreMap && gl.getMaplibreMap();
+      if (gm && m === map) { let t = 0; gm.on('idle', () => { clearTimeout(t); t = setTimeout(() => { if (lmBehov()) placeLabels(); }, 150); }); }
     }).catch(e => {
       console.warn('Ren karta gick inte att ladda, visar OpenStreetMap', e);
       if (!renFel) { renFel = true; visaOsmKlass(); placeLabels(); }
@@ -51,7 +56,9 @@
   function sattBakgrund(m) {
     if (!m) return;
     if (m._basBg) m.removeLayer(m._basBg);
-    m._basBg = (bakgrund === 'osm' ? osmLager() : renLager()).addTo(m);
+    m._basGL = null; m._basBg = null;
+    m._basBg = bakgrund === 'osm' ? osmLager() : renLager(m);
+    m._basBg.addTo(m);
   }
   sattBakgrund(map);
   function setBakgrund(v) {
@@ -174,7 +181,11 @@
       L.marker([e.lat, e.lon], { pane: 'orter', interactive: false, keyboard: false, icon: L.divIcon({ className: 'do-lbl', iconSize: [0, 0], html: `<span>${e.namn}</span>` }) }).addTo(orterLayer);
     }
     // vägskyltar och vägklass
-    if (!showRoadsOn() || z < 9) return;
+    if (showRoadsOn() && z >= 9) vagSkyltar(z, b, ledig, ta);
+    // landmärken från OpenStreetMap (bara på den rena kartan – den detaljerade har egna)
+    if (!visarOsm() && z >= 11) placeLandmarken(z, ledig, ta); else lmSenast = '';
+  }
+  function vagSkyltar(z, b, ledig, ta) {
     const step = z >= 13 ? 1 : z === 12 ? 2 : z === 11 ? 4 : z === 10 ? 8 : 24;
     const order = Engine.roads.slice().sort((a, c) => (a.cls === 'l') - (c.cls === 'l'));
     const klassJobb = [];
@@ -214,6 +225,149 @@
       line._path.parentNode.appendChild(t); klassText.push(t);
       return;
     }
+  }
+  // ---------- Landmärken ur OpenFreeMaps kartdata (OpenStreetMap) ----------
+  // Natur (naturreservat, nationalparker, höjder, öar), vatten (sjöar, älvar, kanaler), platser (flygplatser,
+  // sevärdheter, utsiktspunkter, museer, slott, ruiner, färjelägen) och militära områden.
+  // Lägst prioritet: ortnamn, skyltar och vägklass går först, landmärken tar bara ledig plats.
+  let lmSenast = '';
+  const POI_SORT = { attraction: 1, viewpoint: 1, museum: 1, castle: 1, ruins: 1, monument: 1, ferry_terminal: 1, zoo: 1, theme_park: 1 };
+  function lmFeatures() {
+    const gl = map._basGL && map._basGL.getMaplibreMap && map._basGL.getMaplibreMap();
+    if (!gl || !gl.getSource || !gl.getSource('openmaptiles')) return null;
+    return (sl, f) => { try { return gl.querySourceFeatures('openmaptiles', f ? { sourceLayer: sl, filter: f } : { sourceLayer: sl }); } catch (e) { return []; } };
+  }
+  // anropas när kartdata laddats klart: placera om bara om något nytt finns att visa
+  const lmSig = q => ['aerodrome_label', 'park', 'water_name', 'waterway', 'poi', 'mountain_peak', 'landuse', 'place'].map(sl => q(sl).length).join(',');
+  function lmBehov() {
+    if (visarOsm() || map.getZoom() < 11) return false;
+    const q = lmFeatures(); return !!q && lmSig(q) !== lmSenast;
+  }
+  const lmPunkt = g => g.type === 'Point' ? g.coordinates : g.type === 'MultiPoint' ? g.coordinates[0] : null;
+  function lmLinjer(g) { return g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : []; }
+  function placeLandmarken(z, ledig, ta) {
+    const q = lmFeatures(); if (!q) { lmSenast = ''; return; }
+    lmSenast = lmSig(q);
+    const vy = map.getBounds(), sz = map.getSize(), lista = [];
+    const namnAv = p => p['name:sv'] || p.name || '';
+    const punkt = (typ, f, minz) => {
+      if (z < minz) return; const n = namnAv(f.properties), c = lmPunkt(f.geometry); if (!n || !c) return;
+      if (!vy.contains([c[1], c[0]])) return;
+      if (lista.some(o => o.namn === n && o.ll && map.distance(o.ll, [c[1], c[0]]) < 4000)) return;
+      lista.push({ typ, namn: n, ll: [c[1], c[0]] });
+    };
+    // 1 flygplatser
+    for (const f of q('aerodrome_label')) punkt('plats', f, 11);
+    // 2 naturreservat och nationalparker
+    for (const f of q('park')) { punkt('natur', f, 12); const o = lista[lista.length - 1]; if (o && !o.yta && o.typ === 'natur') o.yta = true; }
+    // 3 militära områden (namn finns inte i kartdatan – området märks ut)
+    if (z >= 12) {
+      const mil = [];
+      for (const f of q('landuse', ['==', ['get', 'class'], 'military'])) {
+        const ringar = f.geometry.type === 'Polygon' ? [f.geometry.coordinates[0]] : f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates.map(p => p[0]) : [];
+        for (const r of ringar) {
+          let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+          for (const [lo, la] of r) { const p = map.latLngToContainerPoint([la, lo]); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+          x0 = Math.max(x0, 0); x1 = Math.min(x1, sz.x); y0 = Math.max(y0, 0); y1 = Math.min(y1, sz.y);
+          if (x1 - x0 < 130 || y1 - y0 < 40) continue;   // för litet eller utanför bild
+          const ll = map.containerPointToLatLng([(x0 + x1) / 2, (y0 + y1) / 2]);
+          if (!mil.some(m => map.distance(m, ll) < 3000)) { mil.push(ll); lista.push({ typ: 'mil', namn: 'Militärt område', ll: [ll.lat, ll.lng], yta: true }); }
+        }
+      }
+    }
+    // 4 sjöar och fjärdar
+    const linjer = new Map();
+    for (const f of q('water_name')) {
+      if (f.geometry.type.includes('Line')) { if (z >= 12) for (const l of lmLinjer(f.geometry)) { const n = namnAv(f.properties); if (n) (linjer.get(n) || linjer.set(n, { typ: 'vatten', delar: [] }).get(n)).delar.push(l); } }
+      else punkt('vatten', f, 12);
+    }
+    // 5 älvar och kanaler (bäckar först nära inzoomat)
+    for (const f of q('waterway')) {
+      const k = f.properties.class, n = namnAv(f.properties);
+      if (!n || !(k === 'river' || k === 'canal' || (k === 'stream' && z >= 14))) continue;
+      for (const l of lmLinjer(f.geometry)) (linjer.get(n) || linjer.set(n, { typ: 'vatten', delar: [] }).get(n)).delar.push(l);
+    }
+    // 6 sevärdheter, utsiktspunkter, museer, slott, ruiner, färjelägen
+    for (const f of q('poi')) if (POI_SORT[f.properties.subclass] || POI_SORT[f.properties.class]) punkt('plats', f, 13);
+    // 7 höjder och berg – bara de viktigaste tills man zoomar in långt
+    const maxRank = z >= 15 ? 99 : z >= 14 ? 4 : 2;
+    for (const f of q('mountain_peak')) if (['peak', 'volcano'].includes(f.properties.class) && (f.properties.rank || 1) <= maxRank) punkt('natur', f, 13);
+    // 8 öar
+    for (const f of q('place', ['==', ['get', 'class'], 'island'])) punkt('natur', f, 13);
+    // Fri plats: inte på andra texter, helt inne i bild och inte under rutan överst, knapparna eller källraden
+    const mc = map.getContainer().getBoundingClientRect(), hinder = [];
+    for (const el of [document.getElementById('hud'), ...document.querySelectorAll('.fabs > *'), map.getContainer().querySelector('.leaflet-control-attribution')]) {
+      if (!el) continue; const r = el.getBoundingClientRect();   // tom ruta = dold
+      if (r.width && r.height) hinder.push({ x: r.left - mc.left + r.width / 2, y: r.top - mc.top + r.height / 2, w: r.width, h: r.height });
+    }
+    const fri = (p, w, h, m = 3) => ledig(p, w, h, m) && p.x - w / 2 >= 4 && p.x + w / 2 <= sz.x - 4 && p.y - h / 2 >= 4 && p.y + h / 2 <= sz.y - 4
+      && !hinder.some(u => Math.abs(u.x - p.x) < (u.w + w) / 2 + 2 && Math.abs(u.y - p.y) < (u.h + h) / 2 + 2);
+    // placera punkterna – flytta texten lite om platsen är upptagen (ytor som naturreservat får flyttas mer)
+    for (const o of lista) {
+      const p0 = map.latLngToContainerPoint(o.ll), w = o.namn.length * 6.6 + 4, h = 15;
+      const steg = o.yta ? [[0, 0], [0, -20], [0, 20], [-60, 0], [60, 0], [0, -45], [0, 45], [-60, -30], [60, 30]] : [[0, 0], [0, -15], [0, 15], [0, -28], [0, 28]];
+      let p = null;
+      for (const [dx, dy] of steg) {
+        let c = L.point(p0.x + dx, p0.y + dy);
+        const inåt = Math.max(0, 6 - (c.x - w / 2)) - Math.max(0, c.x + w / 2 - (sz.x - 6));   // skjut in i bild om texten sticker ut
+        if (Math.abs(inåt) > (o.yta ? w : 30)) continue;
+        c = L.point(c.x + inåt, c.y);
+        if (fri(c, w, h)) { p = c; break; }
+      }
+      if (!p) continue; ta(p, w, h);
+      L.marker(map.containerPointToLatLng(p), { pane: 'orter', interactive: false, keyboard: false, icon: L.divIcon({ className: 'lm-lbl', iconSize: [0, 0], html: `<span class="lm-${o.typ}">${esc(o.namn)}</span>` }) }).addTo(orterLayer);
+    }
+    // vattendrag och långsmala sjöar: texten följer linjen
+    for (const [namn, { typ, delar }] of linjer) textLangs(namn, typ, delar, fri, ta);
+  }
+  // Lägger text längs den längsta synliga biten av en linje (älv, kanal, sjö).
+  function textLangs(namn, typ, delar, fri, ta) {
+    const sz = map.getSize(), tw = namn.length * 6.6 + 16, bitar = [];
+    for (const d of delar) {
+      const pts = d.map(([lo, la]) => map.latLngToContainerPoint([la, lo]));
+      let bit = [];   // sammanhängande bitar inne i bild
+      const spara = () => { if (bit.length >= 2) { let len = 0; for (let i = 1; i < bit.length; i++) len += bit[i].distanceTo(bit[i - 1]); if (len >= tw) bitar.push({ pts: bit, len }); } bit = []; };
+      for (const p of pts) { if (p.x > 8 && p.y > 8 && p.x < sz.x - 8 && p.y < sz.y - 8) bit.push(p); else spara(); }
+      spara();
+    }
+    bitar.sort((a, c) => c.len - a.len);
+    // fönster lika långt som texten; pröva mitten först, sedan längre ut på biten
+    const fonster = ({ pts, len }, andel) => {
+      const start = (len - tw) * andel; let acc = 0, win = [];
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], c = pts[i], l = a.distanceTo(c);
+        if (l > 0 && acc + l >= start && acc <= start + tw) {
+          if (!win.length) win.push(a.add(c.subtract(a).multiplyBy(Math.max(0, (start - acc) / l))));
+          win.push(acc + l <= start + tw ? c : a.add(c.subtract(a).multiplyBy((start + tw - acc) / l)));
+        }
+        acc += l;
+      }
+      if (win.length < 2) return null;
+      win = L.LineUtil.simplify(win, 4);
+      let svang = 0;   // för krokig för att läsas – hoppa över
+      for (let i = 2; i < win.length; i++) {
+        const v1 = win[i - 1].subtract(win[i - 2]), v2 = win[i].subtract(win[i - 1]);
+        svang += Math.abs(Math.atan2(v1.x * v2.y - v1.y * v2.x, v1.x * v2.x + v1.y * v2.y));
+      }
+      if (svang > 1.6) return null;
+      const xs = win.map(p => p.x), ys = win.map(p => p.y);
+      const box = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 },
+        bw = Math.max(...xs) - Math.min(...xs) + 12, bh = Math.max(...ys) - Math.min(...ys) + 14;
+      return fri(box, bw, bh) ? { win, box, bw, bh } : null;
+    };
+    let hit = null;
+    for (const bit of bitar.slice(0, 4)) { for (const andel of [0.5, 0.3, 0.7, 0.15, 0.85]) { hit = fonster(bit, andel); if (hit) break; } if (hit) break; }
+    if (!hit) return;
+    let { win } = hit; ta(hit.box, hit.bw, hit.bh);
+    if (win[win.length - 1].x < win[0].x) win.reverse();   // läses alltid från vänster
+    const ll = win.map(p => map.containerPointToLatLng(p));
+    const line = L.polyline(ll, { renderer: klassSvg, stroke: true, opacity: 0, weight: 1, interactive: false }).addTo(klassLayer);
+    const id = 'kl' + (++klassN); line._path.setAttribute('id', id);
+    const NS = 'http://www.w3.org/2000/svg', t = document.createElementNS(NS, 'text'), tp = document.createElementNS(NS, 'textPath');
+    t.setAttribute('class', 'lm-txt lm-' + typ); tp.setAttribute('href', '#' + id); tp.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', '#' + id);
+    tp.setAttribute('startOffset', '50%'); tp.setAttribute('text-anchor', 'middle');
+    tp.textContent = namn; t.appendChild(tp);
+    line._path.parentNode.appendChild(t); klassText.push(t);
   }
   const updateLabels = placeLabels, updateOrter = placeLabels;
   function zoomKlass() { map.getContainer().classList.toggle('z-oversikt', map.getZoom() <= 10); }
