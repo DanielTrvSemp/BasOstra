@@ -310,3 +310,30 @@ label.noimg { height: 110px; font-size: 18px; font-weight: 700; color: var(--blu
 .v-slide { flex: 0 0 100%; height: 100%; scroll-snap-align: center; scroll-snap-stop: always; position: relative; display: flex; align-items: center; justify-content: center; }
 .v-slide img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .viewer-count { position: absolute; top: calc(22px + var(--st)); left: 50%; transform: translateX(-50%); color: #fff; font-weight: 800; font-size: 15px; pointer-events: none; }
+/* v18: helskärm */
+.hud { padding-right: 40px; }
+.hud-hel { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border: none; border-radius: 8px; background: transparent; color: #6b7280; display: flex; align-items: center; justify-content: center; padding: 0; }
+.hud-hel:active { background: #eef2f7; }
+.hud-hel .in { display: none; } .hud-hel.pa .ut { display: none; } .hud-hel.pa .in { display: inline; }
+.hel-steg { margin: 8px 0 4px; padding-left: 22px; line-height: 1.5; } .hel-steg li { margin-bottom: 6px; }
+.dela { display: inline-block; border: 1.5px solid currentColor; border-radius: 4px; padding: 0 3px; font-size: 12px; line-height: 1.2; }
+/* v18: sektionskartan – låg remsa som fälls ut */
+.sk { position: relative; flex-shrink: 0; border-radius: 12px; overflow: hidden; aspect-ratio: 4 / 1; min-height: 76px; max-height: 130px; background: #e8ecef; box-shadow: inset 0 0 0 1px #d6dbe1; cursor: pointer; }
+.sk.open { aspect-ratio: auto; height: min(56vh, 480px); max-height: none; cursor: default; box-shadow: 0 0 0 2px var(--blue); }
+.sk-map { position: absolute; inset: 0; }
+.sk .center-pin { display: none; }
+.sk.open .center-pin { display: block; }
+.sk.lage-start .center-pin { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='40' viewBox='0 0 30 40'%3E%3Cpath d='M15 39 C15 39 3 22 3 14 A12 12 0 0 1 27 14 C27 22 15 39 15 39Z' fill='%232e9e44' stroke='%23fff' stroke-width='2.5'/%3E%3Ccircle cx='15' cy='14' r='4.5' fill='%23fff'/%3E%3C/svg%3E"); }
+.sk-top { display: none; position: absolute; top: 8px; left: 8px; right: 8px; z-index: 700; gap: 8px; align-items: center; }
+.sk.open .sk-top { display: flex; }
+.sk-info { flex: 1; min-width: 0; background: rgba(255,255,255,.96); border-radius: 10px; padding: 7px 10px; font-size: 14px; font-weight: 600; box-shadow: 0 1px 6px rgba(0,0,0,.18); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.sk-info b { font-weight: 800; }
+.sk-info .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 0; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
+.sk-info .dot.g { background: #2e9e44; } .sk-info .dot.r { background: #d7261e; }
+.sk-klart { flex: none; border: none; border-radius: 10px; background: var(--blue); color: #fff; font-weight: 800; font-size: 14px; padding: 8px 14px; box-shadow: 0 1px 6px rgba(0,0,0,.2); }
+.sk-oppna { position: absolute; right: 8px; bottom: 8px; z-index: 700; border: none; border-radius: 16px; background: rgba(255,255,255,.96); color: var(--blue); font-weight: 700; font-size: 13px; padding: 6px 12px; box-shadow: 0 1px 6px rgba(0,0,0,.2); }
+.sk.open .sk-oppna { display: none; }
+.sk-rensa { position: absolute; left: 8px; bottom: 10px; z-index: 700; border: none; border-radius: 16px; background: rgba(255,255,255,.96); color: #b91c1c; font-weight: 700; font-size: 13px; padding: 6px 12px; box-shadow: 0 1px 6px rgba(0,0,0,.2); }
+.sk:not(.open) .leaflet-control-zoom { display: none; }
+.sek.sk-aktiv { background: #eef4fc; border-radius: 12px; box-shadow: 0 0 0 6px #eef4fc; }
+#entrySk, #ptSk { margin-top: 2px; }

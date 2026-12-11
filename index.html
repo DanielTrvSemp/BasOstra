@@ -28,6 +28,7 @@
     </div>
   </div>
   <div id="hudInfo" class="hud-info">Väntar på GPS …</div>
+  <button id="btnHel" class="hud-hel hidden" title="Helskärm" aria-label="Helskärm"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="ut" d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/><path class="in" d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/></svg></button>
 </div>
 
 <div class="fabs">
@@ -61,7 +62,7 @@
     </div>
     <p id="doWarn" class="dowarn hidden">Nära gränsen mellan två driftområden – kontrollera DO.</p>
     <p id="doNote" class="dowarn hidden"></p>
-    <div class="sek">
+    <div class="sek" id="entrySek">
       <div class="sek-col">
         <label class="fld">Start sektion MED<input id="entryMed" inputmode="numeric" autocomplete="off"></label>
         <button id="btnMinus50" class="mini">−50 m</button>
@@ -72,6 +73,7 @@
       </div>
     </div>
     <p id="liveSek" class="hint live">–</p>
+    <div id="entrySk"></div>
     <div class="fld-lbl">Arbete / Konto (valfritt)</div>
     <div class="kq" id="kontoQuick"></div>
     <select id="entryKonto" class="selbox"><option value="">Annat konto …</option></select>
@@ -85,9 +87,6 @@
       <button data-s="2 Brådskande >30d" class="s-2"><b>2</b> Brådskande &gt;30 d</button>
       <button data-s="3 Kritiskt behöver åtgärdas omgående" class="s-3"><b>3</b> Kritiskt, omgående</button>
     </div>
-    <div class="fld-lbl">Plats</div>
-    <div class="emap-wrap"><div id="entryMap" class="entry-map"></div><div class="center-pin"></div></div>
-    <p class="hint" id="pinHint">Flytta kartan så att nålen står på rätt plats. Nålen fastnar på närmaste statliga väg.</p>
   </div>
 </div>
 
@@ -129,11 +128,11 @@
       <div class="er-txt"><label class="road-in"><span>Väg</span><input id="ptVag" inputmode="decimal" autocomplete="off" placeholder="Vägnr"></label><div id="ptMeta" class="muted"></div></div>
       <label class="do-box"><span>DO</span><select id="ptDo"></select></label>
     </div>
-    <div class="sek">
+    <div class="sek" id="ptSek">
       <label class="fld">Start sektion MED<input id="ptMed" inputmode="numeric" autocomplete="off"></label>
       <label class="fld">Slut sektion MED<input id="ptTill" inputmode="numeric" placeholder="Valfritt" autocomplete="off"></label>
     </div>
-    <button id="ptPick" class="sec-btn">📍 Välj start och slut på kartan</button>
+    <div id="ptSk"></div>
     <div class="fld-lbl">Arbete / Konto</div>
     <div class="kq" id="ptKq"></div>
     <select id="ptKonto" class="selbox"></select>
@@ -156,16 +155,18 @@
 </div>
 <div id="viewer" class="viewer hidden"><div class="viewer-track" id="viewerTrack"></div><span class="viewer-count" id="viewerCount"></span><button id="viewerClose" aria-label="Stäng">✕</button></div>
 
-<!-- Välj start och slut på kartan -->
-<div id="sheetPick" class="sheet hidden pick-sheet">
-  <div class="sheet-head"><button class="link" id="pkCancel">Avbryt</button><b>Välj på kartan</b><button class="link strong" id="pkDone">Klar</button></div>
-  <div class="pk-mapwrap"><div id="pkMap"></div><div class="center-pin"></div>
-    <div class="pk-info" id="pkInfo">Flytta kartan så att nålen står på vägen</div></div>
-  <div class="pk-foot">
-    <div class="pk-val"><span>Start</span><b id="pkStart">–</b></div>
-    <div class="pk-val"><span>Slut</span><b id="pkEnd">–</b></div>
-    <button id="pkSetStart" class="primary">Sätt start här</button>
-    <button id="pkSetEnd" class="primary end">Sätt slut här</button>
+
+<!-- Helskärm på iPhone: lägg till på hemskärmen -->
+<div id="sheetHel" class="sheet small hidden">
+  <div class="sheet-head"><span></span><b>Helskärm</b><button class="link" data-close>Klar</button></div>
+  <div class="sheet-body">
+    <p>På iPhone kan Safari inte visa en webbsida i helskärm. Lägg i stället appen på hemskärmen – då öppnas den alltid utan adressfält, som en vanlig app:</p>
+    <ol class="hel-steg">
+      <li>Tryck på <b>Dela</b> <span class="dela">⬆︎</span> i Safari.</li>
+      <li>Välj <b>Lägg till på hemskärmen</b> → <b>Lägg till</b>.</li>
+      <li>Öppna <b>BAS Östra</b> från hemskärmen.</li>
+      <li>Första gången: öppna ⚙ och klistra in din kopplingslänk (appen på hemskärmen minns inte kopplingen från Safari).</li>
+    </ol>
   </div>
 </div>
 

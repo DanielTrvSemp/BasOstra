@@ -63,7 +63,7 @@
   sattBakgrund(map);
   function setBakgrund(v) {
     bakgrund = v; Ark.LS.set('bakgrund', v);
-    sattBakgrund(map); sattBakgrund(entryMap); sattBakgrund(pkMap);
+    sattBakgrund(map); skKartor.forEach(sattBakgrund);
     visaOsmKlass(); placeLabels();
   }
   visaOsmKlass();
@@ -531,7 +531,7 @@
   // ---------- Ny punkt ----------
   // "📷 Ny punkt" öppnar formuläret direkt (start = där du står) och samtidigt kameran.
   // Avbryter man kameran blir det en punkt utan bild.
-  let draft = null, entryMap = null;
+  let draft = null;
   const liveHit = () => (fix && Date.now() - fix.t < 30000 && fix.res && fix.res.hit) || null;
 
   async function downscale(file, max) {
@@ -647,7 +647,7 @@
     if (document.activeElement !== $('entryTill')) $('entryTill').value = e.till != null ? e.till : '';
     $('btnMinus50').disabled = !e.road || e.med == null;
     updateLive();
-    if (entryMap && e === draft) emHighlight();
+    if (e === draft) entrySk.rita();
   }
   // Visar var man står just nu, så att "Slutpunkt här" går att använda från bilen
   function updateLive() {
@@ -749,117 +749,190 @@
     setTimeout(placeEntryMap, 60);
   }
 
-  // ---------- Kartan i formuläret: nålen står still i mitten, man flyttar kartan ----------
-  let emHi = null, emLbl = null, emSilent = false;
-  function ensureEntryMap() {
-    if (entryMap) return;
-    entryMap = L.map('entryMap', { maxZoom: 19, zoomControl: true, attributionControl: false, inertia: false, touchZoom: 'center', scrollWheelZoom: 'center', doubleClickZoom: 'center', preferCanvas: true });
-    sattBakgrund(entryMap);
-    const cv = L.canvas({ padding: 0.3 });
-    for (const r of Engine.roads) L.polyline(Engine.latlngs(r), { renderer: cv, color: COLORS[r.cls], weight: 3, opacity: 0.5, interactive: false }).addTo(entryMap);
-    emHi = L.layerGroup().addTo(entryMap); emLbl = L.layerGroup().addTo(entryMap);
-    entryMap.on('dragend', pinMoved);
-    entryMap.on('zoomend', () => { if (!emSilent) emLabels(); });
-    entryMap.on('click', ev => { entryMap.panTo(ev.latlng); entryMap.once('moveend', pinMoved); });
-    entryMap.on('moveend', emLabels);
-  }
-  function emLabels() {
-    if (!emLbl) return; emLbl.clearLayers();
-    const b = entryMap.getBounds(), used = [];
-    for (const r of Engine.roads) for (const p of Engine.labelPoints(r)) {
-      if (!b.contains(p)) continue;
-      const q = entryMap.latLngToContainerPoint(p);
-      if (used.some(u => Math.abs(u.x - q.x) < 50 && Math.abs(u.y - q.y) < 24)) continue;
-      used.push(q);
-      L.marker(p, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lbl-shield', iconSize: [0, 0], html: `<span class="shield sm ${r.cls}">${r.name}</span>` }) }).addTo(emLbl);
+  // ---------- Sektionskartan: en låg remsa som fälls ut när man väljer start eller slut ----------
+  // Ihopfälld visar den var punkten (och sträckan) ligger. "Välj start" eller ett tryck i Start-rutan fäller ut den:
+  // nålen står still i mitten och man flyttar kartan under den. Ett tryck i Slut-rutan ger en andra nål som bara
+  // kan hamna på samma väg, och sträckan ritas ut. Klart eller ett tryck utanför fäller ihop den.
+  // o.box: behållare, o.inne: element som räknas som innanför (sektionsfälten),
+  // o.valt(): { road, med, till, lat, lon }, o.start(info från roadInfoAt), o.slut(med eller null).
+  const skKartor = [];
+  const PIN_START = L.divIcon({ className: '', iconSize: [24, 32], iconAnchor: [12, 30], html: pinSvg('#2e9e44').replace('width="30" height="40"', 'width="24" height="32"') });
+  const PIN_SLUT = L.divIcon({ className: '', iconSize: [24, 32], iconAnchor: [12, 30], html: pinSvg('#d7261e').replace('width="30" height="40"', 'width="24" height="32"') });
+  function sektionsKarta(o) {
+    const box = o.box;
+    box.className = 'sk';
+    box.innerHTML = `<div class="sk-map"></div><div class="center-pin"></div>
+      <div class="sk-top"><span class="sk-info"></span><button type="button" class="sk-klart">Klart</button></div>
+      <button type="button" class="sk-oppna">📍 Välj start på kartan</button>
+      <button type="button" class="sk-rensa hidden">✕ Ta bort slut</button>`;
+    const el = box.querySelector('.sk-map'), info = box.querySelector('.sk-info'), rensa = box.querySelector('.sk-rensa');
+    let m = null, lager = null, skyltar = null, lage = null, tyst = false, avstand = 0, raf = 0;
+    // vägnummer på kartan (glesare när den är ihopfälld)
+    function vagSkyltarSk() {
+      if (!m) return; skyltar.clearLayers();
+      const b = m.getBounds(), used = [], gles = lage ? 0 : 1;
+      for (const r of Engine.roads) for (const p of Engine.labelPoints(r)) {
+        if (!b.contains(p)) continue;
+        const q = m.latLngToContainerPoint(p);
+        if (used.some(u => Math.abs(u.x - q.x) < (gles ? 90 : 56) && Math.abs(u.y - q.y) < 26)) continue;
+        used.push(q);
+        L.marker(p, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lbl-shield', iconSize: [0, 0], html: `<span class="shield sm ${r.cls}">${r.name}</span>` }) }).addTo(skyltar);
+      }
     }
+    const R_ = () => { const v = o.valt(); return v.road && Engine.findRoad(v.road); };
+    const llAt = (R, med) => { const q = Engine.pointAt(R, Math.max(0, Math.min(med, R.lm)), 'med'); return Sweref.toWgs(q.E, q.N); };
+    const startLL = () => { const v = o.valt(), R = R_(); return R && v.med != null ? llAt(R, v.med) : v.lat != null ? [v.lat, v.lon] : null; };
+    function skapa() {
+      if (m) return;
+      m = L.map(el, { maxZoom: 19, zoomControl: false, attributionControl: false, inertia: false, preferCanvas: true,
+        dragging: false, touchZoom: false, doubleClickZoom: false, scrollWheelZoom: false, boxZoom: false, keyboard: false });
+      L.control.zoom({ position: 'bottomright' }).addTo(m);
+      sattBakgrund(m); skKartor.push(m);
+      const cv = L.canvas({ padding: 0.3 });
+      for (const r of Engine.roads) L.polyline(Engine.latlngs(r), { renderer: cv, color: COLORS[r.cls], weight: 3, opacity: 0.5, interactive: false }).addTo(m);
+      lager = L.layerGroup().addTo(m); skyltar = L.layerGroup().addTo(m);
+      m.on('move', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(vidFlytt); });
+      m.on('moveend', snappa);
+      m.on('moveend zoomend', vagSkyltarSk);
+      m.on('click', ev => { if (lage) m.panTo(ev.latlng); });
+    }
+    function rita() {
+      if (!m) return; lager.clearLayers();
+      const v = o.valt(), R = R_();
+      if (R) L.polyline(Engine.latlngs(R), { color: '#ffd400', weight: 8, opacity: 0.55, interactive: false }).addTo(lager);
+      if (R && v.med != null && v.till != null && v.till !== v.med)
+        L.polyline(Engine.segment(R, Math.min(v.med, v.till), Math.max(v.med, v.till)), { color: '#e67e00', weight: 7, dashArray: '2 10', lineCap: 'round', interactive: false }).addTo(lager);
+      const s0 = startLL();
+      if (s0 && lage !== 'start') L.marker(s0, { icon: PIN_START, interactive: false, keyboard: false }).addTo(lager);
+      if (R && v.till != null && lage !== 'slut') L.marker(llAt(R, v.till), { icon: PIN_SLUT, interactive: false, keyboard: false }).addTo(lager);
+    }
+    function visaInfo() {
+      const v = o.valt(), R = R_();
+      rensa.classList.toggle('hidden', !(lage === 'slut' && v.till != null));
+      if (lage === 'start') info.innerHTML = v.road && R ? `<span class="dot g"></span>Start · väg ${esc(v.road)} · <b>${v.med != null ? fmtM(v.med) : '–'}</b>` : 'Ingen statlig väg här – flytta kartan';
+      else if (lage === 'slut') info.innerHTML = avstand > 250 ? `Flytta nålen till väg ${esc(v.road)}` :
+        `<span class="dot r"></span>Slut · <b>${v.till != null ? fmtM(v.till) : '–'}</b>${v.till != null && v.med != null ? ` · sträcka ${fmtM(Math.abs(v.till - v.med))}` : ''}`;
+    }
+    function vidFlytt() {
+      if (!lage || tyst) return;
+      const c = m.getCenter();
+      if (lage === 'start') o.start(roadInfoAt(c.lat, c.lng, o.valt().road, 150));
+      else {
+        const R = R_(); if (!R) return;
+        const [E, N] = Sweref.toSweref(c.lat, c.lng), q = Engine.nearestOn(R, E, N);
+        avstand = q ? q.d : 1e9;
+        if (q && avstand <= 250) o.slut(Math.round(q.med));
+      }
+      rita(); visaInfo();
+    }
+    // när man släpper: dra nålen till vägen
+    function snappa() {
+      if (!lage || tyst) return;
+      const v = o.valt(), R = R_(); let mal = null;
+      if (lage === 'start' && R && v.med != null) mal = llAt(R, v.med);
+      if (lage === 'slut' && R && v.till != null && avstand <= 250) mal = llAt(R, v.till);
+      if (!mal) return;
+      const a = m.latLngToContainerPoint(mal), c = m.latLngToContainerPoint(m.getCenter());
+      if (a.distanceTo(c) > 1) m.panTo(mal, { animate: true, duration: 0.2 });
+    }
+    function centrera() {
+      if (!m) return;
+      tyst = true;
+      const v = o.valt(), R = R_(), s0 = startLL();
+      if (lage === 'start') {
+        // ingen start än men känd väg: börja på vägen – närmast där du står, annars mitt på vägen
+        let c = s0;
+        if (!c && R) { const q = fix ? Engine.nearestOn(R, fix.E, fix.N) : null; c = llAt(R, q && q.d < 20000 ? q.med : R.lm / 2); }
+        m.setView(c || m.getCenter(), Math.max(m.getZoom() || 0, 16), { animate: false });
+      }
+      else if (lage === 'slut') m.setView(R && v.till != null ? llAt(R, v.till) : s0 || m.getCenter(), Math.max(m.getZoom() || 0, 15), { animate: false });
+      else if (R && v.med != null && v.till != null && v.till !== v.med) m.fitBounds(L.latLngBounds(Engine.segment(R, Math.min(v.med, v.till), Math.max(v.med, v.till))), { paddingTopLeft: [16, 36], paddingBottomRight: [16, 8], maxZoom: 16, animate: false });
+      else if (s0) m.setView(s0, 15, { animate: false });
+      else if (R) { const q = fix ? Engine.nearestOn(R, fix.E, fix.N) : null; m.setView(llAt(R, q && q.d < 20000 ? q.med : R.lm / 2), 12, { animate: false }); }
+      else m.setView(map.getCenter(), Math.max(map.getZoom(), 12), { animate: false });
+      tyst = false; rita(); visaInfo(); vagSkyltarSk();
+    }
+    // utanför kartan och sektionsfälten: fäll ihop
+    const utanfor = ev => { if (lage && !box.contains(ev.target) && !(o.inne && o.inne.contains(ev.target))) stang(); };
+    // drar man i kartan medan tangentbordet är uppe: stäng tangentbordet
+    el.addEventListener('pointerdown', () => { const a = document.activeElement; if (a && o.inne && o.inne.contains(a)) a.blur(); }, { passive: true });
+    function oppna(l) {
+      skapa();
+      const v = o.valt();
+      if (l === 'slut' && !(R_() && v.med != null)) { toast('Välj start först – slutet sätts på samma väg', 2500); l = 'start'; }
+      const forst = !lage; lage = l; avstand = 0;
+      box.classList.add('open'); box.classList.toggle('lage-start', l === 'start'); box.classList.toggle('lage-slut', l === 'slut');
+      if (o.inne) o.inne.classList.add('sk-aktiv');
+      ['dragging', 'touchZoom', 'doubleClickZoom', 'scrollWheelZoom'].forEach(h => m[h].enable());
+      m.invalidateSize({ pan: false }); centrera();
+      if (forst) {
+        document.addEventListener('pointerdown', utanfor, true);
+        (o.inne || box).scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+    function stang() {
+      if (!m) return;
+      lage = null; box.classList.remove('open', 'lage-start', 'lage-slut');
+      if (o.inne) o.inne.classList.remove('sk-aktiv');
+      document.removeEventListener('pointerdown', utanfor, true);
+      ['dragging', 'touchZoom', 'doubleClickZoom', 'scrollWheelZoom'].forEach(h => m[h].disable());
+      m.invalidateSize({ pan: false }); centrera();
+      o.stangd && o.stangd();
+    }
+    box.querySelector('.sk-klart').onclick = ev => { ev.stopPropagation(); stang(); };
+    box.querySelector('.sk-oppna').onclick = ev => { ev.stopPropagation(); oppna('start'); };
+    rensa.onclick = ev => { ev.stopPropagation(); o.slut(null); rita(); visaInfo(); };
+    box.addEventListener('click', ev => { if (!lage && !ev.target.closest('.leaflet-control')) oppna('start'); });
+    return {
+      visa() { skapa(); if (lage) stang(); else { m.invalidateSize({ pan: false }); centrera(); } },   // när formuläret öppnas
+      oppna, stang, centrera, rita() { rita(); visaInfo(); },
+      get lage() { return lage; }, get karta() { return m; }
+    };
   }
-  function emHighlight() {
-    if (!emHi) return; emHi.clearLayers();
-    const r = draft && draft.road && Engine.findRoad(draft.road); if (!r) return;
-    L.polyline(Engine.latlngs(r), { color: '#ffd400', weight: 8, opacity: 0.6, interactive: false }).addTo(emHi);
-    if (draft.till != null && draft.med != null && draft.till !== draft.med)
-      L.polyline(Engine.segment(r, draft.med, draft.till), { color: '#e67e00', weight: 6, dashArray: '2 9', lineCap: 'round', interactive: false }).addTo(emHi);
-  }
+
+  // Ny punkt
+  const entrySk = sektionsKarta({
+    box: $('entrySk'), inne: $('entrySek'),
+    valt: () => draft ? { road: draft.road, med: draft.med, till: draft.till, lat: draft.lat, lon: draft.lon } : {},
+    start: info => {
+      if (!draft) return;
+      const forra = draft.road;
+      Object.assign(draft, info, { placed: true });
+      if (draft.snap) { draft.lat = draft.snap[0]; draft.lon = draft.snap[1]; }
+      if (draft.road !== forra) draft.till = null;
+      fillEntryRoad(draft);
+    },
+    slut: med => { if (!draft) return; draft.till = med; fillEntryRoad(draft); }
+  });
   function placeEntryMap() {
     if (!draft || $('sheetEntry').classList.contains('hidden')) return;
-    ensureEntryMap(); entryMap.invalidateSize();
-    const ll = draft.lat != null ? [draft.lat, draft.lon] : [map.getCenter().lat, map.getCenter().lng];
-    emSilent = true; entryMap.setView(ll, entryMap.getZoom() && draft.placedOnce ? entryMap.getZoom() : 16, { animate: false }); emSilent = false;
-    draft.placedOnce = true;
-    emHighlight();
+    if (entrySk.lage) entrySk.centrera(); else entrySk.visa();
   }
-  function pinMoved() {
-    if (!draft) return;
-    const c = entryMap.getCenter(), sameRoad = draft.road;
-    Object.assign(draft, roadInfoAt(c.lat, c.lng, draft.road, 150), { placed: true });
-    if (draft.road !== sameRoad) draft.till = null;
-    if (draft.snap) { draft.lat = draft.snap[0]; draft.lon = draft.snap[1]; entryMap.panTo(draft.snap, { animate: true, duration: 0.25 }); }
-    fillEntryRoad(draft); emHighlight();
+  $('entryMed').addEventListener('focus', () => entrySk.lage !== 'start' && entrySk.oppna('start'));
+  $('entryTill').addEventListener('focus', () => entrySk.lage !== 'slut' && entrySk.oppna('slut'));
+  $('entryTill').addEventListener('change', () => { if (entrySk.lage) entrySk.centrera(); });
+
+  // ---------- Helskärm ----------
+  // Android: webbläsarens fält döljs (Fullscreen API). iPhone saknar det – där visas hur man lägger appen på hemskärmen.
+  // Öppnad från hemskärmen (fristående) behövs ingen knapp.
+  {
+    const de = document.documentElement, btn = $('btnHel');
+    const fristaende = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
+    const iHel = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+    const kanHel = !!(de.requestFullscreen || de.webkitRequestFullscreen);
+    const visa = () => { btn.classList.toggle('hidden', fristaende() && !iHel()); btn.classList.toggle('pa', iHel()); btn.title = iHel() ? 'Lämna helskärm' : 'Helskärm'; btn.setAttribute('aria-label', btn.title); };
+    btn.onclick = async () => {
+      if (iHel()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+      if (!kanHel) return $('sheetHel').classList.remove('hidden');
+      try { await (de.requestFullscreen ? de.requestFullscreen({ navigationUI: 'hide' }) : de.webkitRequestFullscreen()); }
+      catch (e) { $('sheetHel').classList.remove('hidden'); }
+    };
+    document.addEventListener('fullscreenchange', () => { visa(); setTimeout(() => map.invalidateSize(), 200); });
+    document.addEventListener('webkitfullscreenchange', visa);
+    visa();
   }
 
-  // ---------- Välj start och slut på kartan (för punkter som saknar sektion) ----------
-  let pkMap = null, pk = null, pkDone = null, pkLayer = null, pkSnap = null;
-  function openPicker(init, done) {
-    pk = { road: init.road || null, med: init.med ?? null, till: init.till ?? null, hit: null }; pkDone = done;
-    $('sheetPick').classList.remove('hidden');
-    if (!pkMap) {
-      pkMap = L.map('pkMap', { maxZoom: 19, zoomControl: true, attributionControl: false, inertia: false, touchZoom: 'center', scrollWheelZoom: 'center', doubleClickZoom: 'center', preferCanvas: true });
-      sattBakgrund(pkMap);
-      const cv = L.canvas({ padding: 0.3 });
-      for (const r of Engine.roads) L.polyline(Engine.latlngs(r), { renderer: cv, color: COLORS[r.cls], weight: 3, opacity: 0.55, interactive: false }).addTo(pkMap);
-      if (window.DO_GRANSER) for (const l of DO_GRANSER.inre.concat([DO_GRANSER.lan])) L.polyline(l, { renderer: cv, color: '#d7261e', weight: 2, opacity: 0.7, interactive: false }).addTo(pkMap);
-      pkLayer = L.layerGroup().addTo(pkMap);
-      pkSnap = L.circleMarker([0, 0], { radius: 7, color: '#fff', weight: 3, fillColor: '#111827', fillOpacity: 1, interactive: false });
-      pkMap.on('move', pkUpdate);
-      pkMap.on('click', ev => pkMap.panTo(ev.latlng));
-    }
-    setTimeout(() => {
-      pkMap.invalidateSize();
-      const R = pk.road && Engine.findRoad(pk.road);
-      if (R && pk.med != null) { const q = Engine.pointAt(R, Math.min(pk.med, R.lm), 'med'); pkMap.setView(Sweref.toWgs(q.E, q.N), 15, { animate: false }); }
-      else if (R) pkMap.fitBounds(L.latLngBounds(Engine.latlngs(R)), { padding: [20, 20] });
-      else if (fix) pkMap.setView([fix.lat, fix.lon], 14, { animate: false });
-      else pkMap.setView(map.getCenter(), Math.max(map.getZoom(), 12), { animate: false });
-      pkRender(); pkUpdate();
-    }, 60);
-  }
-  function pkUpdate() {
-    const c = pkMap.getCenter();
-    const info = roadInfoAt(c.lat, c.lng, pk.road, 150);
-    pk.hit = info.road ? info : null;
-    if (pk.hit) { pkSnap.setLatLng(info.snap).addTo(pkMap); $('pkInfo').innerHTML = `<b>Väg ${esc(info.road)}</b> · ${fmtM(info.med)}`; }
-    else { pkMap.removeLayer(pkSnap); $('pkInfo').textContent = 'Flytta kartan så att nålen står på en statlig väg'; }
-    $('pkSetStart').disabled = !pk.hit;
-    $('pkSetEnd').disabled = !pk.hit || pk.med == null || (pk.road && pk.hit.road !== pk.road);
-  }
-  function pkRender() {
-    pkLayer.clearLayers();
-    const R = pk.road && Engine.findRoad(pk.road);
-    $('pkStart').textContent = pk.med != null ? `${pk.road ? 'Väg ' + pk.road + ' · ' : ''}${fmtM(pk.med)}` : '–';
-    $('pkEnd').textContent = pk.till != null ? fmtM(pk.till) + (pk.med != null ? ` (${fmtM(Math.abs(pk.till - pk.med))})` : '') : '–';
-    if (!R) return;
-    const dot = (m, c) => { const q = Engine.pointAt(R, Math.min(m, R.lm), 'med'); L.circleMarker(Sweref.toWgs(q.E, q.N), { radius: 9, color: '#fff', weight: 3, fillColor: c, fillOpacity: 1, interactive: false }).addTo(pkLayer); };
-    if (pk.med != null && pk.till != null) L.polyline(Engine.segment(R, Math.min(pk.med, pk.till), Math.max(pk.med, pk.till)), { color: '#e67e00', weight: 7, dashArray: '2 10', lineCap: 'round', interactive: false }).addTo(pkLayer);
-    if (pk.med != null) dot(pk.med, '#2e9e44');
-    if (pk.till != null) dot(pk.till, '#d7261e');
-  }
-  $('pkSetStart').onclick = () => {
-    if (!pk.hit) return;
-    if (pk.road && pk.hit.road !== pk.road) pk.till = null;
-    pk.road = pk.hit.road; pk.med = pk.hit.med; pkRender(); pkUpdate();
-    toast('Start satt – flytta till slutet och tryck Sätt slut här (valfritt)', 3000);
-  };
-  $('pkSetEnd').onclick = () => { if (!pk.hit || pk.hit.road !== pk.road) return; pk.till = pk.hit.med; pkRender(); pkUpdate(); };
-  $('pkCancel').onclick = () => $('sheetPick').classList.add('hidden');
-  $('pkDone').onclick = () => {
-    let { road, med, till } = pk;
-    if (till != null && med != null && till < med) [med, till] = [till, med];
-    if (till === med) till = null;
-    $('sheetPick').classList.add('hidden'); pkDone && pkDone({ road, med, till });
-  };
-
-  window.BAS_DEBUG = { map, get pkMap() { return pkMap; }, get pk() { return pk; } };
+  window.BAS_DEBUG = { map, entrySk, get ptSk() { return ptSk; } };
   const KRIT = { 'O': 'obs', '1': 'grön', '2': 'gul', '3': 'röd' };
   async function thumbOf(blob) {
     const bmp = await createImageBitmap(blob); const k = Math.min(1, 480 / Math.max(bmp.width, bmp.height));
@@ -1095,6 +1168,7 @@
     $('ptRemove').classList.toggle('hidden', isClosed(p) || !p.id);
     renderPt(); renderPtImgs();
     $('sheetPoint').classList.remove('hidden');
+    setTimeout(() => ptSk.visa(), 60);
     $('sheetPoint').querySelector('.sheet-body').scrollTop = 0;
     if (!p.id) toast('Raden saknar ID i arket – installera Kod.gs version 6 för att kunna ändra', 5000);
   }
@@ -1237,14 +1311,23 @@
     } catch (err) { console.error(err); busy(false); toast('Kunde inte spara: ' + err.message, 5000); }
   }
   $('ptSave').onclick = () => ptSave();
-  $('ptPick').onclick = () => {
-    ptRead();
-    openPicker({ road: pt.v.vag, med: pt.v.med, till: pt.v.till }, res => {
-      $('ptVag').value = res.road || ''; $('ptMed').value = res.med ?? ''; $('ptTill').value = res.till ?? '';
-      const R = Engine.findRoad(res.road); setShield($('ptShield'), R || (res.road ? { name: res.road, cls: 'l' } : null));
-      ptRead();
-    });
-  };
+  // Sektionskartan i punktvyn: läser och skriver väg- och sektionsfälten
+  const ptVagNamn = () => { const t = $('ptVag').value.trim().replace(',', '.').toUpperCase(), R = t && Engine.findRoad(t); return R ? R.name : t; };
+  const ptSk = sektionsKarta({
+    box: $('ptSk'), inne: $('ptSek'),
+    valt: () => ({ road: ptVagNamn() || null, med: medOf($('ptMed').value), till: medOf($('ptTill').value) }),
+    start: info => {
+      if (!info.road) return;
+      const forra = ptVagNamn();
+      $('ptVag').value = info.road; $('ptMed').value = info.med;
+      if (info.road !== forra) $('ptTill').value = '';
+      const R = Engine.findRoad(info.road); setShield($('ptShield'), R || { name: info.road, cls: 'l' });
+    },
+    slut: med => { $('ptTill').value = med ?? ''; }
+  });
+  $('ptMed').addEventListener('focus', () => ptSk.lage !== 'start' && ptSk.oppna('start'));
+  $('ptTill').addEventListener('focus', () => ptSk.lage !== 'slut' && ptSk.oppna('slut'));
+  ['ptMed', 'ptTill', 'ptVag'].forEach(id => $(id).addEventListener('change', () => ptSk.lage ? ptSk.centrera() : ptSk.rita()));
   $('ptRemove').onclick = () => {
     if (!confirm('Ta bort punkten? Den avförs (status 5 Avförd) och syns grå i arket. Det går att ångra genom att ändra status igen.')) return;
     ptSave({ status: '5 Avförd/Ej aktuell' });
