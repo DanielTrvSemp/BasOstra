@@ -191,26 +191,41 @@
     // landmärken från OpenStreetMap (bara på den rena kartan – den detaljerade har egna)
     if (!visarOsm() && z >= 11) placeLandmarken(z, ledig, ta); else lmSenast = '';
   }
+  // Vägskyltar på fasta platser längs vägen, så att de följer med kartan i stället för att hoppa:
+  //  - varje väg har ett fast rutnät av skyltlägen per zoomnivå (korta vägar: mitt på vägen)
+  //  - syns inget av dem används ett reservrutnät, förskjutet ett halvt steg (också fast)
+  //  - skyltar som redan syns får behålla sin plats när man flyttar kartan (minnet nollas vid ny zoom)
+  let skyltMinne = { z: null, keys: [] };
   function vagSkyltar(z, b, ledig, ta) {
     const step = z >= 13 ? 1 : z === 12 ? 2 : z === 11 ? 4 : z === 10 ? 8 : 24;
+    if (skyltMinne.z !== z) skyltMinne = { z, keys: [] };
     const order = Engine.roads.slice().sort((a, c) => (a.cls === 'l') - (c.cls === 'l'));
-    const klassJobb = [];
+    const kand = [], sett = new Set();
+    const ix = new Map(Engine.roads.map((r, j) => [r, j]));   // vägens plats i listan – namn kan förekomma flera gånger
+    const lagg = (r, i) => { const k = ix.get(r) + '|' + i; if (sett.has(k)) return; sett.add(k); kand.push([r, i, k]); };
+    // 1. de som syntes förra gången och fortfarande är i bild
+    for (const k of skyltMinne.keys) {
+      const [j, i] = k.split('|'), r = Engine.roads[+j];
+      if (r && !(r.cls === 'l' && z < 10)) { const pts = Engine.labelPoints(r); if (pts[+i] && b.contains(pts[+i])) lagg(r, +i); }
+    }
+    // 2. fasta lägen
     for (const r of order) {
       if (r.cls === 'l' && z < 10) continue;   // mindre vägar (500+) från zoom 10
-      const meds = Engine.labelMeds(r), pts = Engine.labelPoints(r);
-      // synliga skyltlägen; börja mitt på den synliga delen så att varje väg i bild får en skylt om det finns plats
-      const syns = []; pts.forEach((p, i) => { if (b.contains(p)) syns.push(i); });
-      if (!syns.length) continue;
-      const mitt = syns[Math.floor(syns.length / 2)], val = [];
-      for (const i of syns) if (Math.abs(i - mitt) % step === 0) val.push(i);
-      val.sort((x, y) => Math.abs(x - mitt) - Math.abs(y - mitt));
-      for (const i of val) {
-        const p = pts[i], q = map.latLngToContainerPoint(p), w = 18 + String(r.name).length * 9;
-        if (!ledig(q, w, 22, 6)) continue; ta(q, w, 22);
-        L.marker(p, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lbl-shield', iconSize: [0, 0], html: `<span class="shield sm ${r.cls}">${r.name}</span>` }) }).addTo(labelLayer);
-        if (z >= 12) klassJobb.push([r, meds[i]]);
-      }
+      const pts = Engine.labelPoints(r), n = pts.length;
+      if (n <= step) { const i = Math.floor(n / 2); if (b.contains(pts[i])) lagg(r, i); continue; }
+      const halv = Math.floor(step / 2);
+      let hit = false;
+      for (let i = halv; i < n; i += step) if (b.contains(pts[i])) { lagg(r, i); hit = true; }
+      if (!hit && !kand.some(([x]) => x === r)) for (let i = 0; i < n; i += step) if (b.contains(pts[i])) lagg(r, i);
     }
+    const klassJobb = [], nu = [];
+    for (const [r, i, k] of kand) {
+      const p = Engine.labelPoints(r)[i], q = map.latLngToContainerPoint(p), w = 18 + String(r.name).length * 9;
+      if (!ledig(q, w, 22, 6)) continue; ta(q, w, 22); nu.push(k);
+      L.marker(p, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lbl-shield', iconSize: [0, 0], html: `<span class="shield sm ${r.cls}">${r.name}</span>` }) }).addTo(labelLayer);
+      if (z >= 12) klassJobb.push([r, Engine.labelMeds(r)[i]]);
+    }
+    skyltMinne.keys = nu;
     for (const [r, m] of klassJobb) klassLangsVag(r, m, ledig, ta);
   }
   function klassLangsVag(r, med, ledig, ta) {
