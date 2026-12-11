@@ -163,6 +163,12 @@
     const z = map.getZoom(), b = map.getBounds().pad(0.08), used = [];
     const ledig = (q, w, h, m = 4) => !used.some(u => Math.abs(u.x - q.x) < (u.w + w) / 2 + m && Math.abs(u.y - q.y) < (u.h + h) / 2 + m);
     const ta = (q, w, h) => used.push({ x: q.x, y: q.y, w, h });
+    // det som ligger under rutan överst och knapparna syns ändå inte – lägg texterna där de syns
+    { const mc = map.getContainer().getBoundingClientRect();
+      for (const el of [document.getElementById('hud'), ...document.querySelectorAll('.fabs > *')]) {
+        if (!el) continue; const r = el.getBoundingClientRect();
+        if (r.width && r.height) used.push({ x: r.left - mc.left + r.width / 2, y: r.top - mc.top + r.height / 2, w: r.width, h: r.height });
+      } }
     // ortnamn
     const ortMax = visarOsm() ? 9 : 99;   // OSM har egna namn från zoom 10 – undvik dubbla
     if (z <= ortMax) for (const [namn, lat, lon, t, inne] of window.ORTER || []) {
@@ -190,15 +196,20 @@
     const order = Engine.roads.slice().sort((a, c) => (a.cls === 'l') - (c.cls === 'l'));
     const klassJobb = [];
     for (const r of order) {
-      if (r.cls === 'l' && z < 11) continue;
-      const meds = Engine.labelMeds(r);
-      Engine.labelPoints(r).forEach((p, i) => {
-        if (i % step || !b.contains(p)) return;
-        const q = map.latLngToContainerPoint(p), w = 18 + String(r.name).length * 9;
-        if (!ledig(q, w, 22, 6)) return; ta(q, w, 22);
+      if (r.cls === 'l' && z < 10) continue;   // mindre vägar (500+) från zoom 10
+      const meds = Engine.labelMeds(r), pts = Engine.labelPoints(r);
+      // synliga skyltlägen; börja mitt på den synliga delen så att varje väg i bild får en skylt om det finns plats
+      const syns = []; pts.forEach((p, i) => { if (b.contains(p)) syns.push(i); });
+      if (!syns.length) continue;
+      const mitt = syns[Math.floor(syns.length / 2)], val = [];
+      for (const i of syns) if (Math.abs(i - mitt) % step === 0) val.push(i);
+      val.sort((x, y) => Math.abs(x - mitt) - Math.abs(y - mitt));
+      for (const i of val) {
+        const p = pts[i], q = map.latLngToContainerPoint(p), w = 18 + String(r.name).length * 9;
+        if (!ledig(q, w, 22, 6)) continue; ta(q, w, 22);
         L.marker(p, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lbl-shield', iconSize: [0, 0], html: `<span class="shield sm ${r.cls}">${r.name}</span>` }) }).addTo(labelLayer);
         if (z >= 12) klassJobb.push([r, meds[i]]);
-      });
+      }
     }
     for (const [r, m] of klassJobb) klassLangsVag(r, m, ledig, ta);
   }
@@ -446,7 +457,11 @@
       if (!isNaN(till) && till !== med) L.polyline(Engine.segment(r, med, till), { color: STAT_COLOR[k] || '#777', weight: 6, dashArray: '2 10', lineCap: 'round', interactive: false }).addTo(pointsLayer);
       const i = mapPoints.push(p) - 1;
       L.marker([lat, lon], { icon: L.divIcon({ className: '', iconSize: [30, 40], iconAnchor: [15, 38], popupAnchor: [0, -34], html: pinSvg(STAT_COLOR[k] || '#777') }) })
-        .bindPopup(`<b>Väg ${esc(p.vag)} · ${fmtM(med)}</b>${!isNaN(till) && till !== med ? ' – ' + fmtM(till) : ''}<br>${esc(p.vad)}<br><span class="muted">${esc(st)} · ${esc(p.id)}</span><div class="pop-act"><a href="https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lon.toFixed(6)}" target="_blank" rel="noopener">Navigera hit</a><button class="link pop-open" data-i="${i}">Öppna punkten ›</button></div>`, popPan())
+        .bindPopup(() => {   // byggs när den öppnas, så att redan hämtade bilder syns direkt
+          const b1 = String(p.bilder || '').split(/[,\s]+/).filter(Boolean)[0];
+          return (b1 ? `<button class="pop-bild" data-bid="${esc(b1)}" data-i="${i}" aria-label="Öppna punkten">${slideMedia(b1)}</button>` : '')
+            + `<b>Väg ${esc(p.vag)} · ${fmtM(med)}</b>${!isNaN(till) && till !== med ? ' – ' + fmtM(till) : ''}<br>${esc(p.vad)}<br><span class="muted">${esc(st)} · ${esc(p.id)}</span><div class="pop-act"><a href="https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lon.toFixed(6)}" target="_blank" rel="noopener">Navigera hit</a><button class="link pop-open" data-i="${i}">Öppna punkten ›</button></div>`;
+        }, { ...popPan(), minWidth: 240, maxWidth: 260 })
         .addTo(pointsLayer);
       shown++;
     }
@@ -454,8 +469,11 @@
     if (!quiet) toast(`${shown} öppna punkter i ${LAGER.punkter === 'alla' ? 'alla driftområden' : LAGER.mitt}` + (noPos ? ` · ${noPos} saknar sektion (öppna dem i listan)` : ''), 4000);
   }
   map.on('popupopen', ev => {
-    const b = ev.popup.getElement().querySelector('.pop-open');
-    if (b) b.onclick = () => { map.closePopup(); openPoint(mapPoints[+b.dataset.i]); };
+    const el = ev.popup.getElement();
+    el.querySelectorAll('.pop-open, .pop-bild').forEach(b => b.onclick = () => { map.closePopup(); openPoint(mapPoints[+b.dataset.i]); });
+    // bild 1: liten direkt, stor i bakgrunden (sparas i telefonen)
+    const bild = el.querySelector('.pop-bild');
+    if (bild) { const id = bild.dataset.bid; if (!thumbs.has(id) && !fullUrl.has(id)) loadThumbs([id]); laddaFulla([id]); }
   });
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   if (LAGER.punkter !== 'av') setTimeout(() => applyPoints(true), 1500);
