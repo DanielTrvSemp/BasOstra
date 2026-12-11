@@ -1065,6 +1065,13 @@
   let pt = null;
   const PT_FALT = ['vag', 'vad', 'konto', 'status', 'sida', 'med', 'till', 'do'];
   $('ptDo').innerHTML = Engine.DO_LIST().map(d => `<option value="${d}">${d}</option>`).join('');
+  // Skriptet (version 8) gör observationer till 4 Genomförd 30 dagar efter att de lades in
+  function arkivText(p) {
+    if ((Ark.LS.get('skriptv', 0) || 0) < 8 || String(p.status || '').trim().toLowerCase() !== 'observation') return '';
+    const m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(p.inlagd || '')); if (!m) return '';
+    const d = new Date(+m[1], +m[2] - 1, +m[3] + 31);
+    return `Blir 4 Genomförd automatiskt runt ${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
   function openPoint(p) {
     const v = { vag: String(p.vag || ''), vad: p.vad || '', konto: p.konto || '', status: String(p.status || '').trim() || 'Observation', sida: p.sida || '', med: medOf(p.med), till: medOf(p.till), do: doOf(p) };
     pt = { p, v, orig: { ...v }, nya: [] };
@@ -1074,7 +1081,7 @@
     $('ptMeta').textContent = [p.id || 'Saknar ID', vdText(R, medOf(p.med))].filter(Boolean).join(' · ');
     $('ptTitle').textContent = sekTxt(p);
     $('ptDo').value = v.do; $('ptMed').value = v.med ?? ''; $('ptTill').value = v.till ?? ''; $('ptVad').value = v.vad;
-    $('ptInfo').textContent = [p.av && `Inlagd av ${p.av}${p.inlagd ? ' ' + p.inlagd : ''}`, p.andrad && p.andrad !== p.inlagd && `Ändrad ${p.andrad}${p.andradAv ? ' av ' + p.andradAv : ''}`].filter(Boolean).join(' · ');
+    $('ptInfo').textContent = [p.av && `Inlagd av ${p.av}${p.inlagd ? ' ' + p.inlagd : ''}`, p.andrad && p.andrad !== p.inlagd && `Ändrad ${p.andrad}${p.andradAv ? ' av ' + p.andradAv : ''}`, arkivText(p)].filter(Boolean).join(' · ');
     const pos = ptPos();
     $('ptNav').href = pos ? `https://www.google.com/maps/dir/?api=1&destination=${pos.lat.toFixed(6)},${pos.lon.toFixed(6)}` : '#';
     $('ptNav').classList.toggle('hidden', !pos); $('ptMap').classList.toggle('hidden', !pos);

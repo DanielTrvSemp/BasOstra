@@ -284,3 +284,6 @@ label.noimg { height: 110px; font-size: 18px; font-weight: 700; color: var(--blu
 .lm-txt.lm-vatten { fill: #2563a8; } .lm-txt.lm-natur { fill: #2f6b3a; }
 .pop-act { display: flex; gap: 18px; align-items: center; margin-top: 8px; }
 .pop-act a, .pop-act .pop-open { font-size: 15px; font-weight: 600; padding: 4px 0; color: var(--blue); text-decoration: none; }
+.fab-pin { display: flex; align-items: center; justify-content: center; color: #9aa1ab; }
+.fab-pin.on { color: var(--blue); }
+.fab-pin svg { filter: drop-shadow(0 1px 1px rgba(0,0,0,.25)); }
