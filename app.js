@@ -392,7 +392,7 @@
       LAGER.mitt = v; Ark.LS.set('mittDo', v); if (v === 'av' && LAGER.punkter === 'mitt') { LAGER.punkter = 'alla'; Ark.LS.set('lgPunkter', 'alla'); }
       renderLayers(); applyRoads(); if (LAGER.punkter !== 'av') await applyPoints();
     });
-    chips('lgPoints', [['av', 'Av']].concat(LAGER.mitt !== 'av' ? [['mitt', LAGER.mitt]] : []).concat([['alla', 'Alla områden']]), LAGER.punkter, async v => { LAGER.punkter = v; Ark.LS.set('lgPunkter', v); renderLayers(); await applyPoints(); });
+    chips('lgPoints', [['av', 'Av']].concat(LAGER.mitt !== 'av' ? [['mitt', LAGER.mitt]] : []).concat([['alla', 'Alla områden']]), LAGER.punkter, async v => { setPunkter(v); renderLayers(); await applyPoints(); });
     chips('lgRoads', [['nummer', 'Vägnummer'], ['klass', 'Vägklass'], ['slitlager', 'Belagd / grus'], ['av', 'Av']], LAGER.vagar, v => { LAGER.vagar = v; renderLayers(); applyRoads(); });
     chips('lgDo', [['pa', 'Visa'], ['av', 'Dölj']], LAGER.granser, v => { LAGER.granser = v; Ark.LS.set('lgGranser', v); renderLayers(); applyGranser(); });
     chips('lgBg', [['ren', 'Ren karta'], ['osm', 'Detaljerad (OpenStreetMap)']], bakgrund, v => { setBakgrund(v); renderLayers(); });
@@ -404,6 +404,20 @@
   // Punkter från listan på kartan (position räknas fram från väg + MED), filtrerade på driftområde
   const STAT_COLOR = { 'O': '#2f6fb0', '1': '#2e9e44', '2': '#f2b705', '3': '#d7261e' };
   let mapPoints = [];
+  // Punkterna från listan: ●-knappen på kartan tänder och släcker, Kartlager väljer Mitt område eller Alla områden.
+  function setPunkter(v) {
+    LAGER.punkter = v; Ark.LS.set('lgPunkter', v);
+    if (v !== 'av') Ark.LS.set('lgPunkterSenast', v);
+    $('btnPoints').classList.toggle('on', v !== 'av');
+  }
+  $('btnPoints').classList.toggle('on', LAGER.punkter !== 'av');
+  $('btnPoints').onclick = async () => {
+    if (LAGER.punkter !== 'av') { setPunkter('av'); await applyPoints(); return toast('Punkterna släckta', 1800); }
+    let v = Ark.LS.get('lgPunkterSenast', null);
+    if (v === 'mitt' && LAGER.mitt === 'av') v = null;
+    setPunkter(v || (LAGER.mitt !== 'av' ? 'mitt' : 'alla'));
+    await applyPoints();   // visar hur många punkter som tändes
+  };
   async function applyPoints(quiet) {
     pointsLayer.clearLayers();
     if (LAGER.punkter === 'av') { map.removeLayer(pointsLayer); return; }
