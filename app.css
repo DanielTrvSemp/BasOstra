@@ -282,3 +282,5 @@ label.noimg { height: 110px; font-size: 18px; font-weight: 700; color: var(--blu
 .lm-natur { color: #2f6b3a; } .lm-vatten { color: #2563a8; } .lm-plats { color: #4b5563; } .lm-mil { color: #6d28d9; }
 .lm-txt { font-size: 12px; font-style: italic; font-weight: 600; stroke: #fff; stroke-width: 3px; paint-order: stroke; stroke-linejoin: round; dominant-baseline: central; pointer-events: none; }
 .lm-txt.lm-vatten { fill: #2563a8; } .lm-txt.lm-natur { fill: #2f6b3a; }
+.pop-act { display: flex; gap: 18px; align-items: center; margin-top: 8px; }
+.pop-act a, .pop-act .pop-open { font-size: 15px; font-weight: 600; padding: 4px 0; color: var(--blue); text-decoration: none; }

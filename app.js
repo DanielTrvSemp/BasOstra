@@ -418,6 +418,11 @@
     setPunkter(v || (LAGER.mitt !== 'av' ? 'mitt' : 'alla'));
     await applyPoints();   // visar hur många punkter som tändes
   };
+  // Popupen ska inte hamna under rutan överst eller knapparna till höger
+  const popPan = () => {
+    const h = $('hud').getBoundingClientRect(), m = map.getContainer().getBoundingClientRect();
+    return { autoPanPaddingTopLeft: L.point(12, Math.max(12, Math.round(h.bottom - m.top) + 12)), autoPanPaddingBottomRight: L.point(72, 12) };
+  };
   async function applyPoints(quiet) {
     pointsLayer.clearLayers();
     if (LAGER.punkter === 'av') { map.removeLayer(pointsLayer); return; }
@@ -441,7 +446,7 @@
       if (!isNaN(till) && till !== med) L.polyline(Engine.segment(r, med, till), { color: STAT_COLOR[k] || '#777', weight: 6, dashArray: '2 10', lineCap: 'round', interactive: false }).addTo(pointsLayer);
       const i = mapPoints.push(p) - 1;
       L.marker([lat, lon], { icon: L.divIcon({ className: '', iconSize: [30, 40], iconAnchor: [15, 38], popupAnchor: [0, -34], html: pinSvg(STAT_COLOR[k] || '#777') }) })
-        .bindPopup(`<b>Väg ${esc(p.vag)} · ${fmtM(med)}</b>${!isNaN(till) && till !== med ? ' – ' + fmtM(till) : ''}<br>${esc(p.vad)}<br><span class="muted">${esc(st)} · ${esc(p.id)}</span><br><button class="link pop-open" data-i="${i}">Öppna punkten ›</button>`)
+        .bindPopup(`<b>Väg ${esc(p.vag)} · ${fmtM(med)}</b>${!isNaN(till) && till !== med ? ' – ' + fmtM(till) : ''}<br>${esc(p.vad)}<br><span class="muted">${esc(st)} · ${esc(p.id)}</span><div class="pop-act"><a href="https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lon.toFixed(6)}" target="_blank" rel="noopener">Navigera hit</a><button class="link pop-open" data-i="${i}">Öppna punkten ›</button></div>`, popPan())
         .addTo(pointsLayer);
       shown++;
     }
@@ -1260,7 +1265,7 @@
     if (!p) { out.textContent = `Väg ${r.name} är ${fmtM(dir === 'mot' ? r.lt : r.lm)} lång i ${dir.toUpperCase()}.`; return; }
     const [lat, lon] = Sweref.toWgs(p.E, p.N);
     const gm = `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lon.toFixed(6)}`;
-    L.marker([lat, lon], { icon: PIN }).addTo(searchLayer).bindPopup(`<b>Väg ${r.name}</b><br>MED ${fmtM(p.med)}<br>MOT ${fmtM(p.mot)}<br><a href="${gm}" target="_blank" rel="noopener">Navigera hit i Google Maps</a>`).openPopup();
+    L.marker([lat, lon], { icon: PIN }).addTo(searchLayer).bindPopup(`<b>Väg ${r.name}</b><br>MED ${fmtM(p.med)}<br>MOT ${fmtM(p.mot)}<br><a href="${gm}" target="_blank" rel="noopener">Navigera hit i Google Maps</a>`, popPan()).openPopup();
     map.setView([lat, lon], 15); $('sheetSearch').classList.add('hidden');
   };
 
