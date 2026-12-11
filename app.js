@@ -546,7 +546,7 @@
         if (!draft || draft.placed) return;
         if (ff) { Object.assign(draft, { acc: ff.acc }, roadInfoAt(ff.lat, ff.lon, null)); }
         else { const c = map.getCenter(); Object.assign(draft, roadInfoAt(c.lat, c.lng, null)); toast('Ingen GPS-position – flytta kartan så att nålen hamnar rätt', 4500); }
-        draft.placed = true; draft.doManual = false; fillEntryRoad(draft); placeEntryMap();
+        draft.placed = true; fillEntryRoad(draft); placeEntryMap();
       });
     }
   });
@@ -595,10 +595,14 @@
   // ---------- Väg, driftområde, sektion ----------
   const num = v => { const t = String(v ?? '').replace(/\D/g, ''); return t ? +t : null; };
   $('entryDo').innerHTML = Engine.DO_LIST().map(d => `<option value="${d}">${d}</option>`).join('');
+  // DO räknas fram ur väg och sektion (eller position). Väljer man DO själv gäller det valet för punkten,
+  // även om nålen flyttas, vägen ändras eller GPS:en hinner uppdatera – appen visar då bara en notis om
+  // att positionen ligger i ett annat område enligt områdeskartan.
   function autoDo(e) {
-    if (e.doManual) return;
     const r = e.road && Engine.findRoad(e.road);
     const d = (r && e.med != null && Engine.doAt(r, e.med)) || (e.E != null ? Engine.doNear(e.E, e.N) : null);
+    e.doAuto = d ? d.name : null;
+    if (e.doManual) { e.doBorder = false; return; }
     e.do = d ? d.name : (e.do || Ark.LS.get('senasteDo', 'Östra')); e.doBorder = !!(d && d.border);
   }
   $('entryDo').onchange = () => { draft.do = $('entryDo').value || null; draft.doManual = true; draft.doBorder = false; fillEntryRoad(draft); };
@@ -616,6 +620,9 @@
     }
     $('entryDo').value = e.do || '';
     $('doWarn').classList.toggle('hidden', !e.doBorder);
+    const annat = e.doManual && e.doAuto && e.doAuto !== e.do;
+    $('doNote').classList.toggle('hidden', !annat);
+    if (annat) $('doNote').textContent = `Du har valt ${e.do}. Enligt områdeskartan ligger platsen i ${e.doAuto}. Punkten hamnar i ${e.do}.`;
     if (document.activeElement !== $('entryVag')) $('entryVag').value = e.road || '';
     if (document.activeElement !== $('entryMed')) $('entryMed').value = e.med != null ? e.med : '';
     if (document.activeElement !== $('entryTill')) $('entryTill').value = e.till != null ? e.till : '';
@@ -660,7 +667,7 @@
   $('entryVag').addEventListener('input', () => { const t = $('entryVag').value.trim(), R = t && Engine.findRoad(t.replace(',', '.')); setShield($('entryShield'), R ? R : t ? { name: t, cls: 'l' } : null); });
   $('entryVag').addEventListener('change', () => {
     const t = $('entryVag').value.trim().replace(',', '.').toUpperCase();
-    draft.doManual = false; draft.also = [];
+    draft.also = [];
     if (!t) { draft.road = null; draft.cls = null; draft.med = null; draft.till = null; fillEntryRoad(draft); return; }
     const R = Engine.findRoad(t);
     if (!R) { Object.assign(draft, { road: t, cls: 'l', mot: null }); fillEntryRoad(draft); return; }
@@ -766,7 +773,7 @@
   function pinMoved() {
     if (!draft) return;
     const c = entryMap.getCenter(), sameRoad = draft.road;
-    Object.assign(draft, roadInfoAt(c.lat, c.lng, draft.road, 150), { placed: true, doManual: false });
+    Object.assign(draft, roadInfoAt(c.lat, c.lng, draft.road, 150), { placed: true });
     if (draft.road !== sameRoad) draft.till = null;
     if (draft.snap) { draft.lat = draft.snap[0]; draft.lon = draft.snap[1]; entryMap.panTo(draft.snap, { animate: true, duration: 0.25 }); }
     fillEntryRoad(draft); emHighlight();
@@ -857,9 +864,10 @@
       const q = { ...draft, wms, tumme: wms.length ? await thumbOf(wms[0]) : null }; delete q.photos;
       if (draft.do) Ark.LS.set('senasteDo', draft.do);
       await Ark.queue.put(q);
+      const flik = draft.do;
       $('sheetEntry').classList.add('hidden'); draft = null;
       busy(false);
-      await trySync(true);
+      await trySync(true, null, flik);
     } catch (err) { console.error(err); busy(false); toast('Kunde inte spara: ' + err.message, 5000); }
   };
 
@@ -869,7 +877,7 @@
     $('qBadge').textContent = n + ' i kö'; $('qBadge').classList.toggle('hidden', !n);
     return n;
   }
-  async function trySync(afterSave, okMsg) {
+  async function trySync(afterSave, okMsg, flik) {
     let n = await updateBadge();
     if (!n) return;
     if (!Ark.conn()) { if (afterSave) { toast('Sparad i telefonen. Koppla appen till listan så skickas den.', 4000); openSettings('Koppla appen till listan så skickas punkterna.'); } return; }
@@ -877,7 +885,7 @@
     const r = await Ark.sync();
     n = await updateBadge();
     if (afterSave) {
-      if (!n && r.lastId) toast(okMsg || `Inlagd i listan som ${r.lastId} ✓`, 3000);
+      if (!n && r.lastId) toast(okMsg || `Inlagd i ${flik || 'listan'} som ${r.lastId} ✓`, 3500);
       else if (r.lastError) toast('Sparad i telefonen. Listan svarade: ' + r.lastError, 5000);
       else toast('Sparad – skickas när täckningen är bättre', 3000);
     }
