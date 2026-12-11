@@ -113,7 +113,13 @@
 <div id="sheetPoint" class="sheet hidden">
   <div class="sheet-head"><button class="link" id="ptBack">‹ Tillbaka</button><b id="ptTitle">Punkt</b><button id="ptSave" class="link strong">Spara</button></div>
   <div class="sheet-body">
-    <div class="pt-imgs" id="ptImgs"></div>
+    <div class="pt-gal" id="ptGal">
+      <div class="pt-track" id="ptImgs"></div>
+      <button class="pt-pil vä hidden" id="ptPrev" aria-label="Föregående bild">‹</button>
+      <button class="pt-pil hö hidden" id="ptNext" aria-label="Nästa bild">›</button>
+      <span class="pt-count hidden" id="ptCount"></span>
+    </div>
+    <div class="pt-dots" id="ptDots"></div>
     <div class="addph">
       <label for="ptCam" class="sec">📷 Lägg till bild</label><input id="ptCam" type="file" accept="image/*" capture="environment" hidden>
       <label for="ptLib" class="sec">🖼 Från album</label><input id="ptLib" type="file" accept="image/*" multiple hidden>
@@ -148,7 +154,7 @@
     <p class="hint" id="ptInfo"></p>
   </div>
 </div>
-<div id="viewer" class="viewer hidden"><img id="viewerImg" alt=""><button id="viewerClose" aria-label="Stäng">✕</button></div>
+<div id="viewer" class="viewer hidden"><div class="viewer-track" id="viewerTrack"></div><span class="viewer-count" id="viewerCount"></span><button id="viewerClose" aria-label="Stäng">✕</button></div>
 
 <!-- Välj start och slut på kartan -->
 <div id="sheetPick" class="sheet hidden pick-sheet">

@@ -1040,6 +1040,12 @@
         for (const [id, b64] of Object.entries(got)) {
           thumbs.set(id, b64url(b64));
           document.querySelectorAll(`[data-id="${CSS.escape(id)}"]`).forEach(el => el.innerHTML = `<img src="${thumbs.get(id)}" alt="">`);
+          // bildspelet i punktvyn: liten bild tills den stora är laddad
+          document.querySelectorAll(`[data-bid="${CSS.escape(id)}"]`).forEach(el => {
+            if (el.querySelector('img')) return;
+            el.querySelectorAll('.pt-wait').forEach(x => x.remove());
+            el.insertAdjacentHTML('afterbegin', `<img src="${thumbs.get(id)}" alt="" decoding="async"><span class="pt-load">Laddar bild …</span>`);
+          });
         }
       } catch (e) { console.warn('tummar', e); break; }
     }
@@ -1074,7 +1080,7 @@
   }
   function openPoint(p) {
     const v = { vag: String(p.vag || ''), vad: p.vad || '', konto: p.konto || '', status: String(p.status || '').trim() || 'Observation', sida: p.sida || '', med: medOf(p.med), till: medOf(p.till), do: doOf(p) };
-    pt = { p, v, orig: { ...v }, nya: [] };
+    pt = { p, v, orig: { ...v }, nya: [] }; ptIdx = 0;
     const R = Engine.findRoad(p.vag);
     setShield($('ptShield'), R ? { name: R.name, cls: R.cls } : (p.vag ? { name: p.vag, cls: 'l' } : null));
     $('ptVag').value = p.vag || '';
@@ -1107,31 +1113,83 @@
     });
     kontoPick($('ptKq'), $('ptKonto'), () => v.konto, x => v.konto = x);
   }
-  const ptThumbUrls = [];
+  // ---------- Bilderna i punktvyn: svep mellan dem ----------
+  // Små bilder visas direkt, bilder i full storlek laddas i bakgrunden (den som visas först)
+  // och sparas i telefonen så att de kommer direkt nästa gång.
+  const ptThumbUrls = [], fullUrl = new Map();
+  let ptSlides = [], ptIdx = 0, ptKo = Promise.resolve();
+  const bildSrc = id => fullUrl.get(id) || thumbs.get(id) || '';
+  function slideMedia(id) {
+    const src = bildSrc(id);
+    return src ? `<img src="${src}" alt="" decoding="async">${fullUrl.has(id) ? '' : '<span class="pt-load">Laddar bild …</span>'}` : '<span class="pt-wait">Laddar bild …</span>';
+  }
   function renderPtImgs() {
     ptThumbUrls.splice(0).forEach(u => URL.revokeObjectURL(u));
     const ids = String(pt.p.bilder || '').split(/[,\s]+/).filter(Boolean);
-    const gamla = ids.map(id => `<button class="pt-img" data-full="${esc(id)}"><span data-id="${esc(id)}">${imgHtml(id)}</span></button>`);
-    const nya = pt.nya.map((b, i) => { const u = URL.createObjectURL(b); ptThumbUrls.push(u); return `<div class="pt-img ny"><img src="${u}" alt=""><span class="ny-tag">Ny</span><button class="del" data-i="${i}" title="Ta bort">✕</button></div>`; });
-    $('ptImgs').innerHTML = gamla.concat(nya).join('') || `<div class="pt-img">${NOIMG}</div>`;
-    $('ptImgs').querySelectorAll('[data-full]').forEach(b => b.onclick = () => showFull(b.dataset.full));
-    $('ptImgs').querySelectorAll('.ny .del').forEach(b => b.onclick = () => { pt.nya.splice(+b.dataset.i, 1); renderPtImgs(); });
-    loadThumbs(ids);
+    ptSlides = ids.map(id => ({ id })).concat(pt.nya.map((b, i) => { const u = URL.createObjectURL(b); ptThumbUrls.push(u); return { ny: i, url: u }; }));
+    const tr = $('ptImgs');
+    tr.innerHTML = ptSlides.map((x, i) => x.id
+      ? `<button class="pt-slide" data-i="${i}" data-bid="${esc(x.id)}">${slideMedia(x.id)}</button>`
+      : `<div class="pt-slide ny" data-i="${i}"><img src="${x.url}" alt=""><span class="ny-tag">Ny</span><button class="del" data-ny="${x.ny}" title="Ta bort">✕</button></div>`).join('')
+      || `<div class="pt-slide tom">${NOIMG}</div>`;
+    tr.querySelectorAll('.pt-slide[data-bid]').forEach(b => b.onclick = () => oppnaVisare(+b.dataset.i));
+    tr.querySelectorAll('.ny .del').forEach(b => b.onclick = ev => { ev.stopPropagation(); pt.nya.splice(+b.dataset.ny, 1); renderPtImgs(); });
+    const fler = ptSlides.length > 1;
+    $('ptDots').innerHTML = fler ? ptSlides.map(() => '<i></i>').join('') : '';
+    ['ptPrev', 'ptNext', 'ptCount'].forEach(k => $(k).classList.toggle('hidden', !fler));
+    ptIdx = Math.min(ptIdx, Math.max(0, ptSlides.length - 1)); tr.scrollLeft = ptIdx * tr.clientWidth; ptVisaIdx();
+    loadThumbs(ids.filter(id => !fullUrl.has(id)));
+    laddaFulla(ids);
+  }
+  function ptVisaIdx() {
+    $('ptCount').textContent = `${ptIdx + 1} / ${ptSlides.length}`;
+    $('ptDots').querySelectorAll('i').forEach((d, i) => d.classList.toggle('on', i === ptIdx));
+    $('ptPrev').disabled = ptIdx === 0; $('ptNext').disabled = ptIdx >= ptSlides.length - 1;
+  }
+  { let raf = 0; $('ptImgs').addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
+      const tr = $('ptImgs'), i = Math.round(tr.scrollLeft / Math.max(1, tr.clientWidth));
+      if (i !== ptIdx && i >= 0 && i < ptSlides.length) { ptIdx = i; ptVisaIdx(); const x = ptSlides[i]; if (x && x.id) laddaFulla([x.id]); }
+    }); }, { passive: true }); }
+  const ptGaTill = i => { const tr = $('ptImgs'); tr.scrollTo({ left: Math.max(0, Math.min(ptSlides.length - 1, i)) * tr.clientWidth, behavior: 'smooth' }); };
+  $('ptPrev').onclick = () => ptGaTill(ptIdx - 1);
+  $('ptNext').onclick = () => ptGaTill(ptIdx + 1);
+  // en eller två bilder åt gången, i den ordning de behövs
+  function laddaFulla(ids) {
+    const kvar = ids.filter(id => id && !fullUrl.has(id));
+    if (!kvar.length) return;
+    ptKo = ptKo.then(async () => {
+      for (let i = 0; i < kvar.length; i += 2) await Promise.all(kvar.slice(i, i + 2).map(async id => {
+        if (fullUrl.has(id)) return;
+        try { fullUrl.set(id, URL.createObjectURL(await Ark.bild(id))); visaFull(id); } catch (e) { console.warn('bild', id, e); }
+      }));
+    });
+  }
+  function visaFull(id) {
+    document.querySelectorAll(`[data-bid="${CSS.escape(id)}"]`).forEach(el => {
+      const img = el.querySelector('img');
+      if (img) img.src = fullUrl.get(id); else el.insertAdjacentHTML('afterbegin', `<img src="${fullUrl.get(id)}" alt="" decoding="async">`);
+      el.querySelectorAll('.pt-load, .pt-wait').forEach(x => x.remove());
+    });
+  }
+  // helskärm: samma bilder, svep åt sidan, tryck på ✕ eller utanför för att stänga
+  function oppnaVisare(i) {
+    const vis = ptSlides.map((x, j) => ({ ...x, j })).filter(x => x.id);
+    const start = Math.max(0, vis.findIndex(x => x.j === i));
+    $('viewerTrack').innerHTML = vis.map(x => `<div class="v-slide" data-bid="${esc(x.id)}">${slideMedia(x.id)}</div>`).join('');
+    $('viewer').classList.remove('hidden');
+    const tr = $('viewerTrack'); tr.scrollLeft = start * tr.clientWidth;
+    const rakna = () => { const k = Math.round(tr.scrollLeft / Math.max(1, tr.clientWidth)); $('viewerCount').textContent = vis.length > 1 ? `${k + 1} / ${vis.length}` : ''; if (vis[k]) laddaFulla([vis[k].id]); };
+    tr.onscroll = rakna; rakna();
   }
   async function ptAddPhotos(ev) {
     const files = [...(ev.target.files || [])]; ev.target.value = '';
     if (!files.length || !pt) return;
-    busy(true, 'Lägger till bild …'); pt.nya.push(...await readFiles(files)); busy(false); renderPtImgs();
+    busy(true, 'Lägger till bild …'); pt.nya.push(...await readFiles(files)); busy(false); ptIdx = ptSlides.length; renderPtImgs();   // visa den nya bilden
   }
   $('ptVag').addEventListener('input', () => { const t = $('ptVag').value.trim(), R = t && Engine.findRoad(t.replace(',', '.')); setShield($('ptShield'), R ? R : t ? { name: t, cls: 'l' } : null); });
   $('ptCam').onchange = ptAddPhotos; $('ptLib').onchange = ptAddPhotos;
-  async function showFull(id) {
-    $('viewerImg').src = thumbs.get(id) || ''; $('viewer').classList.remove('hidden');
-    try { const b = await Ark.bild(id); if (!$('viewer').classList.contains('hidden')) $('viewerImg').src = URL.createObjectURL(b); }
-    catch (e) { toast('Kunde inte hämta bilden: ' + e.message, 3500); }
-  }
   $('viewerClose').onclick = () => $('viewer').classList.add('hidden');
-  $('viewer').onclick = ev => { if (ev.target.id === 'viewer') $('viewer').classList.add('hidden'); };
+  $('viewer').onclick = ev => { if (ev.target.id === 'viewer' || ev.target.classList.contains('v-slide')) $('viewer').classList.add('hidden'); };
   $('ptBack').onclick = () => {
     if (ptChanged() && !confirm('Stänga utan att spara ändringarna?')) return;
     $('sheetPoint').classList.add('hidden'); pt = null;

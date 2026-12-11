@@ -79,11 +79,28 @@
     catch (e) { return { natet: true, fel: e.message }; }
   }
   async function tummar(ids) { const j = await get('tummar', null, '&ids=' + encodeURIComponent(ids.join(','))); return j.data || {}; }
+  // Bilder i full storlek: hämtas via skriptet (långsamt) och sparas sedan i telefonen,
+  // så att samma bild visas direkt nästa gång – även utan täckning. De 150 senaste sparas.
+  const BILDCACHE = 'bas-ostra-bilder', BILD_MAX = 150;
+  const bildNyckel = id => location.origin + '/__bild/' + encodeURIComponent(id);
+  const pagaende = new Map();
   async function bild(id) {
-    const j = await get('bild', null, '&id=' + encodeURIComponent(id));
-    const bin = atob(j.data), u8 = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    return new Blob([u8], { type: 'image/jpeg' });
+    try { const c = await caches.open(BILDCACHE), hit = await c.match(bildNyckel(id)); if (hit) return await hit.blob(); } catch (e) {}
+    if (pagaende.has(id)) return pagaende.get(id);
+    const p = (async () => {
+      const j = await get('bild', null, '&id=' + encodeURIComponent(id));
+      const bin = atob(j.data), u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      const blob = new Blob([u8], { type: 'image/jpeg' });
+      try {
+        const c = await caches.open(BILDCACHE);
+        await c.put(bildNyckel(id), new Response(blob, { headers: { 'Content-Type': 'image/jpeg' } }));
+        const k = await c.keys(); for (let i = 0; i < k.length - BILD_MAX; i++) await c.delete(k[i]);
+      } catch (e) {}
+      return blob;
+    })();
+    pagaende.set(id, p); p.finally(() => pagaende.delete(id)).catch(() => {});
+    return p;
   }
 
   // ---------- Skicka ----------
