@@ -164,11 +164,14 @@
     const ledig = (q, w, h, m = 4) => !used.some(u => Math.abs(u.x - q.x) < (u.w + w) / 2 + m && Math.abs(u.y - q.y) < (u.h + h) / 2 + m);
     const ta = (q, w, h) => used.push({ x: q.x, y: q.y, w, h });
     // det som ligger under rutan överst och knapparna syns ändå inte – lägg texterna där de syns
-    { const mc = map.getContainer().getBoundingClientRect();
-      for (const el of [document.getElementById('hud'), ...document.querySelectorAll('.fabs > *')]) {
+    { const mc = map.getContainer().getBoundingClientRect(); skyltMinne._hinder = [];
+      for (const el of [document.getElementById('hud'), ...document.querySelectorAll('.fabs > *'), map.getContainer().querySelector('.leaflet-control-attribution')]) {
         if (!el) continue; const r = el.getBoundingClientRect();
-        if (r.width && r.height) used.push({ x: r.left - mc.left + r.width / 2, y: r.top - mc.top + r.height / 2, w: r.width, h: r.height });
+        if (r.width && r.height) { const u = { x: r.left - mc.left + r.width / 2, y: r.top - mc.top + r.height / 2, w: r.width, h: r.height }; used.push(u); skyltMinne._hinder.push(u); }
       } }
+    // skyltar som redan syns går först när man panorerar eller zoomar in – så står de kvar
+    const skyltarForst = showRoadsOn() && z >= 9 && skyltMinne.z != null && z >= skyltMinne.z;
+    if (skyltarForst) vagSkyltar(z, b, ledig, ta, 1);
     // ortnamn
     const ortMax = visarOsm() ? 9 : 99;   // OSM har egna namn från zoom 10 – undvik dubbla
     if (z <= ortMax) for (const [namn, lat, lon, t, inne] of window.ORTER || []) {
@@ -187,46 +190,103 @@
       L.marker([e.lat, e.lon], { pane: 'orter', interactive: false, keyboard: false, icon: L.divIcon({ className: 'do-lbl', iconSize: [0, 0], html: `<span>${e.namn}</span>` }) }).addTo(orterLayer);
     }
     // vägskyltar och vägklass
-    if (showRoadsOn() && z >= 9) vagSkyltar(z, b, ledig, ta);
+    if (showRoadsOn() && z >= 9) vagSkyltar(z, b, ledig, ta, skyltarForst ? 2 : undefined);
+    skyltMinne.z = z;
     // landmärken från OpenStreetMap (bara på den rena kartan – den detaljerade har egna)
     if (!visarOsm() && z >= 11) placeLandmarken(z, ledig, ta); else lmSenast = '';
   }
-  // Vägskyltar på fasta platser längs vägen, så att de följer med kartan i stället för att hoppa:
-  //  - varje väg har ett fast rutnät av skyltlägen per zoomnivå (korta vägar: mitt på vägen)
-  //  - syns inget av dem används ett reservrutnät, förskjutet ett halvt steg (också fast)
-  //  - skyltar som redan syns får behålla sin plats när man flyttar kartan (minnet nollas vid ny zoom)
-  let skyltMinne = { z: null, keys: [] };
-  function vagSkyltar(z, b, ledig, ta) {
-    const step = z >= 13 ? 1 : z === 12 ? 2 : z === 11 ? 4 : z === 10 ? 8 : 24;
-    if (skyltMinne.z !== z) skyltMinne = { z, keys: [] };
-    const order = Engine.roads.slice().sort((a, c) => (a.cls === 'l') - (c.cls === 'l'));
-    const kand = [], sett = new Set();
-    const ix = new Map(Engine.roads.map((r, j) => [r, j]));   // vägens plats i listan – namn kan förekomma flera gånger
-    const lagg = (r, i) => { const k = ix.get(r) + '|' + i; if (sett.has(k)) return; sett.add(k); kand.push([r, i, k]); };
-    // 1. de som syntes förra gången och fortfarande är i bild
-    for (const k of skyltMinne.keys) {
-      const [j, i] = k.split('|'), r = Engine.roads[+j];
-      if (r && !(r.cls === 'l' && z < 10)) { const pts = Engine.labelPoints(r); if (pts[+i] && b.contains(pts[+i])) lagg(r, +i); }
+  // ---------- Vägskyltar: mitt på varje sträcka mellan korsningar, på fasta platser ----------
+  // Vägen delas där en annan statlig väg ansluter, korsar eller delar sträcka (korsningar.js). Skylten står mitt
+  // på varje bit. Långa bitar får fler skyltar på halva, fjärdedelar osv – men bara när det är mer än ungefär en
+  // skärmhöjd mellan dem. Alla lägen är fasta på vägen och samma på alla zoomnivåer: zoomar man in tillkommer
+  // skyltar, zoomar man ut försvinner de minst viktiga, men ingen flyttar sig. En skylt som syns går före en ny.
+  const SKYLT_MIN_PX = 60, SKYLT_UPPREPA_PX = 420, SKYLT_SAMMA_PX = 260, KLASS_RANG = { e: 0, r: 1, l: 2 };   // SAMMA: minsta avstånd mellan två skyltar med samma nummer
+  const vagIx = new Map(Engine.roads.map((r, j) => [r, j])), ANKARE = new Map();
+  function skyltLagen(r) {
+    if (r._skylt) return r._skylt;
+    const k = (window.KORSNINGAR || {})[r.n + (r.u ? '.' + r.u : '')] || [];
+    const kanter = [0, ...k, r.lm], ut = [];
+    for (let s = 0; s < kanter.length - 1; s++) {
+      const a = kanter[s], L = kanter[s + 1] - a; if (L < 30) continue;
+      ut.push({ r, med: Math.round(a + L / 2), niva: 0, L, avst: L });
+      for (let n = 1, delar = 4; n <= 6 && L / delar >= 150; n++, delar *= 2)
+        for (let j = 1; j < delar; j += 2) ut.push({ r, med: Math.round(a + L * j / delar), niva: n, L, avst: L / delar * 2 });
     }
-    // 2. fasta lägen
-    for (const r of order) {
-      if (r.cls === 'l' && z < 10) continue;   // mindre vägar (500+) från zoom 10
-      const pts = Engine.labelPoints(r), n = pts.length;
-      if (n <= step) { const i = Math.floor(n / 2); if (b.contains(pts[i])) lagg(r, i); continue; }
-      const halv = Math.floor(step / 2);
-      let hit = false;
-      for (let i = halv; i < n; i += step) if (b.contains(pts[i])) { lagg(r, i); hit = true; }
-      if (!hit && !kand.some(([x]) => x === r)) for (let i = 0; i < n; i += step) if (b.contains(pts[i])) lagg(r, i);
+    const bra = [];
+    for (const x of ut) {
+      const p = Engine.pointAt(r, Math.min(Math.max(x.med, 0), r.lm - 1), 'med') || Engine.pointAt(r, x.med, 'med'); if (!p) continue;
+      x.ll = Sweref.toWgs(p.E, p.N); x.key = vagIx.get(r) + '|' + x.med; bra.push(x); ANKARE.set(x.key, x);
     }
-    const klassJobb = [], nu = [];
-    for (const [r, i, k] of kand) {
-      const p = Engine.labelPoints(r)[i], q = map.latLngToContainerPoint(p), w = 18 + String(r.name).length * 9;
-      if (!ledig(q, w, 22, 6)) continue; ta(q, w, 22); nu.push(k);
-      L.marker(p, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lbl-shield', iconSize: [0, 0], html: `<span class="shield sm ${r.cls}">${r.name}</span>` }) }).addTo(labelLayer);
-      if (z >= 12) klassJobb.push([r, Engine.labelMeds(r)[i]]);
+    r._bbox = L.latLngBounds(Engine.latlngs(r));
+    return (r._skylt = bra);
+  }
+  // m/pixel vid kartans mitt
+  const mPerPx = (karta) => 156543.034 * Math.cos(karta.getCenter().lat * Math.PI / 180) / Math.pow(2, karta.getZoom());
+  // Väljer skyltar för en karta i två steg; minne = { keys: [] } följer kartan mellan anrop.
+  // Steg 1: skyltar som redan syns (de behåller sin plats). Steg 2: nya, i ordning efter vikt.
+  function valjSkyltar(karta, b, ledig, ta, minne, steg) {
+    const z = karta.getZoom();
+    if (steg !== 2) {
+      const mpp = mPerPx(karta), ok = x => (x.niva === 0 ? x.L / mpp >= SKYLT_MIN_PX : x.avst / mpp >= SKYLT_UPPREPA_PX) && b.contains(x.ll);
+      const alla = [];
+      for (const r of Engine.roads) { if (r.cls === 'l' && z < 10) continue; for (const x of skyltLagen(r)) if (ok(x)) alla.push(x); }
+      const perKey = new Map(alla.map(x => [x.key, x])), forra = [], sett = new Set();
+      const inzoom = minne.z == null || z >= minne.z;
+      for (const k of minne.keys) {
+        // en utfyllnadsskylt (se nedan) får stå kvar vid panorering och inzoomning, annars gäller vanliga regler
+        const x = perKey.get(k) || (inzoom && minne.fyll && minne.fyll.has(k) && ANKARE.get(k));
+        if (x && b.contains(x.ll) && !(x.r.cls === 'l' && z < 10)) { forra.push(x); sett.add(k); }
+      }
+      const nya = alla.filter(x => !sett.has(x.key)).sort((a, c) => KLASS_RANG[a.r.cls] - KLASS_RANG[c.r.cls] || a.niva - c.niva || c.L - a.L);
+      minne._valda = []; minne._plats = []; minne._nya = nya; minne._b = b;
+      minne._fyll = new Set([...sett].filter(k => minne.fyll && minne.fyll.has(k)));
+      skyltaUt(karta, forra, ledig, ta, minne);
+      if (steg === 1) return minne._valda;
     }
-    skyltMinne.keys = nu;
-    for (const [r, m] of klassJobb) klassLangsVag(r, m, ledig, ta);
+    skyltaUt(karta, minne._nya || [], ledig, ta, minne);
+    if (z >= 11) fyllUt(karta, minne._b || b, ledig, ta, minne);
+    minne.keys = minne._valda.map(x => x.key); minne.fyll = minne._fyll; minne.z = z;
+    return minne._valda;
+  }
+  // Utfyllnad: en väg som syns en bra bit på skärmen men saknar skylt (mitten av sträckan ligger utanför bild)
+  // får en skylt på närmaste fasta läge längs vägen – de finns ungefär var 250:e meter.
+  function fyllUt(karta, b, ledig, ta, minne) {
+    const sz = karta.getSize(), hinder = minne._hinder || [];
+    const inne = q => q.x > 24 && q.y > 24 && q.x < sz.x - 24 && q.y < sz.y - 24 && !hinder.some(u => Math.abs(u.x - q.x) < u.w / 2 + 20 && Math.abs(u.y - q.y) < u.h / 2 + 14);
+    // vägar som redan har en skylt som faktiskt syns (inte utanför kanten eller under rutan överst)
+    const har = new Set(minne._valda.filter(x => inne(karta.latLngToContainerPoint(x.ll))).map(x => x.r));
+    for (const r of Engine.roads) {
+      if (har.has(r) || (r.cls === 'l' && karta.getZoom() < 10)) continue;
+      const lagen = skyltLagen(r); if (!r._bbox.intersects(b)) continue;
+      let langd = 0, forra = null;
+      for (const ll of Engine.latlngs(r)) {
+        const q = b.contains(ll) ? karta.latLngToContainerPoint(ll) : null;
+        if (q && forra) langd += q.distanceTo(forra);
+        forra = q; if (langd >= 260) break;
+      }
+      if (langd < 260) continue;
+      const kand = lagen.filter(x => b.contains(x.ll)).map(x => [x, karta.latLngToContainerPoint(x.ll)]).filter(([, q]) => inne(q))
+        .sort((a, c) => a[0].niva - c[0].niva || a[0].med - c[0].med);
+      const fore = minne._valda.length;
+      skyltaUt(karta, kand.map(([x]) => x), ledig, ta, minne, 1);
+      if (minne._valda.length > fore) minne._fyll.add(minne._valda[minne._valda.length - 1].key);
+    }
+  }
+  function skyltaUt(karta, lista, ledig, ta, minne, max) {
+    const fore = minne._valda.length;
+    for (const x of lista) {
+      const q = karta.latLngToContainerPoint(x.ll), w = 18 + String(x.r.name).length * 9;
+      if (minne._plats.some(([n, p]) => n === x.r.name && p.distanceTo(q) < SKYLT_SAMMA_PX)) continue;   // samma nummer alldeles intill
+      if (!ledig(q, w, 22, 6)) continue; ta(q, w, 22); minne._valda.push(x); minne._plats.push([x.r.name, q]);
+      if (max && minne._valda.length - fore >= max) break;
+    }
+  }
+  const skyltMinne = { keys: [], z: null };
+  function vagSkyltar(z, b, ledig, ta, steg) {
+    const valda = valjSkyltar(map, b, ledig, ta, skyltMinne, steg);
+    if (steg === 1) return;
+    for (const x of valda) L.marker(x.ll, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lbl-shield', iconSize: [0, 0], html: `<span class="shield sm ${x.r.cls}">${x.r.name}</span>` }) }).addTo(labelLayer);
+    if (z >= 12) for (const x of valda) klassLangsVag(x.r, x.med, ledig, ta);
   }
   function klassLangsVag(r, med, ledig, ta) {
     const d = vagdata(r, med); if (!d.k) return;
@@ -801,20 +861,13 @@
     const el = box.querySelector('.sk-map'), info = box.querySelector('.sk-info'), rensa = box.querySelector('.sk-rensa');
     let m = null, lager = null, skyltar = null, lage = null, tyst = false, avstand = 0, raf = 0;
     // vägnummer på kartan (glesare när den är ihopfälld)
+    const skMinne = { keys: [] };
     function vagSkyltarSk() {
       if (!m) return; skyltar.clearLayers();
-      const b = m.getBounds(), used = [], gles = lage ? 0 : 1;
-      for (const r of Engine.roads) for (const p of Engine.labelPoints(r)) {
-        if (!b.contains(p)) continue;
-        const q = m.latLngToContainerPoint(p);
-        if (used.some(u => Math.abs(u.x - q.x) < (gles ? 90 : 56) && Math.abs(u.y - q.y) < 26)) continue;
-        used.push(q);
-        L.marker(p, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lbl-shield', iconSize: [0, 0], html: `<span class="shield sm ${r.cls}">${r.name}</span>` }) }).addTo(skyltar);
-      }
+      const used = [], ledig = (q, w, h, mg = 4) => !used.some(u => Math.abs(u.x - q.x) < (u.w + w) / 2 + mg && Math.abs(u.y - q.y) < (u.h + h) / 2 + mg);
+      for (const x of valjSkyltar(m, m.getBounds(), ledig, (q, w, h) => used.push({ x: q.x, y: q.y, w, h }), skMinne))
+        L.marker(x.ll, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lbl-shield', iconSize: [0, 0], html: `<span class="shield sm ${x.r.cls}">${x.r.name}</span>` }) }).addTo(skyltar);
     }
-    const R_ = () => { const v = o.valt(); return v.road && Engine.findRoad(v.road); };
-    const llAt = (R, med) => { const q = Engine.pointAt(R, Math.max(0, Math.min(med, R.lm)), 'med'); return Sweref.toWgs(q.E, q.N); };
-    const startLL = () => { const v = o.valt(), R = R_(); return R && v.med != null ? llAt(R, v.med) : v.lat != null ? [v.lat, v.lon] : null; };
     function skapa() {
       if (m) return;
       m = L.map(el, { maxZoom: 19, zoomControl: false, attributionControl: false, inertia: false, preferCanvas: true,
