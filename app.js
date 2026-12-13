@@ -868,6 +868,9 @@
       for (const x of valjSkyltar(m, m.getBounds(), ledig, (q, w, h) => used.push({ x: q.x, y: q.y, w, h }), skMinne))
         L.marker(x.ll, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lbl-shield', iconSize: [0, 0], html: `<span class="shield sm ${x.r.cls}">${x.r.name}</span>` }) }).addTo(skyltar);
     }
+    const R_ = () => { const v = o.valt(); return v.road && Engine.findRoad(v.road); };
+    const llAt = (R, med) => { const q = Engine.pointAt(R, Math.max(0, Math.min(med, R.lm)), 'med'); return Sweref.toWgs(q.E, q.N); };
+    const startLL = () => { const v = o.valt(), R = R_(); return R && v.med != null ? llAt(R, v.med) : v.lat != null ? [v.lat, v.lon] : null; };
     function skapa() {
       if (m) return;
       m = L.map(el, { maxZoom: 19, zoomControl: false, attributionControl: false, inertia: false, preferCanvas: true,
