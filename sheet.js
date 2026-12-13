@@ -31,14 +31,25 @@
 
   // ---------- Koppling ----------
   const conn = () => LS.get('conn', null); // { url, key, ark, arkUrl }
+  // Klarar även länkar som e-post eller Teams har ändrat: Outlooks "säkra länkar" (hela adressen %-kodad),
+  // radbrytningar mitt i länken och = som blivit %3D.
   function parseCode(text) {
-    const m = /koppla=([A-Za-z0-9_\-=]+)/.exec(text || '');
-    const code = m ? m[1] : (text || '').trim();
-    try {
-      const s = atob(code.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((code.length + 3) % 4));
-      const [url, key] = decodeURIComponent(escape(s)).split('|');
-      if (/^https:\/\/script\.google(usercontent)?\.com\//.test(url) && key) return { url, key };
-    } catch {}
+    let t = String(text || '');
+    for (let i = 0; i < 3 && /%[0-9A-Fa-f]{2}/.test(t); i++) { try { t = decodeURIComponent(t); } catch (e) { t = t.replace(/%3D/gi, '='); break; } }
+    const avkoda = code => {
+      code = code.replace(/=+$/, '');
+      try {
+        const s = atob(code.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((code.length + 3) % 4));
+        const [url, key] = decodeURIComponent(escape(s)).split('|');
+        if (/^https:\/\/script\.google(usercontent)?\.com\/\S+\/exec$/.test(url) && key) return { url, key };
+      } catch {}
+      return null;
+    };
+    const RE = /koppla=([A-Za-z0-9_\-+/=]+)/;
+    for (const v of [t.trim(), t.replace(/\s+/g, '')]) {   // först som den är, sedan utan radbrytningar
+      const m = RE.exec(v), c = avkoda(m ? m[1] : v);
+      if (c) return c;
+    }
     return null;
   }
   async function get(action, c, extra) {
@@ -53,7 +64,7 @@
   }
   async function connect(text) {
     const c = parseCode(text);
-    if (!c) throw new Error('Länken känns inte igen');
+    if (!c) throw new Error(/koppla/i.test(text || '') ? 'Länken är ofullständig. Kopiera hela länken igen (den är lång) eller be om en ny.' : 'Länken känns inte igen');
     const j = await get('ping', c);
     const saved = { ...c, ark: j.ark, arkUrl: j.url, personlig: !!j.namn };
     LS.set('conn', saved);

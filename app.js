@@ -808,19 +808,27 @@
   }
   const kontoKort = k => { const m = /^([\d.]+)\s*(?:\((?:OR|R)\))?\s*(.*)$/.exec(k || ''); return m ? { kod: m[1], namn: m[2] || m[1] } : { kod: '', namn: k }; };
   const kontoLista = () => (Ark.LS.get('konton', []) || []).filter(v => !/tillägg/i.test(v));
-  // Sex snabbknappar + rullista. get/set läser och skriver valt konto.
+  // Nio snabbknappar (3×3) + rullista. get/set läser och skriver valt konto.
+  // De mest använda kontona kommer från skriptet; saknas det fylls de på med vanliga driftkonton.
+  const SNABB_ANTAL = 9;
+  const SNABB_STANDARD = ['83.141', '83.131', '83.1721', '82.52123', '82.4', '84.171', '82.52122', '83.171', '86.161', '82.612', '84.151', 'Konto 89'];
   function kontoPick(qEl, selEl, get, set) {
     const alla = kontoLista(), cur = get() || '';
     selEl.innerHTML = '<option value="">Annat konto … (inget valt)</option>' + (cur && !alla.includes(cur) ? `<option value="${esc(cur)}">${esc(cur)}</option>` : '') +
       alla.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
     let topp = (Ark.LS.get('topp', []) || []).filter(v => alla.includes(v));
-    if (topp.length < 6) topp = topp.concat(alla.filter(v => !topp.includes(v)).slice(0, 6 - topp.length));
+    for (const kod of SNABB_STANDARD) {
+      if (topp.length >= SNABB_ANTAL) break;
+      const v = alla.find(x => x === kod || kontoKort(x).kod === kod);
+      if (v && !topp.includes(v)) topp.push(v);
+    }
+    if (topp.length < SNABB_ANTAL) topp = topp.concat(alla.filter(v => !topp.includes(v)).slice(0, SNABB_ANTAL - topp.length));
+    topp = topp.slice(0, SNABB_ANTAL);
     qEl.innerHTML = topp.map(v => { const k = kontoKort(v); return `<button data-k="${esc(v)}" class="${cur === v ? 'sel' : ''}">${esc(k.namn.length > 34 ? k.namn.slice(0, 32) + '…' : k.namn)}<small>${esc(k.kod)}</small></button>`; }).join('');
     qEl.querySelectorAll('button').forEach(b => b.onclick = () => { set(get() === b.dataset.k ? '' : b.dataset.k); kontoPick(qEl, selEl, get, set); });
     selEl.value = cur;
     selEl.onchange = () => { set(selEl.value); kontoPick(qEl, selEl, get, set); };
   }
-  function fillKonton() {}
   function renderKonto() { kontoPick($('kontoQuick'), $('entryKonto'), () => draft.konto, v => draft.konto = v); }
 
   function readForm() {
@@ -835,7 +843,7 @@
     draft = e;
     $('entryTitle').textContent = 'Ny punkt';
     $('entryText').value = e.text || '';
-    fillKonton(); renderPhotos(); fillEntryRoad(e); renderChoices();
+    renderPhotos(); fillEntryRoad(e); renderChoices();
     $('sheetEntry').classList.remove('hidden');
     $('sheetEntry').querySelector('.sheet-body').scrollTop = 0;
     updateLive();
@@ -1470,8 +1478,8 @@
   };
   // Kopplingslänk: …/#koppla=…
   (async () => {
-    if (!/koppla=/.test(location.hash)) return;
-    const code = location.hash; history.replaceState(null, '', location.pathname);
+    if (!/koppla(=|%3D)/i.test(location.hash + location.search)) return;
+    const code = location.hash + ' ' + location.search; history.replaceState(null, '', location.pathname);
     busy(true, 'Kopplar till listan …');
     try {
       const c = await Ark.connect(code); busy(false);
@@ -1506,6 +1514,19 @@
     map.setView([lat, lon], 15); $('sheetSearch').classList.add('hidden');
   };
 
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Appen startar från telefonens sparade kopia. När en ny version har hämtats i bakgrunden visas "Ladda om".
+  if ('serviceWorker' in navigator) {
+    const hadeVersion = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadeVersion) $('nyVersion').classList.remove('hidden'); });
+    $('nyVersionBtn').onclick = () => location.reload();
+    $('nyVersionX').onclick = () => $('nyVersion').classList.add('hidden');
+    if (location.protocol === 'https:') navigator.serviceWorker.register('sw.js').then(reg => {
+      // en hemskärmsapp startas sällan om – leta efter ny version när den kommer fram igen (högst var 10:e minut)
+      let senast = Date.now();
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && Date.now() - senast > 600000) { senast = Date.now(); reg.update().catch(() => {}); }
+      });
+    }).catch(() => {});
+  }
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch {}
 })();

@@ -1,5 +1,14 @@
 // Ritar översiktskarta, vattenstämpel och PDF-rapport
 (function (g) {
+  // PDF-verktyget (360 kB) laddas först när en rapport skapas, så att appen startar snabbare.
+  // Filen ligger i telefonens cache via sw.js och fungerar därför även utan täckning.
+  let pdfLaddning = null;
+  g.laddaPdf = () => g.jspdf ? Promise.resolve(g.jspdf) : pdfLaddning || (pdfLaddning = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = 'jspdf.umd.min.js';
+    s.onload = () => g.jspdf ? res(g.jspdf) : rej(new Error('PDF-verktyget saknas'));
+    s.onerror = () => { pdfLaddning = null; s.remove(); rej(new Error('Kunde inte ladda PDF-verktyget')); };
+    document.head.appendChild(s);
+  }));
   const TILE = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
   const COLORS = { e: '#1a7f3c', r: '#1d5fb4', l: '#ffffff' };
 
@@ -176,7 +185,7 @@
   const blobToDataURL = b => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); });
 
   async function pdf(entries, meta) {
-    const { jsPDF } = window.jspdf;
+    const { jsPDF } = await g.laddaPdf();
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const PW = 210, M = 14;
     const header = (title) => {

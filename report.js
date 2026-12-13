@@ -193,7 +193,7 @@
     if (ids.length) { progress(`Hämtar bilder (0 av ${ids.length}) …`); await Promise.all([worker(), worker(), worker()]); }
 
     progress('Ritar kartan …');
-    const { jsPDF } = window.jspdf;
+    const { jsPDF } = await laddaPdf();
     const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
     const PW = 297, PH = 210, M = 10;
     const today = new Date().toISOString().slice(0, 10);

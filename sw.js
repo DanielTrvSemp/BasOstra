@@ -1,12 +1,14 @@
 // Offline-stöd: appen och vägdatan sparas i telefonen, kartrutor sparas när de visas.
-const VERSION = 'bas-ostra-ark-v22';
+const VERSION = 'bas-ostra-ark-v23';
 const TILES = 'bas-ostra-tiles';
 const MAX_TILES = 6000;
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'sheet.js', 'report.js', 'jspdf.umd.min.js', 'engine.js', 'render.js', 'sweref.js', 'roads.js', 'do.js',
   'leaflet.js', 'leaflet.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-180.png', 'ingen-bild.jpg', 'granser.js', 'vagdata.js', 'korsningar.js', 'orter.js',
   'maplibre-gl.js', 'maplibre-gl.css', 'leaflet-maplibre-gl.js', 'bakgrund.json'];
 const STIL = 'bas-ostra-kartstil';   // OpenFreeMaps TileJSON och ikoner: nätet först, sparad kopia utan täckning
-self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
+// Ny version: hämta alla appfiler förbi webbläsarens HTTP-cache, så att versionen blir hel och färsk.
+self.addEventListener('install', e => e.waitUntil(caches.open(VERSION)
+  .then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
   .then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== TILES && k !== STIL && k !== 'bas-ostra-bilder').map(k => caches.delete(k)))).then(() => self.clients.claim())));
 let trimming = false;
@@ -35,10 +37,16 @@ self.addEventListener('fetch', e => {
     }));
     return;
   }
+  // Appens egna filer: telefonens sparade kopia först, så att appen startar direkt även med dålig täckning.
+  // Varje publicering byter VERSION, då hämtas allt på nytt och appen visar "Ladda om".
   if (url.origin === location.origin && e.request.method === 'GET') {
-    e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(res => {
-      if (res.ok) { const cl = res.clone(); caches.open(VERSION).then(c => c.put(e.request, cl)); }
-      return res;
-    }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));
+    e.respondWith(caches.open(VERSION).then(async c => {
+      const hit = await c.match(e.request, { ignoreSearch: true }); if (hit) return hit;
+      try {
+        const res = await fetch(e.request, { cache: 'no-cache' });
+        if (res.ok) c.put(e.request, res.clone());
+        return res;
+      } catch (err) { return (e.request.mode === 'navigate' && await c.match('index.html')) || Response.error(); }
+    }));
   }
 });
