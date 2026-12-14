@@ -34,6 +34,7 @@
 <div class="fabs">
   <button id="btnFollow" class="fab on" title="Följ min position">◎</button>
   <button id="btnSearch" class="fab" title="Sök väg och löpande längd">⌕</button>
+  <button id="btnGubbe" class="fab fab-gubbe" title="Gatuvy: tryck här och sedan på en väg" aria-label="Gatuvy"><svg width="22" height="28" viewBox="0 0 22 28" aria-hidden="true"><circle cx="11" cy="5" r="4" fill="currentColor"/><path d="M5 11.5a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3V18h-2.2l-.8 9H8l-.8-9H5z" fill="currentColor"/></svg></button>
   <button id="btnPoints" class="fab fab-pin" title="Tänd och släck punkterna från listan" aria-label="Punkter på kartan"><svg width="22" height="30" viewBox="0 0 30 40" aria-hidden="true"><path d="M15 39 C15 39 3 22 3 14 A12 12 0 0 1 27 14 C27 22 15 39 15 39Z" fill="currentColor" stroke="#fff" stroke-width="2.5"/><circle cx="15" cy="14" r="4.5" fill="#fff"/></svg></button>
   <button id="btnLayers" class="fab" title="Kartlager: punkter, vägar och driftområden">◫</button>
   <button id="btnSettings" class="fab" title="Inställningar">⚙</button>
@@ -233,8 +234,19 @@
       <select id="searchDir" hidden><option value="med">MED</option><option value="mot">MOT</option></select>
       <button class="primary" type="submit">Visa på kartan</button>
     </form>
+    <div class="sok-eller">eller</div>
+    <form id="adrForm" class="adr-form">
+      <label class="fld">Adress eller plats<input id="adrText" placeholder="t.ex. Storgatan 5, Kristinehamn" autocomplete="off" enterkeyhint="search"></label>
+      <button class="primary" type="submit">Sök adress</button>
+    </form>
     <div id="searchResult" class="muted"></div>
   </div>
+</div>
+
+<div id="sheetGv" class="sheet gv-sheet hidden">
+  <div class="sheet-head"><button class="link" id="gvStang">Stäng</button><b>Gatuvy</b><span></span></div>
+  <div id="gvBox" class="gv-stor"></div>
+  <div class="gv-bar"><span id="gvInfo"></span><button id="gvNy" class="primary">＋ Ny punkt här</button></div>
 </div>
 
 
@@ -254,6 +266,7 @@
 <script src="orter.js"></script>
 <script src="engine.js"></script>
 <script src="render.js"></script>
+<script src="gatuvy.js"></script>
 <script src="sheet.js"></script>
 <script src="report.js"></script>
 <script src="app.js"></script>

@@ -1,0 +1,130 @@
+// Gatuvy: Googles Street View inne i appen.
+// Fullständig gatuvy (Maps JavaScript API) med en ruta som visar väg och sektion (MED) där bilden är tagen,
+// och som uppdateras när man klickar sig fram. Får nyckeln inte använda Maps JavaScript API visas den enkla
+// inbäddningen (Maps Embed API) i stället, utan sektionsruta.
+// Googles villkor: gatubilderna får visas men inte sparas, och från adressöket används bara latitud och longitud.
+(function (g) {
+  'use strict';
+  const nyckel = () => String(Ark.LS.get('gatuvy', '') || '').trim();
+  const fmtM = v => Render.fmtM(v);
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let laddning = null, nekad = false;
+  const vidNekad = new Set();
+  // Google anropar gm_authFailure när nyckeln inte får användas till Maps JavaScript API
+  g.gm_authFailure = () => { nekad = true; vidNekad.forEach(f => { try { f(); } catch (e) {} }); };
+
+  function ladda() {
+    if (nekad) return Promise.reject(Object.assign(new Error('Maps JavaScript API är inte påslaget för nyckeln'), { nekad: true }));
+    if (g.google && g.google.maps && g.google.maps.importLibrary) return Promise.resolve(g.google.maps);
+    if (laddning) return laddning;
+    const key = nyckel();
+    if (!key) return Promise.reject(Object.assign(new Error('Ingen nyckel'), { ingenNyckel: true }));
+    laddning = new Promise((res, rej) => {
+      g.__basGoogle = () => res(g.google.maps);
+      const s = document.createElement('script');
+      s.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(key) + '&v=weekly&language=sv&region=SE&loading=async&callback=__basGoogle';
+      s.async = true;
+      s.onerror = () => { laddning = null; s.remove(); rej(new Error('Kunde inte nå Google')); };
+      document.head.appendChild(s);
+      setTimeout(() => { if (!(g.google && g.google.maps && g.google.maps.importLibrary)) { laddning = null; rej(new Error('Google svarar inte')); } }, 15000);
+    });
+    return laddning;
+  }
+
+  // Väg och sektion där gatubilden är tagen. Vägen man kom från går före, så att korsningar inte byter väg.
+  function sektion(lat, lon, vag) {
+    const [E, N] = Sweref.toSweref(lat, lon);
+    const R = vag && Engine.findRoad(vag);
+    if (R) { const q = Engine.nearestOn(R, E, N); if (q && q.d <= 60) return q; }
+    return Engine.locate(E, N, { prevName: R ? R.name : null, maxD: 100 }).hit || null;
+  }
+  // Åt vilket håll man tittar jämfört med vägens MED-riktning
+  const vinkel = (h, b) => ((h - b) % 360 + 540) % 360 - 180;
+  const sidaAv = (h, b) => { const d = vinkel(h, b); return d > 25 && d < 155 ? 'Hö' : d < -25 && d > -155 ? 'Vä' : null; };
+  const riktning = (h, b) => { const d = vinkel(h, b); return Math.abs(d) <= 25 ? 'tittar i MED-riktning' : Math.abs(d) >= 155 ? 'tittar mot MOT' : d > 0 ? 'tittar åt höger' : 'tittar åt vänster'; };
+
+  const ejPaslagen = '<p class="gv-not"><b>Gatuvyn är inte påslagen än.</b><br>Arket behöver Kod.gs version 9 och en Google-nyckel i Apps Script – se installationsguiden.</p>';
+
+  function inbaddad(box, o) {
+    const u = 'https://www.google.com/maps/embed/v1/streetview?key=' + encodeURIComponent(nyckel()) +
+      `&location=${o.lat.toFixed(6)},${o.lon.toFixed(6)}&heading=${Math.round(((o.heading || 0) + 360) % 360)}&pitch=-4&fov=80&language=sv&region=SE`;
+    box.innerHTML = `<div class="gv-ram"><span class="gv-laddar">Hämtar gatubild från Google …</span><iframe src="${u}" allowfullscreen referrerpolicy="no-referrer-when-downgrade" title="Gatuvy"></iframe></div>`;
+  }
+
+  // Visar gatuvyn i box. o = { lat, lon, heading, vag, onInfo(info, notis) }
+  // info = { lat, lon, heading, hit (väg och sektion), sida } – uppdateras när man rör sig.
+  // Returnerar { stang(), info(), enkel } där enkel = inbäddningen utan sektionsruta.
+  async function visa(box, o) {
+    const k = { enkel: false, stang() {}, info: () => null };
+    if (!nyckel()) { box.innerHTML = ejPaslagen; return k; }
+    let stangd = false, pano = null, senast = null, ram = 0;
+    const tillEnkel = () => {
+      if (stangd) return;
+      if (pano) try { g.google.maps.event.clearInstanceListeners(pano); } catch (e) {}
+      pano = null; k.enkel = true; senast = null; inbaddad(box, o);
+      o.onInfo && o.onInfo(null, 'Gatuvy utan sektionsruta – Maps JavaScript API är inte påslaget för nyckeln.');
+    };
+    k.stang = () => {
+      stangd = true; vidNekad.delete(tillEnkel); cancelAnimationFrame(ram);
+      if (pano) try { g.google.maps.event.clearInstanceListeners(pano); pano.setVisible(false); } catch (e) {}
+      box.innerHTML = '';
+    };
+    k.info = () => senast;
+    if (nekad) { tillEnkel(); return k; }
+    box.innerHTML = '<div class="gv-ram"><span class="gv-laddar">Hämtar gatubild från Google …</span><div class="gv-pano"></div><div class="gv-sek hidden"></div></div>';
+    vidNekad.add(tillEnkel);
+    try {
+      const maps = await ladda();
+      const { StreetViewPanorama } = await maps.importLibrary('streetView');
+      if (stangd) return k;
+      const div = box.querySelector('.gv-pano'), sek = box.querySelector('.gv-sek'), laddar = box.querySelector('.gv-laddar');
+      pano = new StreetViewPanorama(div, {
+        position: { lat: o.lat, lng: o.lon }, pov: { heading: o.heading || 0, pitch: -4 }, zoom: 0.6,
+        addressControl: false, fullscreenControl: false, motionTracking: false, motionTrackingControl: false,
+        showRoadLabels: false, enableCloseButton: false, linksControl: true, clickToGo: true, panControl: false, zoomControl: true
+      });
+      const upd = () => {
+        ram = 0;
+        const p = pano && pano.getPosition(); if (!p) return;
+        const lat = p.lat(), lon = p.lng(), h = ((pano.getPov() || {}).heading || 0);
+        const hit = sektion(lat, lon, o.vag);
+        senast = { lat, lon, heading: h, hit, sida: hit ? sidaAv(h, hit.bearing) : null };
+        sek.classList.remove('hidden');
+        sek.innerHTML = hit
+          ? `<span class="shield sm ${hit.cls}">${esc(hit.name)}</span><span class="gv-sek-t"><b>${fmtM(hit.med)}</b><small>${hit.d > 25 ? Math.round(hit.d) + ' m från vägen · ' : ''}${riktning(h, hit.bearing)}</small></span>`
+          : '<span class="gv-sek-t"><b>Ingen statlig väg här</b><small>närmare än 100 m</small></span>';
+        o.onInfo && o.onInfo(senast);
+      };
+      const snart = () => { if (!ram) ram = requestAnimationFrame(upd); };
+      pano.addListener('position_changed', snart);
+      pano.addListener('pov_changed', snart);
+      pano.addListener('status_changed', () => {
+        const ok = pano && pano.getStatus() === 'OK';
+        div.style.visibility = ok ? '' : 'hidden';
+        if (!ok) { sek.classList.add('hidden'); laddar.textContent = 'Google har ingen gatubild inom 50 m härifrån.'; senast = null; o.onInfo && o.onInfo(null, 'Ingen gatubild här'); }
+      });
+    } catch (e) {
+      console.warn('gatuvy', e);
+      if (!stangd) tillEnkel();
+    }
+    return k;
+  }
+
+  // Adress → position. Bara latitud och longitud används (Googles villkor i EES), adressen visas inte.
+  async function adress(text) {
+    const maps = await ladda();
+    const { Geocoder } = await maps.importLibrary('geocoding');
+    try {
+      const r = await new Geocoder().geocode({ address: text, componentRestrictions: { country: 'SE' }, bounds: { south: 58.75, west: 11.6, north: 61.6, east: 14.6 } });
+      const x = (r && r.results || [])[0];
+      if (!x) return null;
+      return { lat: x.geometry.location.lat(), lon: x.geometry.location.lng(), exakt: x.geometry.location_type === 'ROOFTOP' || x.geometry.location_type === 'RANGE_INTERPOLATED' };
+    } catch (e) {
+      if (e && e.code === 'ZERO_RESULTS') return null;
+      if (e && e.code === 'REQUEST_DENIED') throw new Error('Adressök är inte påslaget: Geocoding API behöver aktiveras och bockas i på nyckeln');
+      throw e;
+    }
+  }
+
+  g.Gatuvy = { visa, adress, ladda, sektion, sidaAv, nyckel, get nekad() { return nekad; } };
+})(window);

@@ -788,6 +788,7 @@
     if (!draft || $('sheetEntry').classList.contains('hidden')) return;
     const h = liveHit(), el = $('liveSek'), btn = $('btnEndHere');
     if (!draft.road) { el.textContent = ''; btn.disabled = true; return; }
+    if (draft.franGatuvy) { el.textContent = 'Lagd från gatuvyn – välj slut på kartan nedan om det är en sträcka'; btn.disabled = true; return; }
     if (!h) { el.textContent = 'Väntar på GPS för slutpunkt …'; btn.disabled = true; return; }
     if (h.name !== draft.road) { el.textContent = `Du står på ${h.name.match(/^E/) ? '' : 'väg '}${h.name}, inte väg ${draft.road}`; btn.disabled = true; return; }
     btn.disabled = false;
@@ -1091,7 +1092,7 @@
       const wms = [];
       for (const [i, ph] of draft.photos.entries()) {
         if (draft.photos.length > 1) $('busyText').textContent = `Stämplar bild ${i + 1} av ${draft.photos.length} …`;
-        wms.push(await Render.watermark(ph, { ...wmData, bildNr: draft.photos.length > 1 ? `Bild ${i + 1}/${draft.photos.length}` : '' }));
+        wms.push(await Render.watermark(ph, { ...wmData, bildNr: [ph.kartbild ? 'Kartbild (gatuvy)' : '', draft.photos.length > 1 ? `Bild ${i + 1}/${draft.photos.length}` : ''].filter(Boolean).join(' · ') }));
       }
       const q = { ...draft, wms, tumme: wms.length ? await thumbOf(wms[0]) : null }; delete q.photos;
       if (draft.do) Ark.LS.set('senasteDo', draft.do);
@@ -1358,34 +1359,38 @@
   // ---------- Gatuvy (Googles Street View) i en ruta i punktvyn – man lämnar inte appen ----------
   // Nyckeln ligger i skriptegenskapen GATUVY i Apps Script (Kod.gs version 9) och följer med kontolistan.
   // Kameran tittar längs vägen i MED-riktning, vriden en bit åt den sida punkten gäller.
-  function gatuvyUrl(pos) {
-    const key = Ark.LS.get('gatuvy', '');
-    if (!key || !pos) return null;
+  // Riktningen gatubilden öppnas i: vägens MED-riktning, vriden mot den sida punkten ligger på
+  function ptRiktning(pos) {
     const q = Engine.pointAt(pos.R, Math.min(medOf(pt.p.med), pos.R.lm), 'med');
     let h = q ? q.bearing : 0;
     if (pt.v.sida === 'Vä') h -= 35; else if (pt.v.sida === 'Hö') h += 35;
-    h = (Math.round(h) + 360) % 360;
-    return `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(key)}&location=${pos.lat.toFixed(6)},${pos.lon.toFixed(6)}&heading=${h}&pitch=-4&fov=80&language=sv&region=SE`;
+    return (Math.round(h) + 360) % 360;
+  }
+  // Nyckeln följer med kontolistan. Saknas den (appen startade före bytet) hämtas den nu.
+  async function hamtaNyckel() {
+    if (!Gatuvy.nyckel() && Ark.conn()) { try { await Ark.loadKonton(true); } catch (e) {} }
+    return !!Gatuvy.nyckel();
   }
   // Bilder och Gatuvy delar plats överst i punktvyn: knapparna växlar mellan dem
+  let gvPt = null;
   async function visaGatuvy(on) {
     const box = $('ptGatuvy');
     $('ptVy').querySelectorAll('button').forEach(b => b.classList.toggle('sel', (b.dataset.v === 'gatuvy') === on));
     $('ptGal').classList.toggle('hidden', on); $('ptDots').classList.toggle('hidden', on);
     box.classList.toggle('hidden', !on);
+    if (gvPt) { gvPt.stang(); gvPt = null; }
     if (!on) { box.innerHTML = ''; return; }
     const pos = ptPos();
-    // nyckeln följer med kontolistan; saknas den (appen startade före bytet) hämtas den nu
-    if (pos && !Ark.LS.get('gatuvy', '') && Ark.conn()) {
-      box.innerHTML = '<p class="gv-not">Hämtar gatuvyn …</p>';
-      try { await Ark.loadKonton(true); } catch (e) {}
-      if (box.classList.contains('hidden')) return;
-    }
-    const url = gatuvyUrl(pos), v = Ark.LS.get('skriptv', 0) || 0;
-    box.innerHTML = !pos ? '<p class="gv-not">Punkten saknar väg och sektion, så det finns ingen plats att visa.</p>'
-      : !url ? `<p class="gv-not"><b>Gatuvyn är inte påslagen än.</b><br>${v < 9 ? 'Arket behöver Kod.gs version 9 och ' : 'Arket behöver '}en Google-nyckel i Apps Script – se installationsguiden.</p>`
-      : `<div class="gv-ram"><span class="gv-laddar">Hämtar gatubild från Google …</span><iframe src="${url}" allowfullscreen referrerpolicy="no-referrer-when-downgrade" title="Gatuvy"></iframe></div>`
-        + `<div class="gv-fot">Googles gatubild närmast väg ${esc(String(pt.p.vag || ''))} · ${fmtM(medOf(pt.p.med))}, ofta några år gammal. Dra för att se dig om, tryck på pilarna för att flytta dig.</div>`;
+    if (!pos) { box.innerHTML = '<p class="gv-not">Punkten saknar väg och sektion, så det finns ingen plats att visa.</p>'; return; }
+    if (!Gatuvy.nyckel()) { box.innerHTML = '<p class="gv-not">Hämtar gatuvyn …</p>'; await hamtaNyckel(); if (box.classList.contains('hidden')) return; }
+    const vy = document.createElement('div'), fot = document.createElement('div');
+    fot.className = 'gv-fot';
+    fot.textContent = `Googles gatubild närmast väg ${String(pt.p.vag || '')} · ${fmtM(medOf(pt.p.med))}, ofta några år gammal. Dra för att se dig om, tryck på pilarna för att flytta dig.`;
+    box.replaceChildren(vy);
+    const k = await Gatuvy.visa(vy, { lat: pos.lat, lon: pos.lon, heading: ptRiktning(pos), vag: pos.R.name });
+    if (box.classList.contains('hidden')) { k.stang(); return; }
+    gvPt = k;
+    if (Gatuvy.nyckel()) box.appendChild(fot);
   }
   $('ptVy').querySelectorAll('button').forEach(b => b.onclick = () => visaGatuvy(b.dataset.v === 'gatuvy'));
   function renderPt() {
@@ -1643,8 +1648,99 @@
     if (!p) { out.textContent = `Väg ${r.name} är ${fmtM(dir === 'mot' ? r.lt : r.lm)} lång i ${dir.toUpperCase()}.`; return; }
     const [lat, lon] = Sweref.toWgs(p.E, p.N);
     const gm = `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lon.toFixed(6)}`;
-    L.marker([lat, lon], { icon: PIN }).addTo(searchLayer).bindPopup(`<b>Väg ${r.name}</b><br>MED ${fmtM(p.med)}<br>MOT ${fmtM(p.mot)}<br><a href="${gm}" target="_blank" rel="noopener">Navigera hit i Google Maps</a>`, popPan()).openPopup();
+    const el = document.createElement('div');
+    el.innerHTML = `<b>Väg ${r.name}</b><br>MED ${fmtM(p.med)}<br>MOT ${fmtM(p.mot)}<div class="pop-act"><a href="${gm}" target="_blank" rel="noopener">Navigera hit</a></div>`;
+    el.querySelector('.pop-act').prepend(gvKnapp(lat, lon, 'Gatuvy'));
+    L.marker([lat, lon], { icon: PIN }).addTo(searchLayer).bindPopup(el, popPan()).openPopup();
     map.setView([lat, lon], 15); $('sheetSearch').classList.add('hidden');
+  };
+
+  // ---------- Stor gatuvy: släpp gubben på en väg, gå fram i gatubilden och lägg en punkt där ----------
+  // Googles gatubilder får inte sparas, så punkten får en kartbild med samma stämpel som ett foto.
+  let gvStor = null, gvStart = null;
+  async function oppnaGv(o) {
+    if (!navigator.onLine) return toast('Gatuvyn behöver täckning');
+    if (!await hamtaNyckel()) return toast('Gatuvyn är inte påslagen än – se installationsguiden', 4500);
+    if (gvStor) gvStor.stang();
+    gvStart = o;
+    $('gvInfo').textContent = 'Klicka på pilarna i bilden för att gå längs vägen.';
+    $('sheetGv').classList.remove('hidden');
+    const box = $('gvBox'); box.replaceChildren();
+    gvStor = await Gatuvy.visa(box, { ...o, onInfo: (i, notis) => {
+      if (notis) $('gvInfo').textContent = notis;
+      else if (i) $('gvInfo').textContent = i.hit ? 'Punkten hamnar där bilden är tagen.' : 'Ingen statlig väg här – gå närmare vägen.';
+    } });
+  }
+  function stangGv() { if (gvStor) gvStor.stang(); gvStor = null; $('sheetGv').classList.add('hidden'); }
+  $('gvStang').onclick = stangGv;
+  $('gvNy').onclick = async () => {
+    const i = gvStor && (gvStor.info() || (gvStor.enkel && gvStart ? { lat: gvStart.lat, lon: gvStart.lon, sida: null, hit: null } : null));
+    if (!i) return toast('Vänta tills gatubilden har laddats');
+    busy(true, 'Gör kartbild …');
+    let ph = null;
+    try {
+      const cv = await Render.mapCanvas([{ lat: i.lat, lon: i.lon, label: '' }], 1600, 1200, { zoom: 16, scale: 2, pinScale: 1.4 });
+      ph = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85));
+      if (ph) ph.kartbild = true;
+    } catch (e) { console.warn('kartbild', e); }
+    busy(false);
+    const vag = i.hit ? i.hit.name : gvStart && gvStart.vag;
+    newDraft({ ...roadInfoAt(i.lat, i.lon, vag, 100), rastPos: [i.lat, i.lon], sida: i.sida || null, franGatuvy: true, photos: ph ? [ph] : [] });
+    toast(gvStor.enkel ? 'Punkten hamnar där gubben släpptes – flytta nålen om det behövs' : 'Kartbild tillagd. Ta gärna ett riktigt foto på plats senare.', 4500);
+  };
+  // Gubben: tryck på knappen och sedan på vägen
+  let gubbeLage = false;
+  function gubbe(on) {
+    gubbeLage = on; $('btnGubbe').classList.toggle('on', on); document.body.classList.toggle('gubbe-lage', on);
+    if (on) toast('Tryck på vägen där du vill titta', 3500);
+  }
+  $('btnGubbe').onclick = () => gubbe(!gubbeLage);
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && gubbeLage) gubbe(false); });
+  map.on('click', ev => {
+    if (!gubbeLage) return;
+    gubbe(false);
+    const [E, N] = Sweref.toSweref(ev.latlng.lat, ev.latlng.lng);
+    const hit = Engine.locate(E, N, { maxD: 250 }).hit;
+    if (!hit) return toast('Ingen statlig väg där – tryck närmare en väg', 3500);
+    const [lat, lon] = Sweref.toWgs(hit.E, hit.N);
+    oppnaGv({ lat, lon, heading: hit.bearing, vag: hit.name });
+  });
+  // Gatuvy-knapp i sökträffarnas ruta
+  function gvKnapp(lat, lon, txt) {
+    const b = document.createElement('button'); b.className = 'link'; b.textContent = txt || 'Gatuvy här';
+    b.onclick = () => {
+      map.closePopup();
+      const [E, N] = Sweref.toSweref(lat, lon), hit = Engine.locate(E, N, { maxD: 300 }).hit;
+      const ll = hit ? Sweref.toWgs(hit.E, hit.N) : [lat, lon];
+      oppnaGv({ lat: ll[0], lon: ll[1], heading: hit ? hit.bearing : 0, vag: hit ? hit.name : null });
+    };
+    return b;
+  }
+
+  // ---------- Adressök (Googles Geocoding). Bara positionen används, adresstexten från Google visas inte. ----------
+  $('adrForm').onsubmit = async ev => {
+    ev.preventDefault();
+    document.activeElement && document.activeElement.blur();
+    const t = $('adrText').value.trim(), out = $('searchResult');
+    if (!t) return;
+    if (!navigator.onLine) { out.textContent = 'Adressök behöver täckning.'; return; }
+    out.textContent = 'Söker …';
+    if (!await hamtaNyckel()) { out.textContent = 'Adressök är inte påslaget än (Google-nyckeln saknas) – se installationsguiden.'; return; }
+    let r;
+    try { r = await Gatuvy.adress(t); } catch (e) { out.textContent = e.message || 'Adressöket fungerade inte.'; return; }
+    if (!r) { out.textContent = 'Hittade ingen sådan adress. Lägg till orten, t.ex. "Storgatan 5 Kristinehamn".'; return; }
+    out.textContent = '';
+    searchLayer.clearLayers(); follow = false; $('btnFollow').classList.remove('on');
+    const info = roadInfoAt(r.lat, r.lon, null, 300);
+    const el = document.createElement('div');
+    el.innerHTML = `<b>${esc(t)}</b><br>` + (info.road ? `Närmaste statliga väg: <b>${esc(info.road)}</b> · MED ${fmtM(info.med)}${info.dist > 30 ? ` (${Math.round(info.dist)} m bort)` : ''}` : 'Ingen statlig väg inom 300 m')
+      + (r.exakt ? '' : '<br><span class="muted">Ungefärligt läge</span>');
+    const act = document.createElement('div'); act.className = 'pop-act';
+    act.append(gvKnapp(r.lat, r.lon));
+    act.insertAdjacentHTML('beforeend', `<a href="https://www.google.com/maps/dir/?api=1&destination=${r.lat.toFixed(6)},${r.lon.toFixed(6)}" target="_blank" rel="noopener">Navigera hit</a>`);
+    el.append(act);
+    L.marker([r.lat, r.lon], { icon: PIN }).addTo(searchLayer).bindPopup(el, popPan()).openPopup();
+    map.setView([r.lat, r.lon], 16); $('sheetSearch').classList.add('hidden');
   };
 
   // Appen startar från telefonens sparade kopia. När en ny version har hämtats i bakgrunden visas "Ladda om".
