@@ -137,7 +137,7 @@
   // Vattenstämplad bild: väg + MED i stor text, tid, koordinater, text, liten karta i hörnet
   async function watermark(photoBlob, e) {
     const bmp = await createImageBitmap(photoBlob);
-    const maxSide = 2000, k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+    const maxSide = 1600, k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height)); // 1600 px räcker för skärm och rapport
     const W = Math.round(bmp.width * k), H = Math.round(bmp.height * k);
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const ctx = cv.getContext('2d');
@@ -179,7 +179,7 @@
       ctx.fillStyle = '#fff'; ctx.fillRect(W - mw - 24 * u, 20 * u, mw + 8 * u, mh + 8 * u);
       ctx.drawImage(m, W - mw - 20 * u, 24 * u);
     } catch (err) { console.warn(err); }
-    return new Promise(res => cv.toBlob(res, 'image/jpeg', 0.85));
+    return new Promise(res => cv.toBlob(res, 'image/jpeg', 0.8));
   }
 
   const blobToDataURL = b => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); });

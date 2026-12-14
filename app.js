@@ -594,13 +594,15 @@
       const parts = [`${Math.round(hit.d)} m från vägen`, `GPS ±${Math.round(fix.acc)} m`];
       { const vt = vdText(Engine.findRoad(hit.name), hit.med); if (vt) parts.unshift(vt); }
       if (hit.also && hit.also.length) parts.unshift('Även väg ' + hit.also.join(', '));
+      { const ra = rastVid(fix.lat, fix.lon); if (ra) parts.unshift('🅿 ' + ra.namn); }
       $('hudInfo').textContent = parts.join(' · ');
       highlight(hit.road);
     } else {
       curName = null;
       $('hudMed').textContent = '–'; $('hudMot').textContent = 'MOT –'; $('hudDir').textContent = '';
       const n = Engine.nearestAny(fix.E, fix.N);
-      $('hudInfo').textContent = 'Ingen statlig väg inom 75 m' + (n ? ` · närmast väg ${n.name} (${n.d < 1000 ? Math.round(n.d) + ' m' : (n.d / 1000).toFixed(1) + ' km'})` : '');
+      const ra = rastVid(fix.lat, fix.lon);
+      $('hudInfo').textContent = (ra ? '🅿 ' + ra.namn + ' · ' : '') + 'Ingen statlig väg inom 75 m' + (n ? ` · närmast väg ${n.name} (${n.d < 1000 ? Math.round(n.d) + ' m' : (n.d / 1000).toFixed(1) + ' km'})` : '');
       highlight(null);
     }
   }
@@ -620,6 +622,32 @@
   async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wake = await navigator.wakeLock.request('screen'); } catch {} }
   document.addEventListener('visibilitychange', () => { keepAwake(); if (document.visibilityState === 'visible') trySync(); });
   keepAwake();
+
+  // ---------- Rastplatser ----------
+  // Fliken Rastplatser i arket (Kod.gs version 9). Ligger en ny punkts startplats inom rastplatsens cirkel
+  // (diameter 75 m om inget annat står i arket) blir platsen "Vägnr/Rastplats", t.ex. 62/Ransäter.
+  function avstM(a, b, c, d) { const k = Math.PI / 180, x = (d - b) * k * Math.cos((a + c) / 2 * k), y = (c - a) * k; return Math.hypot(x, y) * 6371000; }
+  function rastVid(lat, lon) {
+    if (lat == null || lon == null) return null;
+    let bast = null;
+    for (const r of Ark.LS.get('rast', []) || []) {
+      const d = avstM(lat, lon, r.lat, r.lon);
+      if (d <= (r.r || 38) && (!bast || d < bast.d)) bast = { ...r, d };
+    }
+    return bast;
+  }
+  const vagMedRast = (vag, rast) => rast ? `${vag || rast.vag || ''}/${rast.namn}` : vag;
+  const rastLager = L.layerGroup();
+  function ritaRast() {
+    rastLager.clearLayers();
+    for (const r of Ark.LS.get('rast', []) || []) {
+      L.circle([r.lat, r.lon], { radius: r.r || 38, color: '#1d5fb4', weight: 1.5, dashArray: '4 4', fillOpacity: 0.07, interactive: false }).addTo(rastLager);
+      L.marker([r.lat, r.lon], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'rast-lbl', html: `<span>🅿 ${esc(r.namn)}</span>`, iconSize: null }) }).addTo(rastLager);
+    }
+  }
+  function visaRastLager() { const on = map.getZoom() >= 14; if (on && !map.hasLayer(rastLager)) rastLager.addTo(map); if (!on && map.hasLayer(rastLager)) map.removeLayer(rastLager); }
+  ritaRast(); map.on('zoomend', visaRastLager); visaRastLager();
+  window.onKonton = () => { ritaRast(); if (draft && !$('sheetEntry').classList.contains('hidden')) fillEntryRoad(draft); };
 
   // ---------- Ny punkt ----------
   // "📷 Ny punkt" öppnar formuläret direkt (start = där du står) och samtidigt kameran.
@@ -652,12 +680,12 @@
 
   $('btnNew').addEventListener('click', () => {
     const f = fix && Date.now() - fix.t < 30000 ? fix : null;
-    newDraft(f ? { acc: f.acc, ...roadInfoAt(f.lat, f.lon, curName) } : null);
+    newDraft(f ? { acc: f.acc, rastPos: [f.lat, f.lon], ...roadInfoAt(f.lat, f.lon, curName) } : null);
     if (!f) {
       freshFix().then(ff => {
         if (!draft || draft.placed) return;
-        if (ff) { Object.assign(draft, { acc: ff.acc }, roadInfoAt(ff.lat, ff.lon, null)); }
-        else { const c = map.getCenter(); Object.assign(draft, roadInfoAt(c.lat, c.lng, null)); toast('Ingen GPS-position – flytta kartan så att nålen hamnar rätt', 4500); }
+        if (ff) { Object.assign(draft, { acc: ff.acc, rastPos: [ff.lat, ff.lon] }, roadInfoAt(ff.lat, ff.lon, null)); }
+        else { const c = map.getCenter(); Object.assign(draft, { rastPos: [c.lat, c.lng] }, roadInfoAt(c.lat, c.lng, null)); toast('Ingen GPS-position – flytta kartan så att nålen hamnar rätt', 4500); }
         draft.placed = true; fillEntryRoad(draft); placeEntryMap();
       });
     }
@@ -670,7 +698,7 @@
 
   async function readFiles(files) {
     const out = [];
-    for (const f of files) { try { out.push(await downscale(f, 2000)); } catch (e) { console.warn(e); } }
+    for (const f of files) { try { out.push(await downscale(f, 1600)); } catch (e) { console.warn(e); } }
     return out;
   }
   async function addPhotos(ev) {
@@ -722,6 +750,13 @@
     if (e.lat == null) {
       setShield($('entryShield'), null); $('entryMot').textContent = 'Hämtar position …';
     } else {
+      const rp = e.rastPos || [e.lat, e.lon];
+      e.rast = e.rastAv ? null : rastVid(rp[0], rp[1]);
+      // rastplats en bit från vägen: vägen från arket, sektionen där rastplatsen ansluter
+      if (e.rast && !e.road && e.rast.vag) {
+        const R = Engine.findRoad(e.rast.vag), q = R && e.E != null ? Engine.nearestOn(R, e.E, e.N) : null;
+        Object.assign(e, R ? { road: R.name, cls: R.cls, med: q ? q.med : null, mot: q ? q.mot : null } : { road: e.rast.vag, cls: 'l' });
+      }
       autoDo(e);
       setShield($('entryShield'), e.road ? { name: e.road, cls: e.cls } : null);
       const t = e.till != null && e.till !== e.med ? e.till : null;
@@ -731,6 +766,11 @@
         [e.mot != null ? `MOT ${fmtM(e.mot)}` : '', vdText(Engine.findRoad(e.road), e.med)].filter(Boolean).join(' · ') + (e.also && e.also.length ? ' · även ' + e.also.join(', ') : '');
     }
     $('entryDo').value = e.do || '';
+    $('entryRast').classList.toggle('hidden', !e.rast);
+    if (e.rast) {
+      $('entryRast').innerHTML = `<span>🅿 <b>Rastplats ${esc(e.rast.namn)}</b><small>Sparas som ${esc(vagMedRast(e.road, e.rast))}</small></span><button class="link" aria-label="Inte rastplats">✕</button>`;
+      $('entryRast').querySelector('button').onclick = () => { e.rastAv = true; fillEntryRoad(e); };
+    }
     $('doWarn').classList.toggle('hidden', !e.doBorder);
     const annat = e.doManual && e.doAuto && e.doAuto !== e.do;
     $('doNote').classList.toggle('hidden', !annat);
@@ -995,6 +1035,7 @@
       if (!draft) return;
       const forra = draft.road;
       Object.assign(draft, info, { placed: true });
+      if (info.lat != null) draft.rastPos = [info.lat, info.lon];
       if (draft.snap) { draft.lat = draft.snap[0]; draft.lon = draft.snap[1]; }
       if (draft.road !== forra) draft.till = null;
       fillEntryRoad(draft);
@@ -1044,6 +1085,7 @@
     if (!draft.status) { $('statLbl').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('statBox').classList.add('need'); setTimeout(() => $('statBox').classList.remove('need'), 1600); return toast('Välj status'); }
     busy(true, 'Sparar …');
     try {
+      if (draft.rast) draft.road = vagMedRast(draft.road, draft.rast);
       const wmData = { ...draft, kritisk: KRIT[draft.status[0]], kategori: draft.status.replace(/ behöver åtgärdas omgående/, ''), sidaTxt: draft.sida === 'Båda' ? 'Vä+Hö' : draft.sida };
       const wms = [];
       for (const [i, ph] of draft.photos.entries()) {
@@ -1169,6 +1211,7 @@
       .sort((a, b) => (medOf(a.med) ?? 1e9) - (medOf(b.med) ?? 1e9))
       .map(p => ({ p, on: was.has(p.id || p) ? (isClosed(p) ? false : was.get(p.id || p)) : !isClosed(p) }));
     renderPicks(); loadThumbs(picks.map(x => firstImg(x.p)));
+    Ark.forhamta(picks.filter(x => !isClosed(x.p)).slice(0, 12).map(x => firstImg(x.p))); // stora bilder i förväg
   }
   const STCLS = { 'O': 'so', '1': 's1', '2': 's2', '3': 's3', '4': 's4', '5': 's4' };
   const sekTxt = p => { const m = medOf(p.med), t = medOf(p.till); return m == null ? 'Ingen sektion' : t != null && t !== m ? `${fmtM(m)} – ${fmtM(t)}` : fmtM(m); };
@@ -1202,23 +1245,28 @@
   }
   $('pickAll').onclick = () => { const on = !picks.some(x => x.on); picks.forEach(x => x.on = on); renderPicks(); };
   const b64url = b64 => `data:image/${b64.startsWith('iVBOR') ? 'png' : 'jpeg'};base64,${b64}`;
+  // Miniatyrer: de som finns sparade i telefonen visas direkt, resten hämtas 20 åt gången, två anrop samtidigt
   async function loadThumbs(ids) {
     const want = [...new Set(ids.filter(id => id && !thumbs.has(id)))];
-    for (let i = 0; i < want.length; i += 10) {
-      try {
-        const got = await Ark.tummar(want.slice(i, i + 10));
-        for (const [id, b64] of Object.entries(got)) {
-          thumbs.set(id, b64url(b64));
-          document.querySelectorAll(`[data-id="${CSS.escape(id)}"]`).forEach(el => el.innerHTML = `<img src="${thumbs.get(id)}" alt="">`);
-          // bildspelet i punktvyn: liten bild tills den stora är laddad
-          document.querySelectorAll(`[data-bid="${CSS.escape(id)}"]`).forEach(el => {
-            if (el.querySelector('img')) return;
-            el.querySelectorAll('.pt-wait').forEach(x => x.remove());
-            el.insertAdjacentHTML('afterbegin', `<img src="${thumbs.get(id)}" alt="" decoding="async"><span class="pt-load">Laddar bild …</span>`);
-          });
-        }
-      } catch (e) { console.warn('tummar', e); break; }
-    }
+    const visa = got => {
+      for (const [id, b64] of Object.entries(got || {})) {
+        if (thumbs.has(id)) continue;
+        thumbs.set(id, b64url(b64));
+        document.querySelectorAll(`[data-id="${CSS.escape(id)}"]`).forEach(el => el.innerHTML = `<img src="${thumbs.get(id)}" alt="">`);
+        // bildspelet i punktvyn: liten bild tills den stora är laddad
+        document.querySelectorAll(`[data-bid="${CSS.escape(id)}"]`).forEach(el => {
+          if (el.querySelector('img')) return;
+          el.querySelectorAll('.pt-wait').forEach(x => x.remove());
+          el.insertAdjacentHTML('afterbegin', `<img src="${thumbs.get(id)}" alt="" decoding="async"><span class="pt-load">Laddar bild …</span>`);
+        });
+      }
+    };
+    try { visa(await Ark.tummarSparade(want)); } catch (e) {}
+    const kvar = want.filter(id => !thumbs.has(id)), delar = [];
+    for (let i = 0; i < kvar.length; i += 20) delar.push(kvar.slice(i, i + 20));
+    let fel = false;
+    const arbeta = async () => { while (delar.length && !fel) { try { visa(await Ark.tummar(delar.shift())); } catch (e) { console.warn('tummar', e); fel = true; } } };
+    await Promise.all([arbeta(), arbeta()]);
     document.querySelectorAll('.pk-wait').forEach(el => { el.className = 'pk-none'; el.textContent = 'Bild'; });
   }
   $('openSheet').onclick = () => {
@@ -1235,6 +1283,36 @@
       const d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       await deliver(blob, `Rapport väg ${pickRoad} ${listDo} ${stamp}.pdf`);
     } catch (e) { console.error(e); busy(false); toast('Rapporten misslyckades: ' + e.message, 5000); }
+  };
+
+  // ---------- Dagsrapport: alla punkter ett visst datum i ett driftområde ----------
+  let dagDo = null;
+  const isoDag = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  function dagPunkter() {
+    const dat = $('dagDatum').value, med = $('dagAndrade').checked;
+    if (!dat || !listCache) return [];
+    return listCache.filter(p => doOf(p) === dagDo && (String(p.inlagd || '').startsWith(dat) ||
+      (med && String(p.andrad || '').startsWith(dat) && p.andradAv !== 'Automatiskt efter 30 dagar')));
+  }
+  function renderDag() {
+    $('dagDo').innerHTML = Engine.DO_LIST().map(d => `<button data-do="${d}" class="${d === dagDo ? 'sel' : ''}">${d}</button>`).join('');
+    $('dagDo').querySelectorAll('button').forEach(b => b.onclick = () => { dagDo = b.dataset.do; renderDag(); });
+    const l = dagPunkter(), vagar = [...new Set(l.map(p => String(p.vag || '–')))].sort(roadSort);
+    $('dagInfo').textContent = !listCache ? 'Hämtar listan …' : l.length
+      ? `${l.length} ${l.length === 1 ? 'punkt' : 'punkter'} – ${vagar.length === 1 ? 'väg' : 'vägarna'} ${vagar.join(', ')}. Rapporten får karta, lista per väg och bilder.`
+      : `Inga punkter ${$('dagAndrade').checked ? 'inlagda eller ändrade' : 'inlagda'} i ${dagDo} den dagen.`;
+    $('dagSkapa').disabled = !l.length;
+  }
+  $('btnDag').onclick = () => { dagDo = listDo; if (!$('dagDatum').value) $('dagDatum').value = isoDag(new Date()); renderDag(); $('sheetDag').classList.remove('hidden'); };
+  $('dagDatum').onchange = renderDag; $('dagDatum').oninput = renderDag; $('dagAndrade').onchange = renderDag;
+  $('dagSkapa').onclick = async () => {
+    const l = dagPunkter(), dat = $('dagDatum').value; if (!l.length) return;
+    busy(true, 'Skapar dagsrapport …');
+    try {
+      const blob = await Report.make(null, l, { dag: dat, doNamn: dagDo, andrade: $('dagAndrade').checked, progress: t => $('busyText').textContent = t });
+      busy(false);
+      await deliver(blob, `Dagsrapport ${dagDo} ${dat}.pdf`);
+    } catch (e) { console.error(e); busy(false); toast('Dagsrapporten misslyckades: ' + e.message, 5000); }
   };
 
   // ---------- En punkt: visa, ändra, avför, lägg till bilder ----------
@@ -1261,6 +1339,7 @@
     const pos = ptPos();
     $('ptNav').href = pos ? `https://www.google.com/maps/dir/?api=1&destination=${pos.lat.toFixed(6)},${pos.lon.toFixed(6)}` : '#';
     $('ptNav').classList.toggle('hidden', !pos); $('ptMap').classList.toggle('hidden', !pos);
+    $('ptGv').classList.toggle('hidden', !pos); visaGatuvy(false);
     $('ptSave').disabled = !p.id;
     $('ptRemove').classList.toggle('hidden', isClosed(p) || !p.id);
     renderPt(); renderPtImgs();
@@ -1274,6 +1353,30 @@
     const q = R && m != null ? Engine.pointAt(R, Math.min(m, R.lm), 'med') : null;
     if (!q) return null; const [lat, lon] = Sweref.toWgs(q.E, q.N); return { lat, lon, E: q.E, N: q.N, mot: q.mot, R };
   }
+  // ---------- Gatuvy (Googles Street View) i en ruta i punktvyn – man lämnar inte appen ----------
+  // Nyckeln ligger i skriptegenskapen GATUVY i Apps Script (Kod.gs version 9) och följer med kontolistan.
+  // Kameran tittar längs vägen i MED-riktning, vriden en bit åt den sida punkten gäller.
+  function gatuvyUrl(pos) {
+    const key = Ark.LS.get('gatuvy', '');
+    if (!key || !pos) return null;
+    const q = Engine.pointAt(pos.R, Math.min(medOf(pt.p.med), pos.R.lm), 'med');
+    let h = q ? q.bearing : 0;
+    if (pt.v.sida === 'Vä') h -= 35; else if (pt.v.sida === 'Hö') h += 35;
+    h = (Math.round(h) + 360) % 360;
+    return `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(key)}&location=${pos.lat.toFixed(6)},${pos.lon.toFixed(6)}&heading=${h}&pitch=-4&fov=80&language=sv&region=SE`;
+  }
+  function visaGatuvy(on) {
+    const box = $('ptGatuvy'), btn = $('ptGv');
+    btn.classList.toggle('on', on); btn.textContent = on ? 'Stäng gatuvyn' : 'Gatuvy';
+    box.classList.toggle('hidden', !on);
+    if (!on) { box.innerHTML = ''; return; }
+    const pos = ptPos(), url = gatuvyUrl(pos), v = Ark.LS.get('skriptv', 0) || 0;
+    box.innerHTML = !pos ? '<p class="gv-not">Punkten saknar väg och sektion, så det finns ingen plats att visa.</p>'
+      : !url ? `<p class="gv-not"><b>Gatuvyn är inte påslagen än.</b><br>${v < 9 ? 'Arket behöver Kod.gs version 9 och ' : 'Arket behöver '}en Google-nyckel i Apps Script – se installationsguiden.</p>`
+      : `<iframe src="${url}" allowfullscreen loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Gatuvy"></iframe><div class="gv-fot">Googles gatubilder, ofta några år gamla. Dra för att se dig om, tryck på pilarna för att flytta dig.</div>`;
+    setTimeout(() => box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60);
+  }
+  $('ptGv').onclick = () => visaGatuvy($('ptGatuvy').classList.contains('hidden'));
   function renderPt() {
     const v = pt.v;
     document.querySelectorAll('#ptStat button').forEach(b => { b.classList.toggle('sel', b.dataset.s === v.status); b.onclick = () => { v.status = b.dataset.s; renderPt(); }; });
@@ -1363,12 +1466,13 @@
   $('viewer').onclick = ev => { if (ev.target.id === 'viewer' || ev.target.classList.contains('v-slide')) $('viewer').classList.add('hidden'); };
   $('ptBack').onclick = () => {
     if (ptChanged() && !confirm('Stänga utan att spara ändringarna?')) return;
-    $('sheetPoint').classList.add('hidden'); pt = null;
+    visaGatuvy(false); $('sheetPoint').classList.add('hidden'); pt = null;
   };
   function ptRead() {
     const v = pt.v;
-    const vt = $('ptVag').value.trim().replace(',', '.').toUpperCase(), VR = vt && Engine.findRoad(vt);
-    v.vag = VR ? VR.name : vt;
+    const [nr, ...rest] = $('ptVag').value.trim().split('/'), plats = rest.join('/').trim();
+    const vt = nr.trim().replace(',', '.').toUpperCase(), VR = vt && Engine.findRoad(vt);
+    v.vag = (VR ? VR.name : vt) + (plats ? '/' + plats : '');
     v.vad = $('ptVad').value.trim(); v.med = medOf($('ptMed').value); v.till = medOf($('ptTill').value); v.do = $('ptDo').value;
     if (v.till != null && v.med != null && v.till < v.med) { const t = v.till; v.till = v.med; v.med = t; }
     if (v.till === v.med) v.till = null;
@@ -1409,7 +1513,7 @@
   }
   $('ptSave').onclick = () => ptSave();
   // Sektionskartan i punktvyn: läser och skriver väg- och sektionsfälten
-  const ptVagNamn = () => { const t = $('ptVag').value.trim().replace(',', '.').toUpperCase(), R = t && Engine.findRoad(t); return R ? R.name : t; };
+  const ptVagNamn = () => { const t = $('ptVag').value.split('/')[0].trim().replace(',', '.').toUpperCase(), R = t && Engine.findRoad(t); return R ? R.name : t; };
   const ptSk = sektionsKarta({
     box: $('ptSk'), inne: $('ptSek'),
     valt: () => ({ road: ptVagNamn() || null, med: medOf($('ptMed').value), till: medOf($('ptTill').value) }),
@@ -1454,13 +1558,31 @@
     $('setCode').value = '';
     $('connInfo').innerHTML = (msg ? `<p class="warnmsg">${esc(msg)}</p>` : '') +
       (c ? `<p>✓ Kopplad till <b>${esc(c.ark)}</b></p><p class="muted" id="skriptInfo">Kontrollerar skriptet …</p>` : '<p>Inte kopplad till någon lista än.</p>');
-    $('sheetSettings').classList.remove('hidden');
-    if (c) Ark.diagnos().then(d => {
+    $('sheetSettings').classList.remove('hidden'); visaRastInfo();
+    if (c) Ark.diagnos().then(d => { visaRastInfo();
       const el = $('skriptInfo'); if (!el) return;
       const id = implId(), kort = id ? `Implementerings-ID: ${esc(id.slice(0, 8))}…${esc(id.slice(-6))}` : '';
       el.innerHTML = (d.ok ? `Skriptversion ${d.v} ✓` : d.gammal ? `<span class="warnmsg">Implementeringen kör en äldre skriptversion – appen behöver ${Ark.BEHOV}. Gör Ny version på just den implementeringen i Apps Script.</span>` : `<span class="warnmsg">Får ingen kontakt med arket just nu.</span>`) + (kort ? `<br><small>${kort}</small>` : '');
     });
   }
+  function visaRastInfo() {
+    const l = Ark.LS.get('rast', []) || [], v = Ark.LS.get('skriptv', 0) || 0;
+    $('rastInfo').textContent = !Ark.conn() ? 'Koppla appen till listan först.' : v < 9 ? 'Rastplatser kräver Kod.gs version 9 i arket.'
+      : l.length ? `${l.length} ${l.length === 1 ? 'rastplats' : 'rastplatser'}: ${l.map(r => r.namn + (r.vag ? ' (' + r.vag + ')' : '')).join(', ')}` : 'Inga rastplatser inlagda än.';
+  }
+  $('rastSpara').onclick = async () => {
+    const namn = $('rastNamn').value.trim(); if (!namn) { $('rastNamn').focus(); return toast('Skriv rastplatsens namn'); }
+    const f = fix && Date.now() - fix.t < 30000 ? fix : await freshFix();
+    if (!f) return toast('Ingen GPS-position just nu');
+    if (f.acc > 40) return toast(`GPS:en är för osäker (±${Math.round(f.acc)} m) – vänta en stund och försök igen`, 4500);
+    const ri = roadInfoAt(f.lat, f.lon, curName, 300);
+    busy(true, 'Sparar rastplatsen …');
+    try {
+      await Ark.nyRastplats({ namn, vag: ri.road || '', lat: f.lat, lon: f.lon });
+      busy(false); $('rastNamn').value = ''; ritaRast(); visaRastInfo(); if (fix && fix.res) updateHud(fix.res);
+      toast(`Rastplats ${namn}${ri.road ? ' vid väg ' + ri.road : ''} sparad ✓`, 3500);
+    } catch (e) { busy(false); toast('Kunde inte spara: ' + e.message, 5000); }
+  };
   $('btnSettings').onclick = () => openSettings();
   $('setSave').onclick = async () => {
     const code = $('setCode').value.trim();

@@ -76,7 +76,20 @@
     const cached = LS.get('konton', null);
     if (cached && !force) return cached;
     const j = await get('konton');
-    LS.set('konton', j.konton); LS.set('topp', j.topp || []); return j.konton;
+    LS.set('konton', j.konton); LS.set('topp', j.topp || []);
+    if (j.rast) LS.set('rast', j.rast);              // rastplatser (Kod.gs version 9)
+    if (j.v >= 9) LS.set('gatuvy', j.gatuvy || ''); // nyckel till gatuvyn (skriptegenskapen GATUVY)
+    if (g.onKonton) try { g.onKonton(); } catch (e) {}
+    return j.konton;
+  }
+  // Sparar platsen där man står som rastplats i fliken Rastplatser (Kod.gs version 9)
+  async function nyRastplats(o) {
+    const c = conn(); if (!c) throw new Error('Inte kopplad');
+    if ((LS.get('skriptv', 0) || 0) < 9) throw new Error('Arket behöver Kod.gs version 9');
+    const r = await fetch(c.url, { method: 'POST', body: JSON.stringify({ key: c.key, action: 'rastplats', av: LS.get('namn', ''), ...o }), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow' });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.fel || 'Arket tog inte emot rastplatsen');
+    LS.set('rast', j.rast || []); return j.rast || [];
   }
   async function lista() {
     const j = await get('lista'); if (j.flikar) LS.set('flikar', j.flikar);
@@ -89,10 +102,29 @@
     try { const j = await get('ping'); return (j.v || 0) < BEHOV ? { gammal: true, v: j.v || 0 } : { ok: true, v: j.v }; }
     catch (e) { return { natet: true, fel: e.message }; }
   }
-  async function tummar(ids) { const j = await get('tummar', null, '&ids=' + encodeURIComponent(ids.join(','))); return j.data || {}; }
+  // Små bilder (miniatyrer) sparas i telefonen, så att listan och kartan visar dem direkt nästa gång.
+  const TUMCACHE = 'bas-ostra-tummar', TUM_MAX = 1500;
+  const tumNyckel = id => location.origin + '/__tumme/' + encodeURIComponent(id);
+  async function tummarSparade(ids) {
+    const out = {};
+    try { const c = await caches.open(TUMCACHE); await Promise.all(ids.map(async id => { const r = await c.match(tumNyckel(id)); if (r) out[id] = await r.text(); })); } catch (e) {}
+    return out;
+  }
+  async function tummar(ids) {
+    const out = await tummarSparade(ids), saknas = ids.filter(id => !out[id]);
+    if (!saknas.length) return out;
+    const j = await get('tummar', null, '&ids=' + encodeURIComponent(saknas.join(',')));
+    Object.assign(out, j.data || {});
+    try {
+      const c = await caches.open(TUMCACHE);
+      await Promise.all(Object.entries(j.data || {}).map(([id, b]) => c.put(tumNyckel(id), new Response(b))));
+      const k = await c.keys(); for (let i = 0; i < k.length - TUM_MAX; i++) await c.delete(k[i]);
+    } catch (e) {}
+    return out;
+  }
   // Bilder i full storlek: hämtas via skriptet (långsamt) och sparas sedan i telefonen,
-  // så att samma bild visas direkt nästa gång – även utan täckning. De 150 senaste sparas.
-  const BILDCACHE = 'bas-ostra-bilder', BILD_MAX = 150;
+  // så att samma bild visas direkt nästa gång – även utan täckning. De 200 senaste sparas.
+  const BILDCACHE = 'bas-ostra-bilder', BILD_MAX = 200;
   const bildNyckel = id => location.origin + '/__bild/' + encodeURIComponent(id);
   const pagaende = new Map();
   async function bild(id) {
@@ -112,6 +144,23 @@
     })();
     pagaende.set(id, p); p.finally(() => pagaende.delete(id)).catch(() => {});
     return p;
+  }
+
+  async function harBild(id) { try { return !!(await (await caches.open(BILDCACHE)).match(bildNyckel(id))); } catch (e) { return false; } }
+  // Hämtar stora bilder i förväg i bakgrunden (två åt gången), t.ex. för punkterna på vägen man öppnat i listan.
+  // Inte på långsamt nät eller om telefonen sparar data.
+  const forKo = []; let forIgang = 0;
+  function forhamta(ids) {
+    const n = navigator.connection;
+    if (n && (n.saveData || /2g/.test(n.effectiveType || ''))) return;
+    ids.filter(Boolean).forEach(id => { if (!forKo.includes(id)) forKo.push(id); });
+    while (forIgang < 2 && forKo.length) {
+      forIgang++;
+      (async () => {
+        try { while (forKo.length) { const id = forKo.shift(); if (!(await harBild(id))) await bild(id).catch(() => {}); } }
+        finally { forIgang--; }
+      })();
+    }
   }
 
   // ---------- Skicka ----------
@@ -146,5 +195,5 @@
     return { sent, failed, lastId, lastError };
   }
 
-  g.Ark = { LS, queue, conn, connect, parseCode, loadKonton, lista, tummar, diagnos, BEHOV, get, bild, sync, namn: () => LS.get('namn', ''), setNamn: n => LS.set('namn', n) };
+  g.Ark = { LS, queue, conn, connect, parseCode, loadKonton, nyRastplats, lista, tummar, tummarSparade, diagnos, BEHOV, get, bild, harBild, forhamta, sync, namn: () => LS.get('namn', ''), setNamn: n => LS.set('namn', n) };
 })(window);

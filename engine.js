@@ -91,8 +91,9 @@
     return null;
   }
 
+  // "62/Ransäter" (punkt på rastplats) hör till väg 62
   function findRoad(name) {
-    name = String(name).trim().toUpperCase().replace(/^(VÄG|V|RV|LV|E)\s*/, m => m.trim() === 'E' ? 'E' : '');
+    name = String(name).split('/')[0].trim().toUpperCase().replace(/^(VÄG|V|RV|LV|E)\s*/, m => m.trim() === 'E' ? 'E' : '');
     return roads.find(r => r.name.toUpperCase() === name || (r.n + (r.u ? '.' + r.u : '')) === name.replace(/^E/, ''));
   }
 

@@ -60,6 +60,7 @@
       <div class="er-txt"><label class="road-in"><span>Väg</span><input id="entryVag" inputmode="decimal" autocomplete="off" placeholder="Vägnr"></label><div id="entryMot" class="muted">–</div></div>
       <label class="do-box" id="doBox"><span>DO</span><select id="entryDo"></select></label>
     </div>
+    <div id="entryRast" class="rast-chip hidden"></div>
     <p id="doWarn" class="dowarn hidden">Nära gränsen mellan två driftområden – kontrollera DO.</p>
     <p id="doNote" class="dowarn hidden"></p>
     <div class="sek" id="entrySek">
@@ -99,6 +100,7 @@
     <div class="chips" id="repDo"></div>
     <div class="fld-lbl">Välj väg</div>
     <div class="roadlist" id="repRoads"><p class="muted">Hämtar listan …</p></div>
+    <button id="btnDag" class="sec-btn dag-btn">Dagsrapport – alla punkter en viss dag</button>
     <button id="openSheet" class="link sheetlink">Öppna arket i Google Kalkylark ↗</button>
   </div>
   <div class="sheet-body hidden" id="listStep2">
@@ -106,6 +108,19 @@
     <div id="pickList" class="picklist"></div>
   </div>
   <div class="pick-foot hidden" id="pickFoot"><button id="btnReport" class="primary">Skapa rapport</button></div>
+</div>
+
+<!-- Dagsrapport: alla punkter ett visst datum i ett driftområde -->
+<div id="sheetDag" class="sheet small hidden">
+  <div class="sheet-head"><button class="link" data-close>Stäng</button><b>Dagsrapport</b><span></span></div>
+  <div class="sheet-body">
+    <label class="fld">Datum<input id="dagDatum" type="date"></label>
+    <div class="fld-lbl">Driftområde</div>
+    <div class="chips" id="dagDo"></div>
+    <label class="chk"><input type="checkbox" id="dagAndrade"> Ta också med punkter som ändrades den dagen</label>
+    <p class="hint" id="dagInfo"></p>
+    <button id="dagSkapa" class="primary">Skapa dagsrapport</button>
+  </div>
 </div>
 
 <!-- En punkt ur listan: visa, ändra, avföra, fler bilder -->
@@ -149,6 +164,8 @@
       <button data-s="5 Avförd/Ej aktuell" class="s-5"><b>5</b> Avförd</button>
     </div>
     <div class="pt-links"><a id="ptNav" class="sec-btn" target="_blank" rel="noopener">Navigera hit</a><button id="ptMap" class="sec-btn">Visa på kartan</button></div>
+    <button id="ptGv" class="sec-btn gv-btn">Gatuvy</button>
+    <div id="ptGatuvy" class="gatuvy hidden"></div>
     <button id="ptRemove" class="danger">Ta bort punkt</button>
     <p class="hint" id="ptInfo"></p>
   </div>
@@ -199,6 +216,10 @@
     <div id="connInfo" class="conn"></div>
     <label class="fld">Kopplingslänk<input id="setCode" placeholder="Klistra in länken du fått" autocomplete="off"></label>
     <p class="hint">Länken får du av den som administrerar listan.</p>
+    <div class="fld-lbl">Rastplatser</div>
+    <p class="hint" id="rastInfo"></p>
+    <div class="rast-ny"><input id="rastNamn" placeholder="Namn, t.ex. Ransäter" autocomplete="off" maxlength="60"><button id="rastSpara" class="sec-btn">🅿 Spara här</button></div>
+    <p class="hint">Stå mitt på rastplatsen och tryck <b>Spara här</b>. Punkter som läggs inom cirkeln (75 m) får platsen <i>väg/namn</i>, t.ex. 62/Ransäter. Listan finns i fliken Rastplatser i arket.</p>
   </div>
 </div>
 
