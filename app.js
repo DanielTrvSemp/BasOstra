@@ -535,7 +535,7 @@
         .bindPopup(() => {   // byggs när den öppnas, så att redan hämtade bilder syns direkt
           const b1 = String(p.bilder || '').split(/[,\s]+/).filter(Boolean)[0];
           return (b1 ? `<button class="pop-bild" data-bid="${esc(b1)}" data-i="${i}" aria-label="Öppna punkten">${slideMedia(b1)}</button>` : '')
-            + `<b>Väg ${esc(p.vag)} · ${fmtM(med)}</b>${!isNaN(till) && till !== med ? ' – ' + fmtM(till) : ''}<br>${esc(p.vad)}<br><span class="muted">${esc(st)} · ${esc(p.id)}</span><div class="pop-act"><a href="https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lon.toFixed(6)}" target="_blank" rel="noopener">Navigera hit</a><button class="link pop-open" data-i="${i}">Öppna punkten ›</button></div>`;
+            + `<b>Väg ${esc(p.vag)} · ${fmtM(med)}</b>${!isNaN(till) && till !== med ? ' – ' + fmtM(till) : ''}<br>${esc(p.vad)}<br><span class="muted">${esc(st)} · ${esc(p.id)}</span><div class="pop-act"><button class="link pop-gv" data-i="${i}">Gatuvy</button><a href="https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lon.toFixed(6)}" target="_blank" rel="noopener">Navigera hit</a><button class="link pop-open" data-i="${i}">Öppna punkten ›</button></div>`;
         }, { ...popPan(), minWidth: 240, maxWidth: 260 })
         .addTo(pointsLayer);
       shown++;
@@ -546,6 +546,7 @@
   map.on('popupopen', ev => {
     const el = ev.popup.getElement();
     el.querySelectorAll('.pop-open, .pop-bild').forEach(b => b.onclick = () => { map.closePopup(); openPoint(mapPoints[+b.dataset.i]); });
+    el.querySelectorAll('.pop-gv').forEach(b => b.onclick = () => { map.closePopup(); openPoint(mapPoints[+b.dataset.i], { gatuvy: true }); });
     // bild 1: liten direkt, stor i bakgrunden (sparas i telefonen)
     const bild = el.querySelector('.pop-bild');
     if (bild) { const id = bild.dataset.bid; if (!thumbs.has(id) && !fullUrl.has(id)) loadThumbs([id]); laddaFulla([id]); }
@@ -1326,7 +1327,7 @@
     const d = new Date(+m[1], +m[2] - 1, +m[3] + 31);
     return `Blir 4 Genomförd automatiskt runt ${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
-  function openPoint(p) {
+  function openPoint(p, opts) {
     const v = { vag: String(p.vag || ''), vad: p.vad || '', konto: p.konto || '', status: String(p.status || '').trim() || 'Observation', sida: p.sida || '', med: medOf(p.med), till: medOf(p.till), do: doOf(p) };
     pt = { p, v, orig: { ...v }, nya: [] }; ptIdx = 0;
     const R = Engine.findRoad(p.vag);
@@ -1339,11 +1340,12 @@
     const pos = ptPos();
     $('ptNav').href = pos ? `https://www.google.com/maps/dir/?api=1&destination=${pos.lat.toFixed(6)},${pos.lon.toFixed(6)}` : '#';
     $('ptNav').classList.toggle('hidden', !pos); $('ptMap').classList.toggle('hidden', !pos);
-    $('ptGv').classList.toggle('hidden', !pos); visaGatuvy(false);
+    $('ptVy').classList.toggle('hidden', !pos); visaGatuvy(false);
     $('ptSave').disabled = !p.id;
     $('ptRemove').classList.toggle('hidden', isClosed(p) || !p.id);
     renderPt(); renderPtImgs();
     $('sheetPoint').classList.remove('hidden');
+    if (opts && opts.gatuvy && pos) visaGatuvy(true);
     setTimeout(() => ptSk.visa(), 60);
     $('sheetPoint').querySelector('.sheet-body').scrollTop = 0;
     if (!p.id) toast('Raden saknar ID i arket – installera Kod.gs version 6 för att kunna ändra', 5000);
@@ -1365,18 +1367,27 @@
     h = (Math.round(h) + 360) % 360;
     return `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(key)}&location=${pos.lat.toFixed(6)},${pos.lon.toFixed(6)}&heading=${h}&pitch=-4&fov=80&language=sv&region=SE`;
   }
-  function visaGatuvy(on) {
-    const box = $('ptGatuvy'), btn = $('ptGv');
-    btn.classList.toggle('on', on); btn.textContent = on ? 'Stäng gatuvyn' : 'Gatuvy';
+  // Bilder och Gatuvy delar plats överst i punktvyn: knapparna växlar mellan dem
+  async function visaGatuvy(on) {
+    const box = $('ptGatuvy');
+    $('ptVy').querySelectorAll('button').forEach(b => b.classList.toggle('sel', (b.dataset.v === 'gatuvy') === on));
+    $('ptGal').classList.toggle('hidden', on); $('ptDots').classList.toggle('hidden', on);
     box.classList.toggle('hidden', !on);
     if (!on) { box.innerHTML = ''; return; }
-    const pos = ptPos(), url = gatuvyUrl(pos), v = Ark.LS.get('skriptv', 0) || 0;
+    const pos = ptPos();
+    // nyckeln följer med kontolistan; saknas den (appen startade före bytet) hämtas den nu
+    if (pos && !Ark.LS.get('gatuvy', '') && Ark.conn()) {
+      box.innerHTML = '<p class="gv-not">Hämtar gatuvyn …</p>';
+      try { await Ark.loadKonton(true); } catch (e) {}
+      if (box.classList.contains('hidden')) return;
+    }
+    const url = gatuvyUrl(pos), v = Ark.LS.get('skriptv', 0) || 0;
     box.innerHTML = !pos ? '<p class="gv-not">Punkten saknar väg och sektion, så det finns ingen plats att visa.</p>'
       : !url ? `<p class="gv-not"><b>Gatuvyn är inte påslagen än.</b><br>${v < 9 ? 'Arket behöver Kod.gs version 9 och ' : 'Arket behöver '}en Google-nyckel i Apps Script – se installationsguiden.</p>`
-      : `<iframe src="${url}" allowfullscreen loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Gatuvy"></iframe><div class="gv-fot">Googles gatubilder, ofta några år gamla. Dra för att se dig om, tryck på pilarna för att flytta dig.</div>`;
-    setTimeout(() => box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60);
+      : `<div class="gv-ram"><span class="gv-laddar">Hämtar gatubild från Google …</span><iframe src="${url}" allowfullscreen referrerpolicy="no-referrer-when-downgrade" title="Gatuvy"></iframe></div>`
+        + `<div class="gv-fot">Googles gatubild närmast väg ${esc(String(pt.p.vag || ''))} · ${fmtM(medOf(pt.p.med))}, ofta några år gammal. Dra för att se dig om, tryck på pilarna för att flytta dig.</div>`;
   }
-  $('ptGv').onclick = () => visaGatuvy($('ptGatuvy').classList.contains('hidden'));
+  $('ptVy').querySelectorAll('button').forEach(b => b.onclick = () => visaGatuvy(b.dataset.v === 'gatuvy'));
   function renderPt() {
     const v = pt.v;
     document.querySelectorAll('#ptStat button').forEach(b => { b.classList.toggle('sel', b.dataset.s === v.status); b.onclick = () => { v.status = b.dataset.s; renderPt(); }; });
