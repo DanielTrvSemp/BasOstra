@@ -162,7 +162,7 @@
     let x2 = x;
     if (e.kritisk) {
       const KC = { 'röd': '#e0261e', 'gul': '#f5c000', 'grön': '#2fb34a', 'obs': '#2f6fb0' };
-      ctx.save(); ctx.shadowBlur = 0; ctx.fillStyle = KC[e.kritisk] || '#999'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * u;
+      ctx.save(); ctx.shadowBlur = 0; ctx.fillStyle = KC[e.kritisk] || (/^#/.test(e.kritisk) ? e.kritisk : '#999'); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * u;
       ctx.beginPath(); ctx.arc(x2 + small * 0.45, y - small * 0.35, small * 0.45, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore();
       x2 += small * 1.2;
     }

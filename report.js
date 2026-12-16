@@ -2,9 +2,8 @@
 (function (g) {
   'use strict';
   const TILE = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-  const STAT = { 'O': '#2f6fb0', '1': '#2e9e44', '2': '#f2b705', '3': '#d7261e', '4': '#8a8f96', '5': '#b0b5ba' };
-  const statColor = s => STAT[String(s || '').trim()[0]] || '#777';
-  const statShort = s => String(s || '').replace(' behöver åtgärdas omgående', '');
+  const statColor = s => Status.farg(s);
+  const statShort = s => Status.norm(s);
   const num = v => { const t = String(v ?? '').replace(/\D/g, ''); return t ? +t : null; };
   const fmt = v => v == null ? '' : Math.round(v).toLocaleString('sv-SE').replace(/ /g, ' ');
   const kontoKort = k => { const m = /^([\d.]+)\s*(?:\((?:OR|R)\))?\s*(.*)$/.exec(k || ''); return m ? `${m[1]} ${m[2]}`.trim() : (k || ''); };
@@ -88,7 +87,7 @@
       const [x, y] = px(it.pos[0], it.pos[1]);
       ctx.save(); ctx.fillStyle = statColor(it.status); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5 * s;
       ctx.beginPath(); ctx.arc(x, y, 11 * s, 0, 7); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = it.status && it.status[0] === '2' ? '#111' : '#fff';
+      ctx.fillStyle = '#fff';
       ctx.font = `bold ${11 * s}px Helvetica, Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(it.nr), x, y + 0.5 * s);
       ctx.restore();
       it.px = [x, y];
@@ -98,7 +97,7 @@
     const boxW = side - 10, fs = 10.5 * s, lh = fs * 1.25;
     const prep = it => {
       ctx.font = `bold ${fs}px Helvetica, Arial`;
-      const head = `${it.nr}.  ${it.konto ? kontoKort(it.konto) : (it.vad || '–')}`;
+      const head = `${it.inv ? 'ID ' + it.nr : it.nr + '.'}  ${it.konto ? kontoKort(it.konto) : (it.vad || '–')}`;
       const l1 = wrap(ctx, head, boxW - 16 * s, 2);
       ctx.font = `${fs * 0.9}px Helvetica, Arial`;
       const sek = it.till != null ? `${fmt(it.med)}–${fmt(it.till)}` : fmt(it.med);
@@ -168,13 +167,14 @@
     const road = dag ? null : Engine.findRoad(roadName);
     if (!dag && !road) throw new Error(`Väg ${roadName} finns inte i vägdatan`);
     let list = dag ? rows.slice() : rows.filter(p => String(p.vag).trim() === String(roadName).trim());
-    if (opts.onlyOpen) list = list.filter(p => !/^[45]/.test(String(p.status || '').trim()));
+    if (opts.onlyOpen) list = list.filter(p => !Status.stangd(p.status));
+    const inv = !!opts.inv;
     const sekOrd = (a, b) => (a.med ?? 1e9) - (b.med ?? 1e9) || (a.till ?? 0) - (b.till ?? 0);
     list = list.map(p => ({ ...p, med: num(p.med), till: num(p.till), R: Engine.findRoad(p.vag) }))
-      .sort(dag ? (a, b) => vagNr(a.vag) - vagNr(b.vag) || String(a.vag).localeCompare(String(b.vag), 'sv') || sekOrd(a, b) : sekOrd);
+      .sort(inv ? (a, b) => (a.nr || 0) - (b.nr || 0) : dag ? (a, b) => vagNr(a.vag) - vagNr(b.vag) || String(a.vag).localeCompare(String(b.vag), 'sv') || sekOrd(a, b) : sekOrd);
     if (!list.length) throw new Error(dag ? 'Inga punkter den dagen' : 'Inga punkter att visa för väg ' + roadName);
     list.forEach((p, i) => {
-      p.nr = i + 1;
+      p.nr = inv ? (p.nr || i + 1) : i + 1; p.inv = inv;
       if (dag) p.vagLbl = String(p.vag || '–');
       const R = p.R, pt = R && p.med != null ? Engine.pointAt(R, Math.min(p.med, R.lm), 'med') : null;
       p.pos = pt ? Sweref.toWgs(pt.E, pt.N) : null;
@@ -205,17 +205,49 @@
     const today = new Date().toISOString().slice(0, 10);
     const doCnt = {}; list.forEach(p => { if (p.do) doCnt[p.do] = (doCnt[p.do] || 0) + 1; });
     const doName = opts.doNamn || Object.keys(doCnt).sort((a, b) => doCnt[b] - doCnt[a])[0] || 'Östra';
-    const titel = dag ? `Dagsrapport ${dag}` : `Väg ${/\//.test(roadName) ? String(roadName).trim() : road.name}`; // 62/Ransäter = rastplats
+    const titel = (inv ? 'Inventering ' : '') + (dag ? `Dagsrapport ${dag}` : `${inv ? 'väg' : 'Väg'} ${/\//.test(roadName) ? String(roadName).trim() : road.name}`); // 62/Ransäter = rastplats
     const vagar = [...new Set(list.map(p => String(p.vag || '–')))];
     const header = t => {
       doc.setFillColor(29, 95, 180); doc.rect(0, 0, PW, 13, 'F');
       doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text(t, M, 8.7);
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(`${doName} Värmland · ${today}`, PW - M, 8.7, { align: 'right' });
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(`${inv ? (Object.keys(doCnt).length > 1 ? Object.keys(doCnt).join(', ') : doName) : doName} Värmland · ${today}`, PW - M, 8.7, { align: 'right' });
       doc.setTextColor(20);
     };
 
+    if (inv) {
+      // sida 1: sammanställning per typ (konto) och sida
+      header(`${titel} – sammanställning`);
+      const sum = {}, tot = { n: 0, m: 0 };
+      list.forEach(p => {
+        const k = p.konto ? kontoKort(p.konto) : 'Utan konto', sd = p.sida || '–';
+        const o = sum[k] = sum[k] || { n: 0, m: 0, sidor: {} };
+        const l = p.till != null && p.med != null ? Math.abs(p.till - p.med) : 0;
+        o.n++; o.m += l; tot.n++; tot.m += l;
+        const so = o.sidor[sd] = o.sidor[sd] || { n: 0, m: 0 }; so.n++; so.m += l;
+      });
+      doc.setFontSize(10);
+      doc.text(`${list.length} ID på väg ${road.name}, sektion ${fmt(Math.min(...list.map(p => p.med ?? 1e9)))}–${fmt(Math.max(...list.map(p => p.till ?? p.med ?? 0)))}. ID 1 har lägst MED.`, M, 21);
+      let yy = 28;
+      const k1 = M, k2 = M + 120, k3 = M + 160, k4 = M + 200;
+      doc.setFillColor(233, 237, 243); doc.rect(M, yy, 230, 7, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
+      doc.text('Typ / konto', k1 + 1.5, yy + 4.8); doc.text('Sida', k2, yy + 4.8); doc.text('Antal ID', k3, yy + 4.8); doc.text('Meter', k4, yy + 4.8);
+      doc.setFont('helvetica', 'normal'); yy += 7;
+      for (const [k, o] of Object.entries(sum).sort((a, b) => a[0].localeCompare(b[0], 'sv'))) {
+        const sidor = Object.entries(o.sidor).sort();
+        for (const [i, [sd, so]] of sidor.entries()) {
+          if (yy > PH - 20) { doc.addPage(); header(`${titel} – sammanställning (forts.)`); yy = 20; }
+          doc.setFont('helvetica', i ? 'normal' : 'bold'); doc.text(i ? '' : doc.splitTextToSize(k, 115)[0], k1 + 1.5, yy + 5);
+          doc.setFont('helvetica', 'normal'); doc.text(sd, k2, yy + 5); doc.text(String(so.n), k3, yy + 5); doc.text(so.m ? fmt(so.m) + ' m' : '–', k4, yy + 5);
+          yy += 7; doc.setDrawColor(230); doc.line(M, yy, M + 230, yy);
+        }
+      }
+      doc.setFont('helvetica', 'bold'); doc.text('Totalt', k1 + 1.5, yy + 5.5); doc.text(String(tot.n), k3, yy + 5.5); doc.text(tot.m ? fmt(tot.m) + ' m' : '–', k4, yy + 5.5);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(90);
+      doc.text('Meter = Till sektion minus Sektion MED för ID som är sträckor.', M, yy + 13); doc.setTextColor(20);
+      doc.addPage();
+    }
     // sida 1: karta
-    header(dag ? `${titel} – ${doName} Värmland` : `${titel} – åtgärdslista`);
+    header(inv ? `${titel} – karta med ID` : dag ? `${titel} – ${doName} Värmland` : `${titel} – åtgärdslista`);
     const cnt = {}; list.forEach(p => { const k = statShort(p.status) || '–'; cnt[k] = (cnt[k] || 0) + 1; });
     doc.setFontSize(10);
     doc.text(`${list.length} ${list.length === 1 ? 'punkt' : 'punkter'}${opts.onlyOpen ? ' (öppna)' : ''}${dag ? (opts.andrade ? ' inlagda eller ändrade' : ' inlagda') + ` · ${vagar.length === 1 ? 'väg' : 'vägar'} ${vagar.join(', ')}` : ''} · ` + Object.entries(cnt).map(([k, v]) => `${k}: ${v}`).join(' · '), M, 19, { maxWidth: PW - 2 * M });
@@ -226,8 +258,8 @@
       // teckenförklaring
       let lx = M, ly = 22 + mh + 6;
       doc.setFontSize(8.5);
-      [['O', 'Observation'], ['1', '1 Ej brådskande'], ['2', '2 Brådskande >30d'], ['3', '3 Kritiskt'], ['4', '4 Genomförd']].forEach(([k, t]) => {
-        doc.setFillColor(...hex(STAT[k])); doc.circle(lx + 1.6, ly - 1.2, 1.6, 'F'); doc.setTextColor(60); doc.text(t, lx + 4.5, ly); lx += doc.getTextWidth(t) + 11;
+      Status.namn.filter(t => list.some(p => Status.norm(p.status) === t)).forEach(t => {
+        doc.setFillColor(...hex(Status.farg(t))); doc.circle(lx + 1.6, ly - 1.2, 1.6, 'F'); doc.setTextColor(60); doc.text(t, lx + 4.5, ly); lx += doc.getTextWidth(t) + 11;
       });
       doc.setDrawColor(80); doc.setLineDashPattern([0.4, 1.4], 0); doc.setLineWidth(0.8); doc.line(lx, ly - 1.2, lx + 9, ly - 1.2); doc.setLineDashPattern([], 0);
       doc.text('Prickad linje = sträcka (fyrkant = slut)', lx + 11, ly);
@@ -238,7 +270,9 @@
 
     // lista
     progress('Skapar listan …');
-    const cols = (dag
+    const cols = (inv
+      ? [['nr', 'ID', 12], ['sida', 'Sida', 11], ['med', 'Från', 18], ['till', 'Till', 18], ['langd', 'Längd', 16], ['konto', 'Typ / konto', 50], ['vad', 'Vad', 58], ['forslag', 'Förslag till åtgärd', 69], ['bild', 'Bild', 25]]
+      : dag
       ? [['nr', 'Nr', 10], ['vag', 'Väg', 24], ['med', 'Sektion', 19], ['till', 'Till', 15], ['sida', 'Sida', 10], ['vad', 'Vad', 60], ['konto', 'Arbete / Konto', 50], ['status', 'Status', 32], ['inlagd', 'Inlagd', 31], ['bild', 'Bild', 25]]
       : [['nr', 'Nr', 10], ['med', 'Sektion', 22], ['till', 'Till', 16], ['sida', 'Sida', 10], ['vad', 'Vad', 70], ['konto', 'Arbete / Konto', 58], ['status', 'Status', 34], ['inlagd', 'Inlagd', 32], ['bild', 'Bild', 25]])
       .map(([k, t, w]) => ({ k, t, w }));
@@ -249,17 +283,18 @@
       cols.forEach(c => { doc.text(c.t, x, y + 4.8); x += c.w; }); doc.setFont('helvetica', 'normal');
       return y + 7;
     };
-    doc.addPage(); header(dag ? `${titel} – lista per väg` : `${titel} – lista i stigande sektion`);
+    doc.addPage(); header(inv ? `${titel} – alla ID` : dag ? `${titel} – lista per väg` : `${titel} – lista i stigande sektion`);
     let y = drawHead(17);
     for (const p of list) {
       doc.setFontSize(8.5);
       const cell = {
         vag: doc.splitTextToSize(p.vagLbl || '', (dag ? bredd('vag') : 20) - 2),
         vad: doc.splitTextToSize(p.vad || '–', bredd('vad') - 3), konto: doc.splitTextToSize(p.konto || '–', bredd('konto') - 3),
-        inlagd: doc.splitTextToSize([p.inlagd, p.av].filter(Boolean).join(' · '), bredd('inlagd') - 3)
+        inlagd: inv ? [] : doc.splitTextToSize([p.inlagd, p.av].filter(Boolean).join(' · '), bredd('inlagd') - 3),
+        forslag: inv ? doc.splitTextToSize(p.forslag || '–', bredd('forslag') - 3) : []
       };
       const thumb = p.imgs && p.imgs[0];
-      const rh = Math.max(9, Math.max(cell.vad.length, cell.konto.length, cell.inlagd.length, dag ? cell.vag.length : 1) * 3.8 + 4, thumb ? 18 : 0);
+      const rh = Math.max(9, Math.max(cell.vad.length, cell.konto.length, cell.inlagd.length, cell.forslag.length, dag ? cell.vag.length : 1) * 3.8 + 4, thumb ? 18 : 0);
       if (y + rh > PH - 12) { doc.addPage(); header(`${titel} – lista (forts.)`); y = drawHead(17); }
       doc.setDrawColor(225); doc.setLineWidth(0.2); doc.line(M, y + rh, PW - M, y + rh);
       let x = M + 1.5; const ty = y + 4.8;
@@ -269,10 +304,11 @@
         else if (c.k === 'med') doc.text(fmt(p.med) || '–', x, ty);
         else if (c.k === 'till') doc.text(p.till != null ? fmt(p.till) : '', x, ty);
         else if (c.k === 'sida') doc.text(p.sida || '', x, ty);
-        else if (c.k === 'vad' || c.k === 'konto' || c.k === 'inlagd') doc.text(cell[c.k], x, ty);
+        else if (c.k === 'vad' || c.k === 'konto' || c.k === 'inlagd' || c.k === 'forslag') doc.text(cell[c.k], x, ty);
+        else if (c.k === 'langd') doc.text(p.till != null && p.med != null ? fmt(Math.abs(p.till - p.med)) + ' m' : '', x, ty);
         else if (c.k === 'status') {
           doc.setFillColor(...hex(statColor(p.status))); doc.roundedRect(x - 0.5, y + 1.5, c.w - 3, 5.5, 1, 1, 'F');
-          doc.setTextColor(/^[2]/.test(String(p.status).trim()) ? 20 : 255); doc.setFontSize(7.5);
+          doc.setTextColor(255); doc.setFontSize(7.5);
           doc.text(doc.splitTextToSize(statShort(p.status) || '–', c.w - 4)[0], x + 0.8, y + 5.2); doc.setTextColor(20); doc.setFontSize(8.5);
         } else if (c.k === 'bild' && thumb) { const h = 16, w = Math.min(c.w - 3, h * thumb.small.w / thumb.small.h); doc.addImage(thumb.small.url, 'JPEG', x, y + 1, w, h); }
         x += c.w;
@@ -282,15 +318,26 @@
     }
 
     // bildsidor
-    const withImgs = list.filter(p => p.imgs && p.imgs.length);
+    const withImgs = inv ? list : list.filter(p => p.imgs && p.imgs.length);
     for (const p of withImgs) {
-      progress(`Lägger in bilder (punkt ${p.nr}) …`);
-      doc.addPage(); header(`${titel} – punkt ${p.nr}${dag ? ' · väg ' + p.vagLbl : ''}`);
+      progress(`Lägger in bilder (${inv ? 'ID' : 'punkt'} ${p.nr}) …`);
+      doc.addPage(); header(`${titel} – ${inv ? 'ID' : 'punkt'} ${p.nr}${dag ? ' · väg ' + p.vagLbl : ''}`);
       doc.setFontSize(12); doc.setFont('helvetica', 'bold');
-      doc.text(`${p.nr}.  ${dag ? 'Väg ' + p.vagLbl + '  ' : ''}Sektion ${p.till != null ? fmt(p.med) + '–' + fmt(p.till) : fmt(p.med)}${p.sida ? '  ' + p.sida : ''}   ${p.konto ? kontoKort(p.konto) : ''}`, M, 21);
+      doc.text(`${inv ? 'ID ' + p.nr : p.nr + '.'}  ${dag ? 'Väg ' + p.vagLbl + '  ' : ''}Sektion ${p.till != null ? fmt(p.med) + '–' + fmt(p.till) : fmt(p.med)}${p.sida ? '  ' + p.sida : ''}${inv && p.till != null && p.med != null ? '  (' + fmt(Math.abs(p.till - p.med)) + ' m)' : ''}   ${p.konto ? kontoKort(p.konto) : ''}`, M, 21);
       doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
       doc.text(doc.splitTextToSize(`${p.vad || ''}   ·   ${statShort(p.status)}   ·   ${[p.inlagd, p.av].filter(Boolean).join(' ')}   ·   ${p.id || ''}`, PW - 2 * M)[0], M, 27);
-      const imgs = p.imgs.slice(0, 4), n = imgs.length, top = 31, aw = PW - 2 * M, ah = PH - top - 8;
+      let top = 31;
+      if (inv) {
+        doc.setFont('helvetica', 'bold'); doc.text('Förslag till åtgärd:', M, 33); doc.setFont('helvetica', 'normal');
+        const fl = doc.splitTextToSize(p.forslag || '–', PW - 2 * M - 34).slice(0, 3); doc.text(fl, M + 34, 33);
+        top = 33 + fl.length * 4.5;
+        if (p.gatuvy && /^https:\/\/www\.google\.com\/maps\//.test(p.gatuvy)) {
+          doc.setTextColor(29, 95, 180); doc.textWithLink('Öppna den sparade gatuvyn i Google Maps', M, top + 1, { url: p.gatuvy }); doc.setTextColor(20); top += 5;
+        }
+        top += 2;
+        if (!p.imgs.length) { doc.setFontSize(10); doc.setTextColor(120); doc.text('Inga bilder än – lägg till på plats.', M, top + 8); doc.setTextColor(20); continue; }
+      }
+      const imgs = p.imgs.slice(0, 4), n = imgs.length, aw = PW - 2 * M, ah = PH - top - 8;
       const grid = n === 1 ? [1, 1] : n === 2 ? [2, 1] : [2, 2];
       const cw = (aw - (grid[0] - 1) * 4) / grid[0], ch = (ah - (grid[1] - 1) * 4) / grid[1];
       imgs.forEach((im, i) => {
@@ -306,5 +353,13 @@
     return doc.output('blob');
   }
 
-  g.Report = { make, mapImage };
+  // Inventering: en rapport per väg. rows har nr (ID), langd och forslag från appen.
+  const inventering = (road, rows, opts) => { const r = String(road).split('/')[0].trim(); return make(r, rows.map(p => ({ ...p, vag: r })), { ...(opts || {}), inv: true }); };
+  function inventeringExcel(road, rows) {
+    const rub = ['ID', 'Väg', 'Sida', 'Från (MED)', 'Till (MED)', 'Längd (m)', 'Typ / konto', 'Vad', 'Förslag till åtgärd', 'Status', 'Driftområde', 'Inlagd', 'Inlagd av', 'Gatuvy', 'Punkt-ID'];
+    const rader = [rub].concat(rows.map(p => [p.nr ?? '', String(p.vag || road), p.sida || '', num(p.med), num(p.till), p.langd ?? null, p.konto || '', p.vad || '', p.forslag || '',
+      Status.norm(p.status), p.do || '', p.inlagd || '', p.av || '', p.gatuvy || '', p.id || '']));
+    return Xlsx.bok(`Inventering väg ${road}`, rader, [6, 8, 6, 11, 11, 10, 40, 40, 44, 14, 12, 17, 18, 22, 11]);
+  }
+  g.Report = { make, mapImage, inventering, inventeringExcel };
 })(window);

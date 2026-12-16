@@ -45,9 +45,25 @@
 
   const ejPaslagen = '<p class="gv-not"><b>Gatuvyn är inte påslagen än.</b><br>Arket behöver Kod.gs version 9 och en Google-nyckel i Apps Script – se installationsguiden.</p>';
 
+  // Sparad vy: bara panorama-ID och kamerans riktning sparas (får sparas enligt Googles villkor), aldrig bilden
+  const fovAv = z => Math.max(10, Math.min(100, Math.round(180 / Math.pow(2, z == null ? 0.6 : z))));
+  const zoomAv = f => Math.max(0, Math.log2(180 / Math.max(10, Math.min(100, f || 80))));
+  function lank(i) {
+    if (!i || !i.pano) return '';
+    return `https://www.google.com/maps/@?api=1&map_action=pano&pano=${encodeURIComponent(i.pano)}&heading=${Math.round(((i.heading || 0) + 360) % 360)}&pitch=${Math.round(i.pitch || 0)}&fov=${fovAv(i.zoom)}`;
+  }
+  function las(url) {
+    try {
+      const u = new URL(String(url || '')), q = u.searchParams;
+      if (!/google\./.test(u.hostname) || !q.get('pano')) return null;
+      const fov = +q.get('fov') || 80;
+      return { pano: q.get('pano'), heading: +q.get('heading') || 0, pitch: +q.get('pitch') || 0, fov, zoom: zoomAv(fov) };
+    } catch (e) { return null; }
+  }
   function inbaddad(box, o) {
+    const plats = o.pano ? `pano=${encodeURIComponent(o.pano)}` : `location=${o.lat.toFixed(6)},${o.lon.toFixed(6)}`;
     const u = 'https://www.google.com/maps/embed/v1/streetview?key=' + encodeURIComponent(nyckel()) +
-      `&location=${o.lat.toFixed(6)},${o.lon.toFixed(6)}&heading=${Math.round(((o.heading || 0) + 360) % 360)}&pitch=-4&fov=80&language=sv&region=SE`;
+      `&${plats}&heading=${Math.round(((o.heading || 0) + 360) % 360)}&pitch=${Math.round(o.pitch ?? -4)}&fov=${o.fov || fovAv(o.zoom)}&language=sv&region=SE`;
     box.innerHTML = `<div class="gv-ram"><span class="gv-laddar">Hämtar gatubild från Google …</span><iframe src="${u}" allowfullscreen referrerpolicy="no-referrer-when-downgrade" title="Gatuvy"></iframe></div>`;
   }
 
@@ -57,6 +73,7 @@
   async function visa(box, o) {
     const k = { enkel: false, stang() {}, info: () => null };
     if (!nyckel()) { box.innerHTML = ejPaslagen; return k; }
+    if (o.inbaddad) { k.enkel = true; inbaddad(box, o); k.stang = () => { box.innerHTML = ''; }; return k; }   // gratis visning av en sparad vy
     let stangd = false, pano = null, senast = null, ram = 0;
     const tillEnkel = () => {
       if (stangd) return;
@@ -79,16 +96,17 @@
       if (stangd) return k;
       const div = box.querySelector('.gv-pano'), sek = box.querySelector('.gv-sek'), laddar = box.querySelector('.gv-laddar');
       pano = new StreetViewPanorama(div, {
-        position: { lat: o.lat, lng: o.lon }, pov: { heading: o.heading || 0, pitch: -4 }, zoom: 0.6,
+        ...(o.pano ? { pano: o.pano } : { position: { lat: o.lat, lng: o.lon } }), pov: { heading: o.heading || 0, pitch: o.pitch ?? -4 }, zoom: o.zoom ?? 0.6,
         addressControl: false, fullscreenControl: false, motionTracking: false, motionTrackingControl: false,
         showRoadLabels: false, enableCloseButton: false, linksControl: true, clickToGo: true, panControl: false, zoomControl: true
       });
       const upd = () => {
         ram = 0;
         const p = pano && pano.getPosition(); if (!p) return;
-        const lat = p.lat(), lon = p.lng(), h = ((pano.getPov() || {}).heading || 0);
+        const pov = pano.getPov() || {}, lat = p.lat(), lon = p.lng(), h = pov.heading || 0;
         const hit = sektion(lat, lon, o.vag);
-        senast = { lat, lon, heading: h, hit, sida: hit ? sidaAv(h, hit.bearing) : null };
+        senast = { lat, lon, heading: h, pitch: pov.pitch || 0, zoom: typeof pano.getZoom === 'function' ? pano.getZoom() : 0.6,
+          pano: typeof pano.getPano === 'function' ? pano.getPano() : null, hit, sida: hit ? sidaAv(h, hit.bearing) : null };
         sek.classList.remove('hidden');
         sek.innerHTML = hit
           ? `<span class="shield sm ${hit.cls}">${esc(hit.name)}</span><span class="gv-sek-t"><b>${fmtM(hit.med)}</b><small>${hit.d > 25 ? Math.round(hit.d) + ' m från vägen · ' : ''}${riktning(h, hit.bearing)}</small></span>`
@@ -98,6 +116,7 @@
       const snart = () => { if (!ram) ram = requestAnimationFrame(upd); };
       pano.addListener('position_changed', snart);
       pano.addListener('pov_changed', snart);
+      pano.addListener('zoom_changed', snart);
       pano.addListener('status_changed', () => {
         const ok = pano && pano.getStatus() === 'OK';
         div.style.visibility = ok ? '' : 'hidden';
@@ -126,5 +145,5 @@
     }
   }
 
-  g.Gatuvy = { visa, adress, ladda, sektion, sidaAv, nyckel, get nekad() { return nekad; } };
+  g.Gatuvy = { visa, adress, ladda, sektion, sidaAv, nyckel, lank, las, get nekad() { return nekad; } };
 })(window);
