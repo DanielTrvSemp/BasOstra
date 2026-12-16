@@ -497,17 +497,18 @@
       LAGER.mitt = v; Ark.LS.set('mittDo', v);
       renderLayers(); applyRoads(); if (LAGER.punkter !== 'av') await applyPoints();
     });
-    chips('lgPoints', [['av', 'Av'], ['pa', 'Visa']], LAGER.punkter, async v => { setPunkter(v); renderLayers(); await applyPoints(); });
-    if (!$('sheetLayers').classList.contains('hidden')) renderPunktfilter();
     chips('lgRoads', [['nummer', 'Vägnummer'], ['klass', 'Vägklass'], ['slitlager', 'Belagd / grus'], ['av', 'Av']], LAGER.vagar, v => { LAGER.vagar = v; renderLayers(); applyRoads(); });
     chips('lgDo', [['pa', 'Visa'], ['av', 'Dölj']], LAGER.granser, v => { LAGER.granser = v; Ark.LS.set('lgGranser', v); renderLayers(); applyGranser(); });
     chips('lgBg', [['ren', 'Ren karta'], ['osm', 'Detaljerad (OpenStreetMap)']], bakgrund, v => { setBakgrund(v); renderLayers(); });
-    $('btnLayers').classList.toggle('on', LAGER.punkter !== 'av' || LAGER.mitt !== 'av');
+    $('btnLayers').classList.toggle('on', LAGER.mitt !== 'av');
   }
-  $('btnLayers').onclick = async () => {
-    $('sheetLayers').classList.remove('hidden'); renderLayers(); renderLegend();
+  $('btnLayers').onclick = () => { $('sheetLayers').classList.remove('hidden'); renderLayers(); renderLegend(); };
+  // Knappnålen öppnar listan med punkterna: visa/dölj, inventeringsläge, driftområde, status och arbete
+  const pfOppen = () => !$('sheetPunkter').classList.contains('hidden');
+  async function oppnaPunkter() {
+    $('sheetPunkter').classList.remove('hidden'); renderPunktfilter();
     if (!pfLista && Ark.conn()) { try { pfLista = await Ark.lista(); invNrRakna(pfLista); renderPunktfilter(); } catch (e) {} }
-  };
+  }
   // ---------- Punktfiltret i Kartlager: driftområde, status och arbetsträdet ----------
   let pfLista = null;
   const oppna = new Set();   // utfällda grenar i arbetsträdet
@@ -549,10 +550,18 @@
     sparaPF();
   }
   let pfTimer = 0;
-  const pfUppdatera = () => { renderPunktfilter(); clearTimeout(pfTimer); pfTimer = setTimeout(() => applyPoints(true), 250); };
+  const pfUppdatera = () => {   // ändrar man filtret vill man se punkterna
+    if (LAGER.punkter === 'av') setPunkter('pa');
+    renderPunktfilter(); clearTimeout(pfTimer); pfTimer = setTimeout(() => applyPoints(true), 250);
+  };
+  let pfVisade = null;   // antal punkter som syns just nu
   function renderPunktfilter() {
     const box = $('lgPf'); if (!box) return;
-    box.classList.toggle('hidden', LAGER.punkter === 'av');
+    const pa = LAGER.punkter !== 'av';
+    box.classList.toggle('pf-av', !pa);
+    $('lgPa').classList.toggle('pa', pa);
+    $('lgPa').innerHTML = `<span class="pa-txt"><b>${pa ? 'Punkterna visas' : 'Punkterna är släckta'}</b><small>${pa ? (pfVisade != null ? `${pfVisade} ${invLage ? 'inventeringar' : 'punkter'} på kartan med valen nedan` : 'Hämtar …') : 'Tryck för att tända'}</small></span><span class="pa-sw"><i></i></span>`;
+    $('lgPa').onclick = async () => { setPunkter(pa ? 'av' : 'pa'); renderPunktfilter(); await applyPoints(true); renderPunktfilter(); };
     $('lgInv').classList.toggle('pa', invLage);
     $('lgInv').innerHTML = invLage ? '<b>Inventeringsläge på</b><small>Kartan, listan och rapporterna visar bara inventeringar. Tryck för att stänga av.</small>'
       : '<b>Inventeringsläge</b><small>Visa bara inventeringar – i kartan, listan och rapporterna</small>';
@@ -591,7 +600,7 @@
     document.body.classList.toggle('inv-lage', on);
     $('invBar').classList.toggle('hidden', !on);
     if (on && LAGER.punkter === 'av') setPunkter('pa');
-    renderLayers();
+    renderLayers(); if (pfOppen()) renderPunktfilter();
     if (listCache && !$('sheetList').classList.contains('hidden')) {
       if (on) listDo = 'Alla'; else if (listDo === 'Alla') listDo = myDo();
       renderDoChips(); renderRoads(); showStep(1);
@@ -620,11 +629,7 @@
     $('btnPoints').classList.toggle('on', v !== 'av');
   }
   $('btnPoints').classList.toggle('on', LAGER.punkter !== 'av');
-  $('btnPoints').onclick = async () => {
-    if (LAGER.punkter !== 'av') { setPunkter('av'); await applyPoints(); return toast('Punkterna släckta', 1800); }
-    setPunkter('pa');
-    await applyPoints();   // visar hur många punkter som tändes
-  };
+  $('btnPoints').onclick = () => oppnaPunkter();
   // Popupen ska inte hamna under rutan överst eller knapparna till höger
   const popPan = () => {
     const h = $('hud').getBoundingClientRect(), m = map.getContainer().getBoundingClientRect();
@@ -632,7 +637,7 @@
   };
   async function applyPoints(quiet) {
     pointsLayer.clearLayers();
-    if (LAGER.punkter === 'av') { map.removeLayer(pointsLayer); return; }
+    if (LAGER.punkter === 'av') { map.removeLayer(pointsLayer); pfVisade = null; return; }
     if (!Ark.conn()) { openSettings('Koppla appen till listan först.'); return; }
     let list;
     try { list = await Ark.lista(); } catch (e) {
@@ -641,7 +646,6 @@
       toast('Visar sparad lista – ingen kontakt med arket', 3500);
     }
     pfLista = list; invNrRakna(list);
-    if (!$('sheetLayers').classList.contains('hidden')) renderPunktfilter();
     let shown = 0, noPos = 0; mapPoints = [];
     for (const p of list) {
       if (!pfVisa(p)) continue;
@@ -663,7 +667,8 @@
       shown++;
     }
     pointsLayer.addTo(map);
-    if (!quiet) toast(`${shown} ${invLage ? 'inventeringar' : 'punkter'} i ${PF.do === 'alla' ? 'alla driftområden' : PF.do}` + (noPos ? ` · ${noPos} saknar sektion (öppna dem i listan)` : ''), 4000);
+    pfVisade = shown; if (pfOppen()) renderPunktfilter();
+    if (!quiet && !pfOppen()) toast(`${shown} ${invLage ? 'inventeringar' : 'punkter'} i ${PF.do === 'alla' ? 'alla driftområden' : PF.do}` + (noPos ? ` · ${noPos} saknar sektion (öppna dem i listan)` : ''), 4000);
   }
   map.on('popupopen', ev => {
     const el = ev.popup.getElement();
@@ -1444,6 +1449,52 @@
     const d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     try { await deliver(Report.inventeringExcel(pickRoad, invRader(sel)), `Inventering väg ${pickRoad} ${stamp}.xlsx`); }
     catch (e) { console.error(e); toast('Excel-filen misslyckades: ' + e.message, 5000); }
+  };
+
+  // ---------- Inventeringsrapport: välj väg och typ av arbete (ID-numren är vägens egna) ----------
+  let irVag = null; const irAv = new Set();
+  const vagNrAv = p => String(p.vag || '').split('/')[0].trim();
+  function renderInvRap() {
+    invNrRakna(listCache);
+    const alla = (listCache || []).filter(p => Status.inventering(p.status)), ant = {};
+    alla.forEach(p => { const v = vagNrAv(p); if (v) ant[v] = (ant[v] || 0) + 1; });
+    const vagar = Object.keys(ant).sort(roadSort);
+    if (!vagar.includes(irVag)) irVag = vagar[0] || null;
+    $('irVag').innerHTML = vagar.length ? vagar.map(v => `<button data-v="${esc(v)}" class="${v === irVag ? 'sel' : ''}">${esc(v)}<small>${ant[v]}</small></button>`).join('')
+      : '<p class="hint">Inga inventeringar än. Slå på inventeringsläget med knappnålen och lägg punkter med status Inventering.</p>';
+    $('irVag').querySelectorAll('button').forEach(b => b.onclick = () => { irVag = b.dataset.v; renderInvRap(); });
+    const paVag = alla.filter(p => vagNrAv(p) === irVag), typ = {};
+    paVag.forEach(p => { const k = p.konto || ''; typ[k] = (typ[k] || 0) + 1; });
+    const typer = Object.keys(typ).sort((a, b) => a.localeCompare(b, 'sv'));
+    $('irTyp').innerHTML = typer.map(k => `<button data-k="${esc(k)}" class="${irAv.has(k) ? '' : 'sel'}">${esc(k ? kontoKort(k).namn : 'Utan konto')}<small>${typ[k]}</small></button>`).join('');
+    $('irTyp').querySelectorAll('button').forEach(b => b.onclick = () => { const k = b.dataset.k; irAv.has(k) ? irAv.delete(k) : irAv.add(k); renderInvRap(); });
+    const valda = paVag.filter(p => !irAv.has(p.konto || ''));
+    $('irInfo').textContent = irVag ? `${valda.length} av ${paVag.length} ID på väg ${irVag}. ID-numren är vägens egna (ID 1 = lägst MED), så de stämmer med listan och kartan.` : '';
+    $('irSkapa').disabled = !valda.length;
+    return valda;
+  }
+  $('btnInvRap').onclick = async () => {
+    if (!listCache) { try { listCache = await Ark.lista(); } catch (e) { return toast('Kunde inte hämta listan: ' + e.message, 4000); } }
+    renderInvRap(); $('sheetInvRap').classList.remove('hidden');
+  };
+  // Liten fråga med Ja/Nej i appens stil
+  function fraga(text) {
+    return new Promise(res => {
+      $('fragaText').textContent = text; $('fraga').classList.remove('hidden');
+      const klar = v => { $('fraga').classList.add('hidden'); res(v); };
+      $('fragaJa').onclick = () => klar(true); $('fragaNej').onclick = () => klar(false);
+    });
+  }
+  $('irSkapa').onclick = async () => {
+    const valda = renderInvRap(); if (!valda.length) return;
+    const rader = invRader(valda), d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    busy(true, 'Skapar inventeringsrapport …');
+    try {
+      const blob = await Report.inventering(irVag, rader, { progress: t => $('busyText').textContent = t });
+      busy(false);
+      await deliver(blob, `Inventering väg ${irVag} ${stamp}.pdf`);
+      if (await fraga('Vill du också ha en Excel-fil med samma ID?')) await deliver(Report.inventeringExcel(irVag, rader), `Inventering väg ${irVag} ${stamp}.xlsx`);
+    } catch (e) { console.error(e); busy(false); toast('Rapporten misslyckades: ' + e.message, 5000); }
   };
 
   // ---------- Dagsrapport: alla punkter ett visst datum i ett driftområde ----------

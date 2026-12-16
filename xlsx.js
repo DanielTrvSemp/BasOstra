@@ -1,4 +1,4 @@
-// Liten Excel-skrivare (.xlsx) utan bibliotek: ett blad, fet rubrikrad, tal som tal och länkar som klickbara.
+// Liten Excel-skrivare (.xlsx) utan bibliotek: ett eller flera blad, fet rubrikrad, tal som tal och länkar som klickbara.
 // Filen packas som zip utan komprimering (godkänt i Office Open XML) så att det inte behövs något zip-bibliotek.
 (function (g) {
   'use strict';
@@ -21,33 +21,53 @@
   }
   const x = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
   const kol = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
-  // rader: [[värde, …]], första raden = rubriker. bredder: [tecken, …]. bladnamn max 31 tecken.
-  function bok(bladnamn, rader, bredder) {
-    const lankar = [];
+  // stil 0 = vanlig, 1 = rubrik (vit fet text på lila), 2 = länk, 3 = fet (summarad)
+  const STIL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + '<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><u/><sz val="11"/><color rgb="FF1D5FB4"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+    + '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF7C3AED"/><bgColor indexed="64"/></patternFill></fill></fills>'
+    + '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+    + '<cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs></styleSheet>';
+  // Ett blad: rader = [[värde, …]] (första raden = rubriker), bredder = [tecken, …], fetaRader = radnummer (0-baserade) i fet stil
+  function bladXml(rader, bredder, fetaRader) {
+    const lankar = [], fet = new Set(fetaRader || []);
     const rows = rader.map((r, ri) => `<row r="${ri + 1}">` + r.map((v, ci) => {
-      const ref = kol(ci) + (ri + 1), st = ri === 0 ? ' s="1"' : '';
+      const ref = kol(ci) + (ri + 1), st = ri === 0 ? ' s="1"' : fet.has(ri) ? ' s="3"' : '';
       if (v == null || v === '') return `<c r="${ref}"${st}/>`;
       if (typeof v === 'number' && isFinite(v)) return `<c r="${ref}"${st}><v>${v}</v></c>`;
-      if (ri > 0 && /^https?:\/\//.test(v)) lankar.push([ref, v]);
-      return `<c r="${ref}" t="inlineStr"${ri > 0 && /^https?:\/\//.test(v) ? ' s="2"' : st}><is><t xml:space="preserve">${x(v)}</t></is></c>`;
+      const lank = ri > 0 && /^https?:\/\//.test(v);
+      if (lank) lankar.push([ref, v]);
+      return `<c r="${ref}" t="inlineStr"${lank ? ' s="2"' : st}><is><t xml:space="preserve">${x(v)}</t></is></c>`;
     }).join('') + '</row>').join('');
     const cols = bredder ? '<cols>' + bredder.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols>' : '';
-    const sist = kol((rader[0] || []).length - 1) + Math.max(rader.length, 1);
-    const blad = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`
-      + `<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols}<sheetData>${rows}</sheetData>`
-      + `<autoFilter ref="A1:${sist}"/>` + (lankar.length ? '<hyperlinks>' + lankar.map(([ref], i) => `<hyperlink ref="${ref}" r:id="rId${i + 1}"/>`).join('') + '</hyperlinks>' : '') + '</worksheet>';
-    const bladRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`
-      + lankar.map(([, url], i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(url)}" TargetMode="External"/>`).join('') + '</Relationships>';
-    const namn = x(String(bladnamn || 'Blad1').replace(/[\\/?*[\]:]/g, ' ').slice(0, 31));
-    return zip([
-      ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+    const sistaKol = kol(Math.max((rader[0] || []).length, 1) - 1), sistaRad = Math.max(rader.length, 1);
+    return {
+      sistaKol, sistaRad,
+      xml: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`
+        + `<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols}<sheetData>${rows}</sheetData>`
+        + `<autoFilter ref="A1:${sistaKol}${sistaRad}"/>` + (lankar.length ? '<hyperlinks>' + lankar.map(([ref], i) => `<hyperlink ref="${ref}" r:id="rId${i + 1}"/>`).join('') + '</hyperlinks>' : '') + '</worksheet>',
+      rels: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        + lankar.map(([, url], i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${x(url)}" TargetMode="External"/>`).join('') + '</Relationships>'
+    };
+  }
+  // bok([{ namn, rader, bredder, feta }, …]) – eller bok(namn, rader, bredder) för ett blad
+  function bok(blad, rader, bredder) {
+    if (!Array.isArray(blad)) blad = [{ namn: blad, rader, bredder }];
+    const delar = blad.map((b, i) => ({ ...bladXml(b.rader, b.bredder, b.feta), namn: x(String(b.namn || 'Blad' + (i + 1)).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31)) }));
+    const filer = [
+      ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        + delar.map((d, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')
+        + '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
       ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
-      ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${namn}" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'${namn.replace(/'/g, "''")}'!$A$1:$${sist.replace(/\d+$/, '')}$${Math.max(rader.length, 1)}</definedName></definedNames></workbook>`],
-      ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
-      ['xl/worksheets/_rels/sheet1.xml.rels', bladRels],
-      ['xl/worksheets/sheet1.xml', blad],
-      ['xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><u/><sz val="11"/><color rgb="FF1D5FB4"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF7C3AED"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs></styleSheet>']
-    ]);
+      ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+        + delar.map((d, i) => `<sheet name="${d.namn}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets><definedNames>'
+        + delar.map((d, i) => `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${d.namn.replace(/'/g, "''")}'!$A$1:$${d.sistaKol}$${d.sistaRad}</definedName>`).join('') + '</definedNames></workbook>'],
+      ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        + delar.map((d, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')
+        + `<Relationship Id="rId${delar.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+      ['xl/styles.xml', STIL]
+    ];
+    delar.forEach((d, i) => { filer.push([`xl/worksheets/_rels/sheet${i + 1}.xml.rels`, d.rels], [`xl/worksheets/sheet${i + 1}.xml`, d.xml]); });
+    return zip(filer);
   }
   g.Xlsx = { bok };
 })(window);

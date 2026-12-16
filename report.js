@@ -355,11 +355,27 @@
 
   // Inventering: en rapport per väg. rows har nr (ID), langd och forslag från appen.
   const inventering = (road, rows, opts) => { const r = String(road).split('/')[0].trim(); return make(r, rows.map(p => ({ ...p, vag: r })), { ...(opts || {}), inv: true }); };
+  // Excel: flik 1 Sammanställning (meter och antal per typ och sida), flik 2 Alla ID (en rad per ID)
   function inventeringExcel(road, rows) {
+    const r = String(road).split('/')[0].trim(), sum = {};
+    rows.forEach(p => {
+      const k = (p.konto || 'Utan konto') + '\u0001' + (p.sida || '–'), o = sum[k] = sum[k] || { n: 0, m: 0, id: [] };
+      o.n++; o.m += p.langd || 0; o.id.push(p.nr);
+    });
+    const sRad = [['Väg', 'Typ / konto', 'Sida', 'Antal ID', 'Meter', 'ID']];
+    let tn = 0, tm = 0;
+    Object.keys(sum).sort((a, b) => a.localeCompare(b, 'sv')).forEach(k => {
+      const [typ, sida] = k.split('\u0001'), o = sum[k]; tn += o.n; tm += o.m;
+      sRad.push([r, typ, sida, o.n, o.m || null, o.id.sort((a, b) => a - b).join(', ')]);
+    });
+    sRad.push([], ['Totalt', '', '', tn, tm || null, '']);
     const rub = ['ID', 'Väg', 'Sida', 'Från (MED)', 'Till (MED)', 'Längd (m)', 'Typ / konto', 'Vad', 'Förslag till åtgärd', 'Status', 'Driftområde', 'Inlagd', 'Inlagd av', 'Gatuvy', 'Punkt-ID'];
-    const rader = [rub].concat(rows.map(p => [p.nr ?? '', String(p.vag || road), p.sida || '', num(p.med), num(p.till), p.langd ?? null, p.konto || '', p.vad || '', p.forslag || '',
+    const aRad = [rub].concat(rows.map(p => [p.nr ?? '', r, p.sida || '', num(p.med), num(p.till), p.langd ?? null, p.konto || '', p.vad || '', p.forslag || '',
       Status.norm(p.status), p.do || '', p.inlagd || '', p.av || '', p.gatuvy || '', p.id || '']));
-    return Xlsx.bok(`Inventering väg ${road}`, rader, [6, 8, 6, 11, 11, 10, 40, 40, 44, 14, 12, 17, 18, 22, 11]);
+    return Xlsx.bok([
+      { namn: 'Sammanställning', rader: sRad, bredder: [8, 46, 7, 10, 10, 30], feta: [sRad.length - 1] },
+      { namn: 'Alla ID', rader: aRad, bredder: [6, 8, 6, 11, 11, 10, 40, 40, 44, 14, 12, 17, 18, 22, 11] }
+    ]);
   }
   g.Report = { make, mapImage, inventering, inventeringExcel };
 })(window);
