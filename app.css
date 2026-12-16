@@ -379,7 +379,18 @@ label.noimg { height: 110px; font-size: 18px; font-weight: 700; color: var(--blu
 .gv-bar { display: flex; align-items: center; gap: 10px; padding: 10px 12px calc(10px + var(--sb)); background: #fff; }
 .gv-bar span { flex: 1; font-size: 13px; color: var(--muted); min-width: 0; }
 .gv-bar .primary { flex: none; width: auto; padding: 12px 18px; }
-.fab-gubbe { display: flex; align-items: center; justify-content: center; }
+.fab-gubbe { display: flex; align-items: center; justify-content: center; color: var(--blue); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.gubbe-figur { position: fixed; left: 0; top: 0; z-index: 1500; pointer-events: none; width: 0; height: 0; }
+.gubbe-figur svg { position: absolute; left: -17px; top: -49px; width: 34px; height: 45px; color: var(--blue);
+  filter: drop-shadow(0 3px 4px rgba(0,0,0,.45)); overflow: visible; }
+.gubbe-figur svg circle, .gubbe-figur svg path { stroke: #fff; stroke-width: 1.6; paint-order: stroke; }
+.gubbe-figur::after { content: ''; position: absolute; left: -7px; top: -3px; width: 14px; height: 6px; border-radius: 50%; background: rgba(0,0,0,.35); }
+.gubbe-figur.pa-vag::after { background: #f59e0b; box-shadow: 0 0 0 2px #fff; }
+.gubbe-bubbla { position: fixed; left: 0; top: 0; z-index: 1501; pointer-events: none; }
+.gubbe-bubbla { white-space: nowrap; font-weight: 700; font-size: 14px; color: #fff; background: #111827; padding: 5px 10px; border-radius: 999px;
+  translate: -50% -100%; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.gubbe-bubbla::after { content: ''; position: absolute; left: 50%; bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: #111827; }
+.gubbe-drar, .gubbe-drar * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
 .fab-gubbe.on { background: var(--blue); color: #fff; }
 .gubbe-lage #map, .gubbe-lage #map .leaflet-interactive { cursor: crosshair; }
 .sok-eller { text-align: center; font-size: 13px; color: var(--muted); margin: -2px 0; }

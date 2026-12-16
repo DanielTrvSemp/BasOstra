@@ -1692,10 +1692,96 @@
   let gubbeLage = false;
   function gubbe(on) {
     gubbeLage = on; $('btnGubbe').classList.toggle('on', on); document.body.classList.toggle('gubbe-lage', on);
-    if (on) toast('Tryck på vägen där du vill titta', 3500);
+    if (on) toast('Tryck på vägen – eller håll in gubben och dra ut den på kartan', 3500);
   }
-  $('btnGubbe').onclick = () => gubbe(!gubbeLage);
-  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && gubbeLage) gubbe(false); });
+  // Ett kort tryck på gubben: tryck sedan på vägen. Håll in (eller dra) för att lyfta ut gubben över kartan.
+  const gbKnapp = $('btnGubbe');
+  let gd = null, gbDrog = false, gbFigur = null, gbBubbla = null, gbLjus = null;
+  gbKnapp.onclick = () => { if (gbDrog) return; gubbe(!gubbeLage); };   // klicket som kommer direkt efter en dragning räknas inte
+  gbKnapp.oncontextmenu = ev => ev.preventDefault();
+  document.addEventListener('keydown', ev => {
+    if (ev.key !== 'Escape') return;
+    if (gd) gbStopp(); else if (gubbeLage) gubbe(false);
+  });
+  const vibrera = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+  function gbLyft() {
+    if (!gd || gd.aktiv) return;
+    clearTimeout(gd.t); gd.aktiv = true;
+    if (gubbeLage) gubbe(false);
+    document.body.classList.add('gubbe-drar');
+    gbFigur = document.createElement('div'); gbFigur.className = 'gubbe-figur';
+    gbFigur.innerHTML = gbKnapp.querySelector('svg').outerHTML;
+    gbBubbla = document.createElement('div'); gbBubbla.className = 'gubbe-bubbla hidden';
+    document.body.append(gbFigur, gbBubbla);
+    vibrera(12);
+    gbFlytta();
+    const loop = () => { if (!gd || !gd.aktiv) return; gbKant(); gd.raf = requestAnimationFrame(loop); };
+    gd.raf = requestAnimationFrame(loop);
+  }
+  // Nära kartans kant flyttar sig kartan, så att man kan dra gubben längre bort
+  function gbKant() {
+    const r = $('map').getBoundingClientRect(), hx = gd.x, hy = gd.y - gd.lyft, z = 40;
+    const v = (a, lo, hi) => a < lo + z ? -Math.ceil((lo + z - a) / 4) : a > hi - z ? Math.ceil((a - (hi - z)) / 4) : 0;
+    const vx = Math.max(-12, Math.min(12, v(hx, r.left, r.right))), vy = Math.max(-12, Math.min(12, v(hy, r.top + 60, r.bottom)));
+    if (vx || vy) { map.panBy([vx, vy], { animate: false }); gbFlytta(); }
+  }
+  function gbFlytta() {
+    const r = $('map').getBoundingClientRect(), hx = gd.x, hy = gd.y - gd.lyft;
+    const ll = map.containerPointToLatLng([hx - r.left, hy - r.top]);
+    const [E, N] = Sweref.toSweref(ll.lat, ll.lng), mpp = mPerPx(map);
+    let q = null;
+    // Magnet: gubben följer vägen som lyser tills man drar tydligt bort från den (drygt 1 cm)
+    if (gd.R) { q = Engine.nearestOn(gd.R, E, N); if (!q || q.d > gd.slapp * mpp) q = null; }
+    if (!q) q = Engine.locate(E, N, { maxD: Math.max(8, gd.fang * mpp) }).hit;
+    const R = q ? q.road : null;
+    if (R !== gd.R) {
+      gd.R = R;
+      if (gbLjus) { gbLjus.remove(); gbLjus = null; }
+      if (R) { gbLjus = L.polyline(Engine.latlngs(R), { color: '#fbbf24', weight: 11, opacity: 0.6, interactive: false, lineCap: 'round' }).addTo(map); vibrera(8); }
+    }
+    gd.q = q;
+    let fx = hx, fy = hy;
+    if (q) {
+      const p = map.latLngToContainerPoint(Sweref.toWgs(q.E, q.N));
+      fx = r.left + p.x; fy = r.top + p.y;
+      gbBubbla.textContent = `${q.name} · ${fmtM(q.med)}`;
+    }
+    gbBubbla.classList.toggle('hidden', !q);
+    gbFigur.classList.toggle('pa-vag', !!q);
+    gbFigur.style.transform = `translate(${fx}px, ${fy}px)`;
+    gbBubbla.style.transform = `translate(${fx}px, ${fy - 56}px)`;
+  }
+  function gbStopp() {
+    if (!gd) return;
+    clearTimeout(gd.t); cancelAnimationFrame(gd.raf);
+    if (gd.aktiv) { gbDrog = true; setTimeout(() => { gbDrog = false; }, 0); }
+    gd = null;
+    document.body.classList.remove('gubbe-drar');
+    [gbFigur, gbBubbla].forEach(e => e && e.remove()); gbFigur = gbBubbla = null;
+    if (gbLjus) { gbLjus.remove(); gbLjus = null; }
+  }
+  gbKnapp.addEventListener('pointerdown', ev => {
+    if (ev.button > 0 || gd) return;
+    const touch = ev.pointerType !== 'mouse';
+    gd = { id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, x: ev.clientX, y: ev.clientY, lyft: touch ? 56 : 0, fang: touch ? 32 : 24, slapp: touch ? 70 : 55, aktiv: false, R: null, q: null };
+    gd.t = setTimeout(gbLyft, 300);
+    try { gbKnapp.setPointerCapture(ev.pointerId); } catch (e) {}
+  });
+  gbKnapp.addEventListener('pointermove', ev => {
+    if (!gd || ev.pointerId !== gd.id) return;
+    gd.x = ev.clientX; gd.y = ev.clientY;
+    if (!gd.aktiv && Math.hypot(gd.x - gd.x0, gd.y - gd.y0) > 8) gbLyft();
+    if (gd.aktiv) gbFlytta();
+  });
+  gbKnapp.addEventListener('pointerup', ev => {
+    if (!gd || ev.pointerId !== gd.id) return;
+    if (!gd.aktiv) { clearTimeout(gd.t); gd = null; return; }   // kort tryck: click sköter det
+    const q = gd.q; gbStopp();
+    if (!q) return toast('Släpp gubben på en statlig väg', 3000);
+    const [lat, lon] = Sweref.toWgs(q.E, q.N);
+    oppnaGv({ lat, lon, heading: q.bearing, vag: q.name });
+  });
+  gbKnapp.addEventListener('pointercancel', gbStopp);
   map.on('click', ev => {
     if (!gubbeLage) return;
     gubbe(false);
