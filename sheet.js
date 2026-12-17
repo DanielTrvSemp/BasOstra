@@ -93,8 +93,10 @@
   }
   async function lista() {
     const j = await get('lista'); if (j.flikar) LS.set('flikar', j.flikar);
-    LS.set('listaCache', { t: Date.now(), punkter: j.punkter });
-    return j.punkter;
+    // rader där bara ID står kvar (innehållet raderat i arket) är inga punkter
+    const punkter = (j.punkter || []).filter(p => ['vag', 'vad', 'med', 'till', 'konto', 'bilder'].some(k => String(p[k] == null ? '' : p[k]).trim()));
+    LS.set('listaCache', { t: Date.now(), punkter });
+    return punkter;
   }
   const BEHOV = 7; // lägsta skriptversion som appen behöver
   // Varför fungerar inte listan? Svarar arket alls, och i så fall med rätt skriptversion?
