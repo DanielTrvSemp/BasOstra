@@ -389,6 +389,8 @@ label.noimg { height: 110px; font-size: 18px; font-weight: 700; color: var(--blu
 .gubbe-bubbla { position: fixed; left: 0; top: 0; z-index: 1501; pointer-events: none; }
 .gubbe-bubbla { white-space: nowrap; font-weight: 700; font-size: 14px; color: #fff; background: #111827; padding: 5px 10px; border-radius: 999px;
   translate: -50% -100%; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.gubbe-bubbla.ledig { background: rgba(17,24,39,.72); font-weight: 600; }
+.gubbe-bubbla.ledig::after { border-top-color: rgba(17,24,39,.72); }
 .gubbe-bubbla::after { content: ''; position: absolute; left: 50%; bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: #111827; }
 .gubbe-drar, .gubbe-drar * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
 .fab-gubbe.on { background: var(--blue); color: #fff; }

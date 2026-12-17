@@ -74,7 +74,7 @@
     const k = { enkel: false, stang() {}, info: () => null };
     if (!nyckel()) { box.innerHTML = ejPaslagen; return k; }
     if (o.inbaddad) { k.enkel = true; inbaddad(box, o); k.stang = () => { box.innerHTML = ''; }; return k; }   // gratis visning av en sparad vy
-    let stangd = false, pano = null, senast = null, ram = 0;
+    let stangd = false, pano = null, senast = null, ram = 0, sokt = false, hopp = null;
     const tillEnkel = () => {
       if (stangd) return;
       if (pano) try { g.google.maps.event.clearInstanceListeners(pano); } catch (e) {}
@@ -102,11 +102,13 @@
       });
       const upd = () => {
         ram = 0;
+        if (pano && typeof pano.getStatus === 'function' && pano.getStatus() !== 'OK') return;   // ingen bild här (än)
         const p = pano && pano.getPosition(); if (!p) return;
         const pov = pano.getPov() || {}, lat = p.lat(), lon = p.lng(), h = pov.heading || 0;
         const hit = sektion(lat, lon, o.vag);
         senast = { lat, lon, heading: h, pitch: pov.pitch || 0, zoom: typeof pano.getZoom === 'function' ? pano.getZoom() : 0.6,
           pano: typeof pano.getPano === 'function' ? pano.getPano() : null, hit, sida: hit ? sidaAv(h, hit.bearing) : null };
+        if (hopp && senast.pano === hopp.pano) senast.hopp = hopp.m;
         sek.classList.remove('hidden');
         sek.innerHTML = hit
           ? `<span class="shield sm ${hit.cls}">${esc(hit.name)}</span><span class="gv-sek-t"><b>${fmtM(hit.med)}</b><small>${hit.d > 25 ? Math.round(hit.d) + ' m från vägen · ' : ''}${riktning(h, hit.bearing)}</small></span>`
@@ -117,10 +119,20 @@
       pano.addListener('position_changed', snart);
       pano.addListener('pov_changed', snart);
       pano.addListener('zoom_changed', snart);
-      pano.addListener('status_changed', () => {
+      pano.addListener('status_changed', async () => {
         const ok = pano && pano.getStatus() === 'OK';
         div.style.visibility = ok ? '' : 'hidden';
-        if (!ok) { sek.classList.add('hidden'); laddar.textContent = 'Google har ingen gatubild inom 50 m härifrån.'; senast = null; o.onInfo && o.onInfo(null, 'Ingen gatubild här'); }
+        if (ok) return;
+        sek.classList.add('hidden'); senast = null;
+        // Ingen gatubild inom 50 m (vanligt på mindre vägar): hoppa till närmaste inom 400 m
+        if (!sokt && !o.pano) {
+          sokt = true; laddar.textContent = 'Letar efter närmaste gatubild …'; o.onInfo && o.onInfo(null, 'Letar efter närmaste gatubild …');
+          const n = await narmaste(maps, o.lat, o.lon, 400);
+          if (stangd || !pano) return;
+          if (n) { hopp = n; pano.setPano(n.pano); return; }
+        }
+        laddar.textContent = `Google har ingen gatubild inom ${sokt ? 400 : 50} m härifrån.`;
+        o.onInfo && o.onInfo(null, 'Ingen gatubild här – Google har inte fotograferat den här delen av vägen. Prova en bit bort.');
       });
     } catch (e) {
       console.warn('gatuvy', e);
@@ -129,6 +141,17 @@
     return k;
   }
 
+  // Närmaste gatubild inom radie m: { pano, m } eller null
+  async function narmaste(maps, lat, lon, radie) {
+    try {
+      const { StreetViewService } = await maps.importLibrary('streetView');
+      const r = await new StreetViewService().getPanorama({ location: { lat, lng: lon }, radius: radie, preference: 'nearest', sources: ['outdoor'] });
+      const d = r && r.data && r.data.location; if (!d || !d.pano) return null;
+      const ll = d.latLng, la = ll ? ll.lat() : lat, lo = ll ? ll.lng() : lon;
+      const m = Math.round(Math.hypot((la - lat) * 111320, (lo - lon) * 111320 * Math.cos(lat * Math.PI / 180)));
+      return { pano: d.pano, m };
+    } catch (e) { return null; }
+  }
   // Adress → position. Bara latitud och longitud används (Googles villkor i EES), adressen visas inte.
   async function adress(text) {
     const maps = await ladda();

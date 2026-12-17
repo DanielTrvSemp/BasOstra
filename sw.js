@@ -1,5 +1,5 @@
 // Offline-stöd: appen och vägdatan sparas i telefonen, kartrutor sparas när de visas.
-const VERSION = 'bas-ostra-ark-v30';
+const VERSION = 'bas-ostra-ark-v31';
 const TILES = 'bas-ostra-tiles';
 const MAX_TILES = 6000;
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'sheet.js', 'report.js', 'jspdf.umd.min.js', 'engine.js', 'render.js', 'status.js', 'sbv.js', 'xlsx.js', 'gatuvy.js', 'sweref.js', 'roads.js', 'do.js',

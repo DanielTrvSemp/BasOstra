@@ -1934,7 +1934,8 @@
     const box = $('gvBox'); box.replaceChildren();
     gvStor = await Gatuvy.visa(box, { ...o, onInfo: (i, notis) => {
       if (notis) $('gvInfo').textContent = notis;
-      else if (i) $('gvInfo').textContent = i.hit ? 'Punkten hamnar där bilden är tagen.' : 'Ingen statlig väg här – gå närmare vägen.';
+      else if (i) $('gvInfo').textContent = (i.hopp ? `Ingen gatubild just där – det här är närmaste, ${fmtM(i.hopp)} bort. ` : '')
+        + (i.hit ? 'Punkten hamnar där bilden är tagen.' : 'Ingen statlig väg här – gå närmare vägen.');
     } });
   }
   function stangGv() { if (gvStor) gvStor.stang(); gvStor = null; $('sheetGv').classList.add('hidden'); }
@@ -1986,12 +1987,21 @@
   }
   // Nära kartans kant flyttar sig kartan, så att man kan dra gubben längre bort
   function gbKant() {
+    if (!gd.ute) return;   // medan man håller kvar fingret på knappen står kartan still
     const r = $('map').getBoundingClientRect(), hx = gd.x, hy = gd.y - gd.lyft, z = 40;
     const v = (a, lo, hi) => a < lo + z ? -Math.ceil((lo + z - a) / 4) : a > hi - z ? Math.ceil((a - (hi - z)) / 4) : 0;
     const vx = Math.max(-12, Math.min(12, v(hx, r.left, r.right))), vy = Math.max(-12, Math.min(12, v(hy, r.top + 60, r.bottom)));
     if (vx || vy) { map.panBy([vx, vy], { animate: false }); gbFlytta(); }
   }
+  // Närmaste väg vid en punkt på skärmen, inom rad px
+  function gbVagVid(x, y, rad) {
+    const r = $('map').getBoundingClientRect();
+    if (x < r.left || x > r.right || y < r.top || y > r.bottom) return null;
+    const ll = map.containerPointToLatLng([x - r.left, y - r.top]), [E, N] = Sweref.toSweref(ll.lat, ll.lng);
+    return Engine.locate(E, N, { maxD: Math.max(8, rad * mPerPx(map)) }).hit;
+  }
   function gbFlytta() {
+    if (!gd.ute && Math.hypot(gd.x - gd.x0, gd.y - gd.y0) > 44) gd.ute = true;
     const r = $('map').getBoundingClientRect(), hx = gd.x, hy = gd.y - gd.lyft;
     const ll = map.containerPointToLatLng([hx - r.left, hy - r.top]);
     const [E, N] = Sweref.toSweref(ll.lat, ll.lng), mpp = mPerPx(map);
@@ -1999,6 +2009,7 @@
     // Magnet: gubben följer vägen som lyser tills man drar tydligt bort från den (drygt 1 cm)
     if (gd.R) { q = Engine.nearestOn(gd.R, E, N); if (!q || q.d > gd.slapp * mpp) q = null; }
     if (!q) q = Engine.locate(E, N, { maxD: Math.max(8, gd.fang * mpp) }).hit;
+    if (!q && gd.lyft) q = gbVagVid(gd.x, gd.y, gd.fang);   // fingret på vägen i stället för gubben
     const R = q ? q.road : null;
     if (R !== gd.R) {
       gd.R = R;
@@ -2011,8 +2022,9 @@
       const p = map.latLngToContainerPoint(Sweref.toWgs(q.E, q.N));
       fx = r.left + p.x; fy = r.top + p.y;
       gbBubbla.textContent = `${q.name} · ${fmtM(q.med)}`;
-    }
-    gbBubbla.classList.toggle('hidden', !q);
+    } else if (gd.ute) gbBubbla.textContent = 'Dra till en väg';
+    gbBubbla.classList.toggle('hidden', !q && !gd.ute);
+    gbBubbla.classList.toggle('ledig', !q);
     gbFigur.classList.toggle('pa-vag', !!q);
     gbFigur.style.transform = `translate(${fx}px, ${fy}px)`;
     gbBubbla.style.transform = `translate(${fx}px, ${fy - 56}px)`;
@@ -2037,8 +2049,11 @@
     if (gd.aktiv) gbFlytta();
   }
   function gbSlapp() {
-    const q = gd.q; gbStopp();
-    if (!q) return toast('Släpp gubben på en statlig väg', 3000);
+    let q = gd.q; const ute = gd.ute;
+    if (!q && ute) q = gbVagVid(gd.x, gd.y - gd.lyft, 90) || (gd.lyft ? gbVagVid(gd.x, gd.y, 90) : null);
+    gbStopp();
+    if (!q) return toast(ute ? 'Ingen statlig väg där. Dra gubben till en väg – vägen lyser gult när gubben sitter fast.'
+      : 'Håll in gubben och dra ut den till en väg – eller tryck kort och sedan på vägen.', 4500);
     const [lat, lon] = Sweref.toWgs(q.E, q.N);
     oppnaGv({ lat, lon, heading: q.bearing, vag: q.name });
   }
@@ -2071,7 +2086,11 @@
     if (!gd.aktiv) { clearTimeout(gd.t); gd = null; gubbe(!gubbeLage); return; }   // kort tryck: tryck sedan på vägen
     gbSlapp();
   }, { passive: false });
-  gbKnapp.addEventListener('touchcancel', () => { if (gd && gd.id === 'touch') gbStopp(); });
+  gbKnapp.addEventListener('touchcancel', () => {
+    if (!gd || gd.id !== 'touch') return;
+    const aktiv = gd.aktiv; gbStopp();
+    if (aktiv) { gubbe(true); toast('Telefonen avbröt dragningen. Tryck på vägen där du vill se gatuvyn.', 4500); }
+  });
   map.on('click', ev => {
     if (!gubbeLage) return;
     gubbe(false);
