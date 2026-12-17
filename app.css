@@ -450,3 +450,17 @@ label.noimg { height: 110px; font-size: 18px; font-weight: 700; color: var(--blu
 .fraga-ruta { background: #fff; border-radius: 16px; padding: 18px; max-width: 360px; width: 100%; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
 .fraga-ruta p { margin: 0 0 14px; font-size: 16px; font-weight: 600; }
 .fraga-knappar { display: flex; gap: 10px; } .fraga-knappar > * { flex: 1; }
+/* Steg 1 (version 29): kartrutan med flikar och inventering som eget läge */
+.seg-flik { display: flex; background: #eef0f3; border-radius: 11px; padding: 3px; gap: 3px; }
+.seg-flik button { flex: 1; border: none; background: none; border-radius: 9px; padding: 8px 0; font-size: 14px; font-weight: 600; color: #64748b; }
+.seg-flik button.sel { background: #fff; color: #111827; box-shadow: 0 1px 3px rgba(15,23,42,.12); }
+.flik { display: flex; flex-direction: column; gap: 10px; }
+.inv-rad { display: flex; align-items: center; gap: 10px; text-align: left; border: none; border-radius: 12px; padding: 12px 14px; background: #f1effd; color: #3c3489; }
+.inv-rad span { flex: 1; display: flex; flex-direction: column; gap: 2px; } .inv-rad b { font-size: 15px; } .inv-rad small { font-size: 12px; color: #534ab7; }
+.inv-rad i { font-style: normal; font-size: 22px; color: #7f77dd; }
+.inv-rad.pa { background: #534ab7; color: #fff; } .inv-rad.pa small, .inv-rad.pa i { color: #e4e1fb; }
+.inv-bar { display: flex; align-items: center; gap: 10px; margin: 8px -4px -2px; padding: 7px 8px 7px 12px; border-radius: 12px; background: #eeedfe; color: #26215c; }
+.inv-bar .inv-t { flex: 1; display: flex; flex-direction: column; line-height: 1.2; } .inv-bar .inv-t b { font-size: 14px; } .inv-bar .inv-t small { font-size: 12px; color: #534ab7; font-weight: 600; }
+.inv-bar button { border: none; background: #534ab7; color: #fff; border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 700; width: auto; height: auto; }
+body.inv-lage { --blue: #534ab7; }
+body.inv-lage #hud { box-shadow: 0 0 0 2px #7f77dd, 0 2px 12px rgba(0,0,0,.15); }

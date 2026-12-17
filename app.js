@@ -500,13 +500,20 @@
     chips('lgRoads', [['nummer', 'Vägnummer'], ['klass', 'Vägklass'], ['slitlager', 'Belagd / grus'], ['av', 'Av']], LAGER.vagar, v => { LAGER.vagar = v; renderLayers(); applyRoads(); });
     chips('lgDo', [['pa', 'Visa'], ['av', 'Dölj']], LAGER.granser, v => { LAGER.granser = v; Ark.LS.set('lgGranser', v); renderLayers(); applyGranser(); });
     chips('lgBg', [['ren', 'Ren karta'], ['osm', 'Detaljerad (OpenStreetMap)']], bakgrund, v => { setBakgrund(v); renderLayers(); });
-    $('btnLayers').classList.toggle('on', LAGER.mitt !== 'av');
   }
-  $('btnLayers').onclick = () => { $('sheetLayers').classList.remove('hidden'); renderLayers(); renderLegend(); };
+  // Kartrutan (knappnålen): flikarna Punkter och Kartlager
+  let kartFlik = 'punkter';
+  function visaFlik(f) {
+    kartFlik = f;
+    $('kartFlikar').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.f === f));
+    $('flikPunkter').classList.toggle('hidden', f !== 'punkter'); $('flikLager').classList.toggle('hidden', f !== 'lager');
+    if (f === 'lager') { renderLayers(); renderLegend(); } else renderPunktfilter();
+  }
+  $('kartFlikar').querySelectorAll('button').forEach(b => b.onclick = () => visaFlik(b.dataset.f));
   // Knappnålen öppnar listan med punkterna: visa/dölj, inventeringsläge, driftområde, status och arbete
   const pfOppen = () => !$('sheetPunkter').classList.contains('hidden');
   async function oppnaPunkter() {
-    $('sheetPunkter').classList.remove('hidden'); renderPunktfilter();
+    $('sheetPunkter').classList.remove('hidden'); visaFlik(kartFlik);
     if (!pfLista && Ark.conn()) { try { pfLista = await Ark.lista(); invNrRakna(pfLista); renderPunktfilter(); } catch (e) {} }
   }
   // ---------- Punktfiltret i Kartlager: driftområde, status och arbetsträdet ----------
@@ -563,8 +570,8 @@
     $('lgPa').innerHTML = `<span class="pa-txt"><b>${pa ? 'Punkterna visas' : 'Punkterna är släckta'}</b><small>${pa ? (pfVisade != null ? `${pfVisade} ${invLage ? 'inventeringar' : 'punkter'} på kartan med valen nedan` : 'Hämtar …') : 'Tryck för att tända'}</small></span><span class="pa-sw"><i></i></span>`;
     $('lgPa').onclick = async () => { setPunkter(pa ? 'av' : 'pa'); renderPunktfilter(); await applyPoints(true); renderPunktfilter(); };
     $('lgInv').classList.toggle('pa', invLage);
-    $('lgInv').innerHTML = invLage ? '<b>Inventeringsläge på</b><small>Kartan, listan och rapporterna visar bara inventeringar. Tryck för att stänga av.</small>'
-      : '<b>Inventeringsläge</b><small>Visa bara inventeringar – i kartan, listan och rapporterna</small>';
+    $('lgInv').innerHTML = invLage ? '<span><b>Avsluta inventering</b><small>Tillbaka till vanliga punkter</small></span><i>›</i>'
+      : '<span><b>Starta inventering</b><small>Eget läge med ID, förslag till åtgärd och inventeringsrapport</small></span><i>›</i>';
     chips('lgPDo', [['alla', 'Alla']].concat(Engine.DO_LIST().map(d => [d, d])), PF.do, v => { PF.do = v; sparaPF(); pfUppdatera(); });
     const lista = pfLista || listCache || [];
     const st = $('lgPStatus');
@@ -599,17 +606,30 @@
     invLage = on; Ark.LS.set('invLage', on);
     document.body.classList.toggle('inv-lage', on);
     $('invBar').classList.toggle('hidden', !on);
+    $('btnNew').textContent = on ? '📷 Ny inventering' : '📷 Ny punkt';
+    if (on) $('sheetPunkter').classList.add('hidden');   // man går in i läget: tillbaka till kartan
+    toast(on ? 'Inventering – bara inventeringar syns. Avsluta uppe till höger.' : 'Inventeringen avslutad', 3000);
+    invSum();
     if (on && LAGER.punkter === 'av') setPunkter('pa');
     renderLayers(); if (pfOppen()) renderPunktfilter();
     if (listCache && !$('sheetList').classList.contains('hidden')) {
       if (on) listDo = 'Alla'; else if (listDo === 'Alla') listDo = myDo();
       renderDoChips(); renderRoads(); showStep(1);
     }
-    if (Ark.conn()) await applyPoints(); else toast(on ? 'Inventeringsläge på' : 'Inventeringsläge av', 2000);
+    if (Ark.conn()) await applyPoints(true);
+  }
+  // Raden överst i inventeringsläget: antal ID och meter på vägen man är på
+  function invSum() {
+    if (!invLage) return;
+    const lista = pfLista || listCache || [], vag = curName ? String(curName) : null;
+    const inv = lista.filter(p => Status.inventering(p.status) && (!vag || String(p.vag || '').split('/')[0] === vag));
+    const m = inv.reduce((a, p) => a + (medOf(p.till) != null && medOf(p.med) != null ? Math.abs(medOf(p.till) - medOf(p.med)) : 0), 0);
+    $('invSum').textContent = (vag ? `Väg ${vag} · ` : '') + `${inv.length} ID` + (m ? ` · ${fmtM(m)}` : '');
   }
   $('lgInv').onclick = () => satInvLage(!invLage);
   $('invBarAv').onclick = () => satInvLage(false);
   document.body.classList.toggle('inv-lage', invLage); $('invBar').classList.toggle('hidden', !invLage);
+  if (invLage) $('btnNew').textContent = '📷 Ny inventering';
   applyRoads(); applyGranser(); renderLayers();
 
   // Punkter från listan på kartan (position räknas fram från väg + MED), filtrerade på driftområde
@@ -667,7 +687,7 @@
       shown++;
     }
     pointsLayer.addTo(map);
-    pfVisade = shown; if (pfOppen()) renderPunktfilter();
+    pfVisade = shown; if (pfOppen()) renderPunktfilter(); invSum();
     if (!quiet && !pfOppen()) toast(`${shown} ${invLage ? 'inventeringar' : 'punkter'} i ${PF.do === 'alla' ? 'alla driftområden' : PF.do}` + (noPos ? ` · ${noPos} saknar sektion (öppna dem i listan)` : ''), 4000);
   }
   map.on('popupopen', ev => {
@@ -709,7 +729,7 @@
     setShield($('hudShield'), hit);
     $('hud').classList.toggle('far', !hit);
     if (hit) {
-      if (hit.name !== curName) { curName = hit.name; lastMed = null; dirHist = []; dirText = ''; }
+      if (hit.name !== curName) { curName = hit.name; lastMed = null; dirHist = []; dirText = ''; invSum(); }
       if (lastMed != null) {
         const d = hit.med - lastMed;
         if (Math.abs(d) >= 4) { dirHist.push(Math.sign(d)); if (dirHist.length > 3) dirHist.shift(); lastMed = hit.med; }
@@ -966,7 +986,7 @@
     el.querySelectorAll('button').forEach(b => b.onclick = () => set(b.dataset.s));
   }
   const NY_STATUS = () => invLage ? ['Inventering', 'Observation', 'Planerad åtgärd', 'Beställd'] : ['Observation', 'Planerad åtgärd', 'Beställd', 'Utförd'];
-  const PT_STATUS = cur => ['Inventering', 'Observation', 'Planerad åtgärd', 'Beställd', 'Utförd', 'Avslutad'].concat(cur === 'Avförd' ? ['Avförd'] : []);
+  const PT_STATUS = cur => (invLage || cur === 'Inventering' ? ['Inventering'] : []).concat(['Observation', 'Planerad åtgärd', 'Beställd', 'Utförd', 'Avslutad'], cur === 'Avförd' ? ['Avförd'] : []);
   function renderChoices() {
     statusKnappar($('statBox'), NY_STATUS(), draft.status, x => { draft.status = x; renderChoices(); });
     $('entryForslagF').classList.toggle('hidden', draft.status !== 'Inventering' && !draft.forslag);
@@ -987,11 +1007,12 @@
   // De mest använda kontona kommer från skriptet; saknas det fylls de på med vanliga driftkonton.
   const SNABB_ANTAL = 9;
   const SNABB_STANDARD = ['83.141', '83.131', '83.1721', '82.52123', '82.4', '84.171', '82.52122', '83.171', '86.161', '82.612', '84.151', 'Konto 89'];
+  const invKonto = v => /inventering/i.test(String(v || ''));
   function kontoPick(qEl, selEl, get, set) {
-    const alla = kontoLista(), cur = get() || '';
+    const cur = get() || '', alla = kontoLista().filter(v => invLage || !invKonto(v) || v === cur);
     selEl.innerHTML = '<option value="">Annat konto … (inget valt)</option>' + (cur && !alla.includes(cur) ? `<option value="${esc(cur)}">${esc(cur)}</option>` : '') +
       alla.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
-    let topp = (Ark.LS.get('topp', []) || []).filter(v => alla.includes(v));
+    let topp = (invLage ? alla.filter(invKonto) : []).concat((Ark.LS.get('topp', []) || []).filter(v => alla.includes(v) && !(invLage && invKonto(v))));
     for (const kod of SNABB_STANDARD) {
       if (topp.length >= SNABB_ANTAL) break;
       const v = alla.find(x => x === kod || kontoKort(x).kod === kod);
@@ -1328,6 +1349,7 @@
     $('repDo').querySelectorAll('button').forEach(b => b.onclick = () => { listDo = b.dataset.do; if (listDo !== 'Alla') Ark.LS.set('listDo', listDo); renderDoChips(); renderRoads(); });
     $('listInv').classList.toggle('hidden', !invLage);
     $('btnDag').classList.toggle('hidden', invLage);
+    $('btnInvRap').classList.toggle('hidden', !invLage);
   }
   // Punkterna som listan visar: rätt läge (inventering eller inte) och valt driftområde
   const iListan = p => lageOk(p) && (listDo === 'Alla' || doOf(p) === listDo);

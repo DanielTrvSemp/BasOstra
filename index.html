@@ -28,7 +28,7 @@
     </div>
   </div>
   <div id="hudInfo" class="hud-info">Väntar på GPS …</div>
-  <div id="invBar" class="inv-bar hidden"><span>Inventeringsläge</span><button id="invBarAv" aria-label="Stäng av inventeringsläget">✕</button></div>
+  <div id="invBar" class="inv-bar hidden"><span class="inv-t"><b>Inventering</b><small id="invSum"></small></span><button id="invBarAv">Avsluta</button></div>
   <button id="btnHel" class="hud-hel hidden" title="Helskärm" aria-label="Helskärm"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="ut" d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/><path class="in" d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/></svg></button>
 </div>
 
@@ -36,8 +36,7 @@
   <button id="btnFollow" class="fab on" title="Följ min position">◎</button>
   <button id="btnSearch" class="fab" title="Sök väg och löpande längd">⌕</button>
   <button id="btnGubbe" class="fab fab-gubbe" title="Gatuvy: tryck här och sedan på en väg" aria-label="Gatuvy"><svg width="22" height="28" viewBox="0 0 22 28" aria-hidden="true"><circle cx="11" cy="5" r="4" fill="currentColor"/><path d="M5 11.5a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3V18h-2.2l-.8 9H8l-.8-9H5z" fill="currentColor"/></svg></button>
-  <button id="btnPoints" class="fab fab-pin" title="Punkterna på kartan: visa, filtrera och inventeringsläge" aria-label="Punkter på kartan"><svg width="22" height="30" viewBox="0 0 30 40" aria-hidden="true"><path d="M15 39 C15 39 3 22 3 14 A12 12 0 0 1 27 14 C27 22 15 39 15 39Z" fill="currentColor" stroke="#fff" stroke-width="2.5"/><circle cx="15" cy="14" r="4.5" fill="#fff"/></svg></button>
-  <button id="btnLayers" class="fab" title="Kartlager: punkter, vägar och driftområden">◫</button>
+  <button id="btnPoints" class="fab fab-pin" title="Karta: punkter, inventering och kartlager" aria-label="Karta: punkter och kartlager"><svg width="22" height="30" viewBox="0 0 30 40" aria-hidden="true"><path d="M15 39 C15 39 3 22 3 14 A12 12 0 0 1 27 14 C27 22 15 39 15 39Z" fill="currentColor" stroke="#fff" stroke-width="2.5"/><circle cx="15" cy="14" r="4.5" fill="#fff"/></svg></button>
   <button id="btnSettings" class="fab" title="Inställningar">⚙</button>
 </div>
 
@@ -184,13 +183,27 @@
 </div>
 
 <!-- Kartlager -->
-<div id="sheetLayers" class="sheet small hidden">
-  <div class="sheet-head"><span></span><b>Kartlager</b><button class="link" data-close>Klar</button></div>
+<!-- Punkterna på kartan: knappnålen öppnar listan -->
+<div id="sheetPunkter" class="sheet small hidden">
+  <div class="sheet-head"><span></span><b>Karta</b><button class="link" data-close>Klar</button></div>
   <div class="sheet-body">
+    <div class="seg-flik" id="kartFlikar"><button data-f="punkter" class="sel">Punkter</button><button data-f="lager">Kartlager</button></div>
+    <div id="flikPunkter" class="flik">
+    <button id="lgPa" class="pa-knapp"></button>
+    <div id="lgPf" class="lg-pf">
+      <button id="lgInv" class="inv-rad"></button>
+      <div class="fld-lbl sm">Driftområde</div>
+      <div class="chips" id="lgPDo"></div>
+      <div class="fld-lbl sm" id="lgPStatusL">Status</div>
+      <div class="chips st-chips" id="lgPStatus"></div>
+      <div class="fld-lbl sm tr-head">Arbete<span><button class="link" id="lgArbAlla">Alla</button> · <button class="link" id="lgArbInga">Inga</button></span></div>
+      <div class="trad" id="lgPArbete"></div>
+    </div>
+    </div>
+    <div id="flikLager" class="flik hidden">
     <div class="fld-lbl">Mitt driftområde</div>
     <div class="chips" id="lgMitt"></div>
     <p class="hint lg-hint">Vägarna i ditt område framhävs, de andra tonas ner. Telefonen kommer ihåg valet.</p>
-    <p class="hint lg-hint">Punkterna från listan styr du med knappnålen på kartan.</p>
     <div class="fld-lbl">Statliga vägar</div>
     <div class="chips" id="lgRoads"></div>
     <div class="legend" id="lgLegend"></div>
@@ -199,22 +212,6 @@
     <div class="fld-lbl">Bakgrundskarta</div>
     <div class="chips" id="lgBg"></div>
     <p class="hint lg-hint">Ren karta har inga egna namn eller symboler, så inget krockar med appens ortnamn och vägnummer. Landmärken från OpenStreetMap – naturreservat, sjöar, älvar, sevärdheter och militära områden – kommer när du zoomar in. Detaljerad visar OpenStreetMaps alla namn, toppar och vägnummer.</p>
-  </div>
-</div>
-
-<!-- Punkterna på kartan: knappnålen öppnar listan -->
-<div id="sheetPunkter" class="sheet small hidden">
-  <div class="sheet-head"><span></span><b>Punkter på kartan</b><button class="link" data-close>Klar</button></div>
-  <div class="sheet-body">
-    <button id="lgPa" class="pa-knapp"></button>
-    <div id="lgPf" class="lg-pf">
-      <button id="lgInv" class="inv-knapp"></button>
-      <div class="fld-lbl sm">Driftområde</div>
-      <div class="chips" id="lgPDo"></div>
-      <div class="fld-lbl sm" id="lgPStatusL">Status</div>
-      <div class="chips st-chips" id="lgPStatus"></div>
-      <div class="fld-lbl sm tr-head">Arbete<span><button class="link" id="lgArbAlla">Alla</button> · <button class="link" id="lgArbInga">Inga</button></span></div>
-      <div class="trad" id="lgPArbete"></div>
     </div>
   </div>
 </div>
