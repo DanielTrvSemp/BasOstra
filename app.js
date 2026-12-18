@@ -124,6 +124,12 @@
     status: { 'Observation': true, 'Planerad åtgärd': true, 'Beställd': true }, av: {} }, Ark.LS.get('lgP', null) || {});
   let invLage = !!Ark.LS.get('invLage', false);
   const sparaPF = () => Ark.LS.set('lgP', PF);
+  // Version 34: ETT val av driftområde (överst i rutan Karta och i Listan) styr vägarna som framhävs,
+  // punkterna på kartan och listan. 'alla' = inget tonas ner, alla punkter.
+  let DOVAL = Ark.LS.get('doVal', null);
+  if (!DOVAL || (DOVAL !== 'alla' && !Engine.DO_LIST().includes(DOVAL))) DOVAL = PF.do !== 'alla' ? PF.do : LAGER.mitt !== 'av' ? LAGER.mitt : 'alla';
+  const synkDo = () => { LAGER.mitt = DOVAL === 'alla' ? 'av' : DOVAL; PF.do = DOVAL; };
+  synkDo();
   const doAv = p => p.do || 'Östra';
   const lageOk = p => invLage === Status.inventering(p.status);          // inventering syns bara i inventeringsläget
   const pfVag = p => {                                                     // nycklarna för punktens plats i arbetsträdet
@@ -513,20 +519,34 @@
     $(el).innerHTML = opts.map(([v, t]) => `<button data-v="${v}" class="${v === cur ? 'sel' : ''}">${t}</button>`).join('');
     $(el).querySelectorAll('button').forEach(b => b.onclick = () => set(b.dataset.v));
   }
+  const doChipLista = () => [['alla', 'Alla']].concat(Engine.DO_LIST().map(d => [d, d]));
+  function renderKartaDo() { chips('kartaDo', doChipLista(), DOVAL, valjDo); }
+  async function valjDo(v) {
+    DOVAL = v; Ark.LS.set('doVal', v); synkDo();
+    Ark.LS.set('mittDo', LAGER.mitt); sparaPF();
+    listDo = myDo(); if (v !== 'alla') Ark.LS.set('listDo', v);
+    renderKartaDo(); applyRoads();
+    if (pfOppen()) renderPunktfilter();
+    if (listCache && !$('sheetList').classList.contains('hidden')) {
+      renderDoChips();
+      if (!$('listStep2').classList.contains('hidden')) refreshPicks(); else renderRoads();
+    }
+    if (LAGER.punkter !== 'av' && Ark.conn()) await applyPoints(true);
+  }
   function renderLayers() {
-    chips('lgMitt', [['av', 'Inget']].concat(Engine.DO_LIST().map(d => [d, d])), LAGER.mitt, async v => {
-      LAGER.mitt = v; Ark.LS.set('mittDo', v);
-      renderLayers(); applyRoads(); if (LAGER.punkter !== 'av') await applyPoints();
-    });
+    renderKartaDo();
     chips('lgRoads', [['nummer', 'Vägnummer'], ['klass', 'Vägklass'], ['slitlager', 'Belagd / grus'], ['av', 'Av']], LAGER.vagar, v => { LAGER.vagar = v; renderLayers(); applyRoads(); });
     chips('lgDo', [['pa', 'Visa'], ['av', 'Dölj']], LAGER.granser, v => { LAGER.granser = v; Ark.LS.set('lgGranser', v); renderLayers(); applyGranser(); });
-    chips('lgBg', [['ren', 'Ren karta'], ['topo', 'Terrängkarta'], ['osm', 'Detaljerad (OpenStreetMap)']], bakgrund, v => { setBakgrund(v); renderLayers(); });
+    // Bakgrundskartan som en lista med en liten bild, namn och rad under (version 34)
+    $('lgBg').innerHTML = [['ren', 'Ren karta', 'Lugn bakgrund, vägarna i fokus'], ['topo', 'Terrängkarta', 'OpenTopoMap · skog, myr, höjdkurvor'], ['osm', 'Detaljerad', 'OpenStreetMap · vägnamn och hus']]
+      .map(([v, t, u]) => `<button data-v="${v}" class="bg-rad${v === bakgrund ? ' sel' : ''}" aria-pressed="${v === bakgrund}"><i class="bg-mini ${v}" aria-hidden="true"></i><span class="bg-t"><b>${t}</b><small>${u}</small></span><i class="bg-radio" aria-hidden="true"></i></button>`).join('');
+    $('lgBg').querySelectorAll('button').forEach(b => b.onclick = () => { setBakgrund(b.dataset.v); renderLayers(); });
     $('lgBgInfo').textContent = bakgrund === 'topo'
       ? 'Terrängkarta från OpenTopoMap: skog, myr, sjöar, höjdkurvor och skuggad terräng, med egna ortnamn. Utan täckning visas Ren karta.'
       : 'Ren karta har inga egna namn eller symboler, så inget krockar med appens ortnamn och vägnummer. Landmärken från OpenStreetMap – naturreservat, sjöar, älvar, sevärdheter och militära områden – kommer när du zoomar in. Detaljerad visar OpenStreetMaps alla namn, toppar och vägnummer.';
   }
   // Kartrutan (knappnålen): flikarna Punkter och Kartlager
-  let kartFlik = 'punkter';
+  let kartFlik = 'lager';
   function visaFlik(f) {
     kartFlik = f;
     $('kartFlikar').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.f === f));
@@ -596,7 +616,6 @@
     $('lgInv').classList.toggle('pa', invLage);
     $('lgInv').innerHTML = invLage ? '<span><b>Avsluta inventering</b><small>Tillbaka till vanliga punkter</small></span><i>›</i>'
       : '<span><b>Starta inventering</b><small>Eget läge med ID, förslag till åtgärd och inventeringsrapport</small></span><i>›</i>';
-    chips('lgPDo', [['alla', 'Alla']].concat(Engine.DO_LIST().map(d => [d, d])), PF.do, v => { PF.do = v; sparaPF(); pfUppdatera(); });
     const lista = pfLista || listCache || [];
     const st = $('lgPStatus');
     $('lgPStatusL').classList.toggle('hidden', invLage); st.classList.toggle('hidden', invLage);
@@ -636,10 +655,7 @@
     invSum();
     if (on && LAGER.punkter === 'av') setPunkter('pa');
     renderLayers(); if (pfOppen()) renderPunktfilter();
-    if (listCache && !$('sheetList').classList.contains('hidden')) {
-      if (on) listDo = 'Alla'; else if (listDo === 'Alla') listDo = myDo();
-      renderDoChips(); renderRoads(); showStep(1);
-    }
+    if (listCache && !$('sheetList').classList.contains('hidden')) { listDo = myDo(); renderDoChips(); renderRoads(); showStep(1); }
     if (Ark.conn()) await applyPoints(true);
   }
   // Raden överst i inventeringsläget: antal ID och meter på vägen man är på
@@ -954,7 +970,7 @@
     if (document.activeElement !== $('entryTill')) $('entryTill').value = e.till != null ? e.till : '';
     $('btnMinus50').disabled = !e.road || e.med == null;
     // inventering: vilket ID punkten får (räknas per väg i MED-ordning, räknas om när den sparas)
-    const idEl = $('entryInvId'), visaId = invLage && e === draft && e.road && e.med != null;
+    const idEl = $('entryInvId'), visaId = formInv && e === draft && e.road && e.med != null;
     idEl.classList.toggle('hidden', !visaId);
     if (visaId) {
       const v = String(e.road).split('/')[0], lista = listCache || (Ark.LS.get('listaCache', null) || {}).punkter || [];
@@ -1019,7 +1035,9 @@
     el.innerHTML = lista.map(x => `<button data-s="${esc(x)}" style="--c:${Status.farg(x)}" class="${x === cur ? 'sel' : ''}">${esc(x)}</button>`).join('');
     el.querySelectorAll('button').forEach(b => b.onclick = () => set(b.dataset.s));
   }
-  const NY_STATUS = () => invLage ? ['Inventering', 'Observation', 'Planerad åtgärd', 'Beställd'] : ['Observation', 'Planerad åtgärd', 'Beställd', 'Utförd'];
+  // formInv: formuläret som är öppet gäller en inventering (inventeringsläget, eller Inventering efter Mät åtgärd)
+  let formInv = invLage;
+  const NY_STATUS = () => formInv ? ['Inventering', 'Observation', 'Planerad åtgärd', 'Beställd'] : ['Observation', 'Planerad åtgärd', 'Beställd', 'Utförd'];
   const PT_STATUS = cur => (invLage || cur === 'Inventering' ? ['Inventering'] : []).concat(['Observation', 'Planerad åtgärd', 'Beställd', 'Utförd', 'Avslutad'], cur === 'Avförd' ? ['Avförd'] : []);
   function renderChoices() {
     statusKnappar($('statBox'), NY_STATUS(), draft.status, x => { draft.status = x; renderChoices(); });
@@ -1041,11 +1059,11 @@
   const SNABB_STANDARD = ['83.141', '83.131', '83.1721', '82.52123', '82.4', '84.171', '82.52122', '83.171', '86.161', '82.612', '84.151', 'Konto 89'];
   const invKonto = v => /inventering/i.test(String(v || ''));
   function kontoPick(qEl, selEl, get, set) {
-    const cur = get() || '', alla = kontoLista().filter(v => invLage || !invKonto(v) || v === cur);
+    const cur = get() || '', alla = kontoLista().filter(v => formInv || !invKonto(v) || v === cur);
     selEl.innerHTML = '<option value="">Annat konto … (inget valt)</option>' + (cur && !alla.includes(cur) ? `<option value="${esc(cur)}">${esc(cur)}</option>` : '') +
       alla.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
-    const ok = v => alla.includes(v) && !(invLage && invKonto(v));
-    let topp = [...new Set((invLage ? alla.filter(invKonto) : []).concat(senasteKonton().filter(ok), (Ark.LS.get('topp', []) || []).filter(ok)))];
+    const ok = v => alla.includes(v) && !(formInv && invKonto(v));
+    let topp = [...new Set((formInv ? alla.filter(invKonto) : []).concat(senasteKonton().filter(ok), (Ark.LS.get('topp', []) || []).filter(ok)))];
     for (const kod of SNABB_STANDARD) {
       if (topp.length >= SNABB_ANTAL) break;
       const v = alla.find(x => x === kod || kontoKort(x).kod === kod);
@@ -1074,7 +1092,7 @@
   }
   function ksRita() {
     const cur = ksGet ? ksGet() || '' : '', ord = $('ksText').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const alla = kontoLista().filter(v => invLage || !invKonto(v) || v === cur), traff = alla.filter(v => ord.every(o => v.toLowerCase().includes(o)));
+    const alla = kontoLista().filter(v => formInv || !invKonto(v) || v === cur), traff = alla.filter(v => ord.every(o => v.toLowerCase().includes(o)));
     $('ksLista').innerHTML = (ord.length ? '' : `<button class="ks-rad${cur ? '' : ' sel'}" data-k=""><span>Inget konto</span></button>`)
       + traff.slice(0, 150).map(v => { const k = kontoKort(v); return `<button class="ks-rad${v === cur ? ' sel' : ''}" data-k="${esc(v)}"><span>${esc(k.namn)}</span><small>${esc(k.kod)}</small></button>`; }).join('')
       + (traff.length ? '' : '<p class="muted">Inget konto matchar. Prova en del av namnet eller koden.</p>');
@@ -1095,11 +1113,13 @@
   }
   function showEntry(e) {
     draft = e;
-    $('entryTitle').textContent = 'Ny punkt';
+    formInv = e.inv != null ? !!e.inv : invLage;
+    $('sheetEntry').classList.toggle('inv-form', formInv);
+    $('entryTitle').textContent = formInv ? 'Ny inventering' : 'Ny punkt';
     $('entryText').value = e.text || '';
     $('entryForslag').value = e.forslag || '';
     renderPhotos(); fillEntryRoad(e); renderChoices();
-    $('entrySave2').textContent = invLage ? 'Spara inventering' : 'Spara punkt';
+    $('entrySave2').textContent = formInv ? 'Spara inventering' : 'Spara punkt';
     $('entryMatt').classList.toggle('hidden', e.matt == null);
     if (e.matt != null) $('entryMatt').innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4,12 10,18 20,6"/></svg>'
       + `Sträckan mättes med GPS · ${fmtM(e.matt)}`;
@@ -1357,10 +1377,11 @@
   const firstImg = p => String(p.bilder || '').split(/[,\s]+/).filter(Boolean)[0];
   const roadSort = (a, b) => (parseFloat(String(a).replace(/^E/i, '')) || 0) - (parseFloat(String(b).replace(/^E/i, '')) || 0);
   const doOf = p => p.do || 'Östra';
-  // Senast valda driftområde på den här enheten, annars där man står
-  function myDo() {
-    if (invLage) return 'Alla';
-    const valt = Ark.LS.get('listDo', null) || (LAGER.mitt !== 'av' ? LAGER.mitt : null); if (valt && valt !== 'Alla') return valt;
+  // Listan följer driftområdet som valts i rutan Karta (version 34). Alla = alla driftområden.
+  function myDo() { return DOVAL === 'alla' ? 'Alla' : DOVAL; }
+  // Där man står (för Dagsrapport när Alla är valt)
+  function gpsDo() {
+    const valt = Ark.LS.get('listDo', null); if (valt && valt !== 'Alla') return valt;
     const d = fix && Date.now() - fix.t < 120000 ? Engine.doNear(fix.E, fix.N) : null;
     return (d && d.name) || 'Östra';
   }
@@ -1408,24 +1429,32 @@
   }
   $('listBack').onclick = () => { if (!$('listStep2').classList.contains('hidden')) { showStep(1); renderRoads(); } else $('sheetList').classList.add('hidden'); };
   function renderDoChips() {
-    $('repDo').innerHTML = (invLage ? ['Alla'] : []).concat(Engine.DO_LIST()).map(d => `<button data-do="${d}" class="${d === listDo ? 'sel' : ''}">${d}</button>`).join('');
-    $('repDo').querySelectorAll('button').forEach(b => b.onclick = () => { listDo = b.dataset.do; if (listDo !== 'Alla') Ark.LS.set('listDo', listDo); renderDoChips(); renderRoads(); });
+    $('repDo').innerHTML = ['Alla'].concat(Engine.DO_LIST()).map(d => `<button data-do="${d}" class="${d === listDo ? 'sel' : ''}">${d}</button>`).join('');
+    $('repDo').querySelectorAll('button').forEach(b => b.onclick = () => valjDo(b.dataset.do === 'Alla' ? 'alla' : b.dataset.do));
     $('listInv').classList.toggle('hidden', !invLage);
     $('btnDag').classList.toggle('hidden', invLage);
     $('btnInvRap').classList.toggle('hidden', !invLage);
   }
+  const KORT_ST = { 'Planerad åtgärd': 'Planerad' };
   // Punkterna som listan visar: rätt läge (inventering eller inte) och valt driftområde
   const iListan = p => lageOk(p) && (listDo === 'Alla' || doOf(p) === listDo);
   function renderRoads() {
     if (!listCache) return;
     invNrRakna(listCache);
-    const cnt = {}, open = {};
-    listCache.filter(p => p.vag && iListan(p)).forEach(p => { cnt[p.vag] = (cnt[p.vag] || 0) + 1; if (!isClosed(p)) open[p.vag] = (open[p.vag] || 0) + 1; });
+    const cnt = {}, open = {}, perSt = {};
+    listCache.filter(p => p.vag && iListan(p)).forEach(p => {
+      cnt[p.vag] = (cnt[p.vag] || 0) + 1;
+      if (!isClosed(p)) { open[p.vag] = (open[p.vag] || 0) + 1; const st = Status.norm(p.status), o = perSt[p.vag] = perSt[p.vag] || {}; o[st] = (o[st] || 0) + 1; }
+    });
     const roads = Object.keys(cnt).sort(roadSort);
     if (!roads.length) { $('repRoads').innerHTML = `<p class="muted">${invLage ? 'Inga inventeringar' : 'Inga punkter'} i ${listDo === 'Alla' ? 'något driftområde' : listDo} än.</p>`; return; }
     $('repRoads').innerHTML = roads.map(r => {
       const R = Engine.findRoad(r), o = open[r] || 0, k = cnt[r] - o;
-      return `<button data-v="${esc(r)}"><span class="shield sm ${R ? R.cls : 'l'}">${esc(R ? R.name : r)}</span><span class="rl-txt">Väg ${esc(r)}<small>${invLage ? `${o} ID` : `${o} ${o === 1 ? 'öppen punkt' : 'öppna punkter'}`}${k ? ` · ${k} ${k === 1 ? 'klar' : 'klara'}` : ''}</small></span><span class="rl-go">›</span></button>`;
+      const st = perSt[r] || {}, prickar = Status.namn.filter(x => st[x]).map(x => `<span class="rl-st"><i style="background:${Status.farg(x)}"></i>${st[x]} ${esc(KORT_ST[x] || x)}</span>`).join('');
+      const plats = String(r).includes('/') ? String(r).split('/').slice(1).join('/') : '';   // rastplats: 62/Ransäter
+      const rubrik = (plats ? esc(plats) + ' · ' : '') + (invLage ? `${o} ID` : o ? `${o} ${o === 1 ? 'öppen punkt' : 'öppna punkter'}` : 'Inga öppna punkter');
+      return `<button data-v="${esc(r)}" aria-label="Väg ${esc(r)}"><span class="shield ${R ? R.cls : 'l'}">${esc(R ? R.name : r)}</span><span class="rl-txt"><b>${rubrik}</b>`
+        + `${prickar ? `<span class="rl-prickar">${prickar}</span>` : ''}${k ? `<small>${k} ${invLage ? (k === 1 ? 'avslutad' : 'avslutade') : (k === 1 ? 'klar' : 'klara')}</small>` : ''}</span><span class="rl-go" aria-hidden="true">›</span></button>`;
     }).join('');
     $('repRoads').querySelectorAll('button').forEach(b => b.onclick = () => openPick(b.dataset.v));
   }
@@ -1507,7 +1536,7 @@
   }
   $('openSheet').onclick = () => {
     const c = Ark.conn(); if (!c) return;
-    const gid = (Ark.LS.get('flikar', {}) || {})[listDo];
+    const fl = Ark.LS.get('flikar', {}) || {}, gid = invLage && fl.Inventering != null ? fl.Inventering : fl[listDo];
     window.open(c.arkUrl + (gid != null ? '#gid=' + gid : ''), '_blank', 'noopener');
   };
   $('btnReport').onclick = async () => {
@@ -1614,7 +1643,7 @@
       : `Inga punkter ${$('dagAndrade').checked ? 'inlagda eller ändrade' : 'inlagda'} i ${dagDo} den dagen.`;
     $('dagSkapa').disabled = !l.length;
   }
-  $('btnDag').onclick = () => { dagDo = listDo === 'Alla' ? myDo() : listDo; $('dagDatum').value = ''; renderDag(); $('sheetDag').classList.remove('hidden'); };
+  $('btnDag').onclick = () => { dagDo = listDo === 'Alla' ? gpsDo() : listDo; $('dagDatum').value = ''; renderDag(); $('sheetDag').classList.remove('hidden'); };
   $('dagAndrade').onchange = renderDag;
   $('dagSkapa').onclick = async () => {
     const l = dagPunkter(), dat = $('dagDatum').value; if (!l.length) return;
@@ -1640,6 +1669,7 @@
   function openPoint(p, opts) {
     const v = { vag: String(p.vag || ''), vad: p.vad || '', konto: p.konto || '', status: Status.norm(p.status), sida: p.sida || '', med: medOf(p.med), till: medOf(p.till), do: doOf(p), forslag: p.forslag || '', gatuvy: p.gatuvy || '' };
     pt = { p, v, orig: { ...v }, nya: [] }; ptIdx = 0;
+    formInv = invLage || Status.inventering(p.status);
     const R = Engine.findRoad(p.vag);
     setShield($('ptShield'), R ? { name: R.name, cls: R.cls } : (p.vag ? { name: p.vag, cls: 'l' } : null));
     $('ptVag').value = p.vag || '';
@@ -1651,7 +1681,7 @@
     $('ptNav').href = pos ? `https://www.google.com/maps/dir/?api=1&destination=${pos.lat.toFixed(6)},${pos.lon.toFixed(6)}` : '#';
     $('ptNav').classList.toggle('hidden', !pos); $('ptMap').classList.toggle('hidden', !pos);
     $('ptVy').classList.toggle('hidden', !pos && !p.gatuvy); visaGatuvy(false);
-    $('ptSave').disabled = !p.id;
+    $('ptSave').disabled = $('ptSave2').disabled = !p.id;
     $('ptRemove').classList.toggle('hidden', isClosed(p) || !p.id);
     renderPt(); renderPtImgs();
     $('sheetPoint').classList.remove('hidden');
@@ -1858,6 +1888,7 @@
     } catch (err) { console.error(err); busy(false); toast('Kunde inte spara: ' + err.message, 5000); }
   }
   $('ptSave').onclick = () => ptSave();
+  $('ptSave2').onclick = () => $('ptSave').click();
   // Sektionskartan i punktvyn: läser och skriver väg- och sektionsfälten
   const ptVagNamn = () => { const t = $('ptVag').value.split('/')[0].trim().replace(',', '.').toUpperCase(), R = t && Engine.findRoad(t); return R ? R.name : t; };
   const ptSk = sektionsKarta({
@@ -1930,6 +1961,7 @@
     } catch (e) { busy(false); toast('Kunde inte spara: ' + e.message, 5000); }
   };
   $('btnSettings').onclick = () => openSettings();
+  $('setSave2').onclick = () => $('setSave').click();
   $('setSave').onclick = async () => {
     const code = $('setCode').value.trim();
     const name = $('setName').value.trim();
@@ -2324,21 +2356,25 @@
   // Väg och MED tas från GPS:en, som när man trycker Ny punkt. Mätningen sparas i telefonen, så den överlever en omstart.
   if (mat && !(Date.now() - mat.t < 12 * 3600e3)) mat = null;   // en glömd mätning från igår gäller inte
   const matLager = L.layerGroup().addTo(map);
+  const IKON_KAMERA = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
   function nyKnappText() {
     const b = $('btnNew'); b.classList.toggle('mat', !!matPa);
-    if (matPa) b.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><polygon points="7,4 20,12 7,20" fill="currentColor"/></svg>Start här';
-    else b.textContent = invLage ? '📷 Ny inventering' : '📷 Ny punkt';
+    b.innerHTML = matPa ? '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><polygon points="7,4 20,12 7,20" fill="currentColor"/></svg><b>Start här</b><small>Vid början av sträckan</small>'
+      : IKON_KAMERA + (invLage ? '<b>Ny inventering</b><small>Ta bild och spara</small>' : '<b>Ny punkt</b><small>Ta bild och spara</small>');
   }
   function renderMat() {
     const v = $('matVaxel'); v.classList.toggle('pa', matPa); v.setAttribute('aria-checked', String(matPa));
     nyKnappText();
     document.body.classList.toggle('mater', !!mat);
-    $('matPanel').classList.toggle('hidden', !mat);
+    $('matPanel').classList.toggle('hidden', !mat || !!mat.stopp);
+    $('matKlar').classList.toggle('hidden', !mat || !mat.stopp);
+    document.body.classList.toggle('mk-oppen', !!(mat && mat.stopp));
     matUppdatera(); justeraFabs();
   }
   function matUppdatera() {
     matLager.clearLayers();
     if (!mat) return;
+    if (mat.stopp) return matKlarRita();
     const h = liveHit(), R = Engine.findRoad(mat.road), pa = !!(h && h.name === mat.road);
     $('matStartMed').textContent = fmtM(mat.med);
     $('matNuMed').textContent = pa ? fmtM(h.med) : '–';
@@ -2375,26 +2411,107 @@
     const h = liveHit(); if (!h) return toast('Väntar på GPS');
     matStart();
   };
+  // Stopp här: mätningen stannar och två bubblor frågar vad som ska sparas (version 34)
   $('matStopp').onclick = () => {
     const h = liveHit();
     if (!mat || !h || h.name !== mat.road) return matUppdatera();
-    const R = Engine.findRoad(mat.road), a = Math.min(mat.med, h.med), b = Math.max(mat.med, h.med);
-    const q = R && Engine.pointAt(R, a, 'med'), ll = q ? Sweref.toWgs(q.E, q.N) : [mat.lat, mat.lon];
-    const o = { ...roadInfoAt(ll[0], ll[1], mat.road, 100), road: mat.road, cls: mat.cls, med: a, mot: q ? q.mot : null, till: b - a >= 3 ? b : null,
-      rastPos: [mat.lat, mat.lon], acc: mat.acc, matt: b - a };
-    mat = null; Ark.LS.set('matning', null); vibrera(60); renderMat();
-    newDraft(o);
-    try { $('addCam').click(); } catch (e) {}   // kameran öppnas som vid Ny punkt
+    mat.stopp = { med: h.med, t: Date.now() };
+    Ark.LS.set('matning', mat); vibrera(60); renderMat();
   };
+  function matSektion() {
+    const a = Math.min(mat.med, mat.stopp.med), b = Math.max(mat.med, mat.stopp.med);
+    return { a, b, langd: b - a };
+  }
+  function matKlarRita() {
+    const { a, b, langd } = matSektion(), R = Engine.findRoad(mat.road);
+    setShield($('mkShield'), R ? { name: R.name, cls: R.cls } : { name: mat.road, cls: mat.cls || 'l' });
+    $('mkSek').textContent = `${fmtM(a)} → ${fmtM(b)}`;
+    $('mkLangd').textContent = fmtM(langd);
+    $('mkInvTxt').textContent = (Ark.LS.get('skriptv', 0) || 0) >= 12 ? 'Till fliken Inventering' : 'Status Inventering';
+    if (!R || langd < 2) return;
+    const seg = Engine.segment(R, a, b);
+    L.polyline(seg, { color: '#fff', weight: 11, opacity: 0.9, interactive: false, lineCap: 'round' }).addTo(matLager);
+    L.polyline(seg, { color: '#2e9e44', weight: 7, interactive: false, lineCap: 'round' }).addTo(matLager);
+    const q = Engine.pointAt(R, mat.stopp.med, 'med');
+    L.circleMarker([mat.lat, mat.lon], { radius: 8, color: '#fff', weight: 3, fillColor: '#2e9e44', fillOpacity: 1, interactive: false }).addTo(matLager);
+    if (q) L.circleMarker(Sweref.toWgs(q.E, q.N), { radius: 8, color: '#fff', weight: 3, fillColor: '#d7261e', fillOpacity: 1, interactive: false }).addTo(matLager);
+  }
+  // Ny punkt eller Inventering: formuläret öppnas med start, slut och längd ifyllda, och kameran startar
+  function matSpara(inv) {
+    if (!mat || !mat.stopp) return;
+    const { a, b, langd } = matSektion(), R = Engine.findRoad(mat.road);
+    const q = R && Engine.pointAt(R, a, 'med'), ll = q ? Sweref.toWgs(q.E, q.N) : [mat.lat, mat.lon];
+    const o = { ...roadInfoAt(ll[0], ll[1], mat.road, 100), road: mat.road, cls: mat.cls, med: a, mot: q ? q.mot : null, till: langd >= 3 ? b : null,
+      rastPos: [mat.lat, mat.lon], acc: mat.acc, matt: langd, inv, status: inv ? 'Inventering' : null };
+    mat = null; Ark.LS.set('matning', null); renderMat();
+    newDraft(o);
+    try { $('addCam').click(); } catch (e) {}
+  }
+  $('mkPunkt').onclick = () => matSpara(false);
+  $('mkInv').onclick = () => matSpara(true);
+  $('mkFortsatt').onclick = () => { if (!mat) return; delete mat.stopp; Ark.LS.set('matning', mat); renderMat(); toast('Mätningen fortsätter – Stopp här vid slutet', 2500); };
+  $('mkAvbryt').onclick = () => matAvbryt();
 
   // Knapparna till höger ligger alltid ovanför det som syns längst ner (raden, vägkortet eller mätningen)
   function justeraFabs() {
-    const el = !$('vagkort').classList.contains('hidden') ? $('vagkort') : mat ? $('matPanel') : document.querySelector('.bar');
+    const el = !$('vagkort').classList.contains('hidden') ? $('vagkort') : mat ? (mat.stopp ? $('matKlar') : $('matPanel')) : document.querySelector('.bar');
     const r = el.getBoundingClientRect();
     if (r.height) document.documentElement.style.setProperty('--nedre', Math.max(0, Math.round(window.innerHeight - r.top)) + 'px');
   }
   window.addEventListener('resize', justeraFabs);
   renderMat();
+
+  // ---------- Telefonen: som en app (version 34) ----------
+  // Bara telefoner, datorn är som förut. Android: rutan "Gör BAS Östra till en app" med Installera (webbläsarens egen
+  // installation), och tills appen är installerad går den i helskärm vid första trycket. iPhone: rutan visar hur man
+  // lägger appen på hemskärmen (Safari kan inte helskärm). Öppnad från hemskärmen syns ingen ruta.
+  {
+    const ua = navigator.userAgent || '';
+    const iOS = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    const MOBIL = !!((navigator.userAgentData && navigator.userAgentData.mobile) || /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || iOS);
+    const fristaende = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
+    window.BAS_APP = { MOBIL, iOS };
+    if (MOBIL && !fristaende()) {
+      let erbjud = null;
+      const kort = $('appKort');
+      const visaKort = () => {
+        if (fristaende() || sessionStorage.getItem('appKortSenare')) return;
+        const steg = $('akSteg');
+        if (erbjud) { steg.classList.add('hidden'); $('akLista').classList.remove('hidden'); $('akInstallera').textContent = 'Installera'; }
+        else {
+          $('akLista').classList.add('hidden'); steg.classList.remove('hidden');
+          steg.innerHTML = iOS ? '<li>Tryck på <b>Dela</b> (rutan med pilen) längst ner i Safari.</li><li>Välj <b>Lägg till på hemskärmen</b> → <b>Lägg till</b>.</li><li>Öppna <b>BAS Östra</b> från hemskärmen. Första gången: ⚙ → klistra in kopplingslänken.</li>'
+            : '<li>Tryck på menyn <b>⋮</b> uppe till höger i webbläsaren.</li><li>Välj <b>Installera app</b> eller <b>Lägg till på startskärmen</b>.</li><li>Öppna <b>BAS Östra</b> från hemskärmen.</li>';
+          $('akInstallera').textContent = 'Jag förstår';
+        }
+        $('akSub').textContent = iOS ? 'iPhone: lägg den på hemskärmen' : 'Bara på telefonen';
+        kort.classList.remove('hidden');
+      };
+      window.addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); erbjud = ev; if (!kort.classList.contains('hidden')) visaKort(); });
+      window.addEventListener('appinstalled', () => { kort.classList.add('hidden'); erbjud = null; toast('Klart – öppna BAS Östra från hemskärmen', 5000); });
+      $('akInstallera').onclick = async () => {
+        if (!erbjud) { kort.classList.add('hidden'); sessionStorage.setItem('appKortSenare', '1'); return; }
+        try { await erbjud.prompt(); const val = await erbjud.userChoice; if (val && val.outcome === 'accepted') kort.classList.add('hidden'); } catch (e) {}
+        erbjud = null;
+      };
+      $('akSenare').onclick = () => { kort.classList.add('hidden'); sessionStorage.setItem('appKortSenare', '1'); };
+      // visas en stund efter start, när inget annat är öppet
+      setTimeout(function forsok() {
+        if (!$('sheetSettings').classList.contains('hidden') || !$('sheetEntry').classList.contains('hidden')) return setTimeout(forsok, 4000);
+        visaKort();
+      }, 1800);
+      // Android: helskärm vid första trycket (inte på kameraknappen eller rutan), och igen om man lämnat helskärmen
+      const de = document.documentElement;
+      if (!iOS && (de.requestFullscreen || de.webkitRequestFullscreen)) {
+        const iHel = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+        document.addEventListener('click', ev => {
+          if (iHel() || fristaende() || !kort.classList.contains('hidden')) return;
+          if (ev.target.closest && ev.target.closest('label[for], input[type=file], #appKort, #btnHel, a[target]')) return;
+          try { const r = de.requestFullscreen ? de.requestFullscreen({ navigationUI: 'hide' }) : de.webkitRequestFullscreen(); if (r && r.catch) r.catch(() => {}); } catch (e) {}
+        }, true);
+      }
+    }
+  }
 
   // Appen startar från telefonens sparade kopia. När en ny version har hämtats i bakgrunden visas "Ladda om".
   if ('serviceWorker' in navigator) {
