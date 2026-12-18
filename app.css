@@ -27,7 +27,7 @@ button, input, select, textarea { font: inherit; }
 .lbl-shield { background: none; border: none; }
 .lbl-shield span { display: inline-block; transform: translate(-50%, -50%); white-space: nowrap; }
 
-.fabs { position: fixed; right: 10px; bottom: calc(92px + var(--sb)); z-index: 1000; display: flex; flex-direction: column; gap: 10px; }
+.fabs { position: fixed; right: 10px; bottom: calc(var(--nedre, 132px) + 12px); z-index: 1000; display: flex; flex-direction: column; gap: 10px; }
 .fab { width: 48px; height: 48px; border-radius: 50%; border: none; background: #fff; box-shadow: 0 3px 12px rgba(0,0,0,.25); font-size: 24px; color: #555; }
 .fab.on { color: var(--blue); }
 
@@ -466,3 +466,131 @@ label.noimg { height: 110px; font-size: 18px; font-weight: 700; color: var(--blu
 .inv-bar button { border: none; background: #534ab7; color: #fff; border-radius: 999px; padding: 7px 14px; font-size: 13px; font-weight: 700; width: auto; height: auto; }
 body.inv-lage { --blue: #534ab7; }
 body.inv-lage #hud { box-shadow: 0 0 0 2px #7f77dd, 0 2px 12px rgba(0,0,0,.15); }
+
+/* ===== Version 32: vägkort, Mät åtgärd, en sökruta, Ny punkt i nya stilen, kontosök ===== */
+/* Raden längst ner: Mät åtgärd ovanför Listan och Ny punkt */
+.bar { flex-direction: column; align-items: stretch; gap: 8px; padding-top: 8px; }
+.bar-rad { display: flex; gap: 8px; align-items: center; }
+.mat-vaxel { display: flex; align-items: center; gap: 10px; height: 40px; border: none; background: transparent; padding: 0 4px; text-align: left; color: #1f7a35; }
+.mat-vaxel .mv-t { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.15; color: var(--ink); }
+.mat-vaxel .mv-t b { font-size: 15px; }
+.mat-vaxel .mv-t small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mv-sw { position: relative; flex: none; width: 46px; height: 28px; border-radius: 999px; background: #d1d5db; transition: background .15s; }
+.mv-sw::after { content: ''; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: left .15s; }
+.mat-vaxel.pa .mv-sw { background: #2e9e44; } .mat-vaxel.pa .mv-sw::after { left: 21px; }
+.bar-cam { gap: 8px; }
+.bar-cam.mat { background: #2e9e44; }
+body.mater .bar { display: none; }
+.mat-panel { position: fixed; left: 8px; right: 8px; bottom: calc(10px + var(--sb)); z-index: 1000; background: #fff; border-radius: 22px; box-shadow: 0 -2px 16px rgba(0,0,0,.18);
+  padding: 12px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+.mp-topp { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; }
+.mp-topp b { font-size: 13px; color: #1f7a35; letter-spacing: .03em; }
+.mp-topp .link { font-size: 15px; color: var(--muted); font-weight: 600; }
+.mp-rutor { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mp-ruta { display: flex; flex-direction: column; gap: 2px; border: 1.5px solid var(--line); border-radius: 14px; padding: 8px 10px; background: #fff; text-align: left; color: var(--ink); font-family: inherit; }
+.mp-ruta small { font-size: 11px; font-weight: 700; color: var(--muted); }
+.mp-ruta b { font-size: 16px; font-weight: 800; white-space: nowrap; }
+.mp-ruta.start { border-color: #bfe3c7; background: #eaf6ed; } .mp-ruta.start small { color: #1f7a35; }
+.mp-ruta b.gron { color: #1f7a35; }
+.mp-info { margin: -2px 4px 0; font-size: 13px; color: #374151; min-height: 1em; }
+.mp-stopp { height: 56px; border-radius: 16px; border: none; background: #d7261e; color: #fff; font-size: 18px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 9px; }
+.mp-stopp:disabled { opacity: .45; }
+/* Vägkortet */
+.vagkort { position: fixed; left: 8px; right: 8px; bottom: calc(10px + var(--sb)); z-index: 1100; background: #fff; border-radius: 22px; box-shadow: 0 -2px 16px rgba(0,0,0,.18);
+  padding: 14px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+body.vk-oppen .bar, body.vk-oppen .mat-panel { visibility: hidden; }
+.vk-topp { display: flex; align-items: center; gap: 12px; }
+.vk-topp > .shield { min-width: 52px; height: 38px; font-size: 19px; padding: 0 7px; }
+.vk-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.vk-med { display: flex; align-items: baseline; gap: 6px; } .vk-med .lbl { font-size: 12px; font-weight: 700; color: var(--blue); }
+.vk-med b { font-size: 22px; font-weight: 800; letter-spacing: -.3px; }
+.vk-sub { font-size: 12px; color: #4b5563; }
+.vk-x { flex: none; align-self: flex-start; width: 32px; height: 32px; border-radius: 50%; border: none; background: #f1f2f4; color: #4b5563; display: flex; align-items: center; justify-content: center; padding: 0; }
+.vk-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.vk-chips:empty { display: none; }
+.vk-chip { font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 999px; background: #f1f2f4; color: #374151; }
+.vk-chip.do { background: #e8f0fa; color: #164a8c; }
+.vk-knappar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.vk-knapp { height: 46px; border-radius: 999px; border: 1.5px solid #b9cfeb; background: #e8f0fa; color: #164a8c; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; padding: 0 8px; white-space: nowrap; }
+.vk-knapp.fylld { border: none; background: var(--blue); color: #fff; }
+/* En sökruta */
+.sok-topp { display: flex; align-items: center; gap: 10px; padding: 12px 14px 8px; background: #f6f7f9; }
+.sok-falt { flex: 1; min-width: 0; height: 48px; border-radius: 14px; background: #fff; border: 2px solid var(--blue); display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--blue); }
+.sok-falt input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; font-size: 17px; font-weight: 600; color: var(--ink); }
+.sok-topp .link { font-size: 16px; font-weight: 600; flex: none; }
+.sok-body { background: #f6f7f9; padding-top: 4px; gap: 8px; }
+#sheetSearch { background: #f6f7f9; }
+.sok-grupp { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; margin: 6px 4px -2px; }
+.sok-kort { background: #fff; border-radius: 16px; overflow: hidden; }
+.sok-rad { display: flex; align-items: center; gap: 12px; width: 100%; border: none; border-bottom: 1px solid #eef0f2; background: #fff; padding: 11px 14px; text-align: left; color: var(--ink); font-family: inherit; }
+.sok-rad:last-child { border-bottom: none; }
+.sok-rad.av { color: var(--muted); }
+.sok-rad > .shield { flex: none; min-width: 44px; height: 30px; font-size: 15px; padding: 0 6px; }
+.sok-prick { flex: none; width: 12px; height: 12px; border-radius: 50%; } .sok-prick.tom { background: #c7ccd4; }
+.sok-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sok-t b { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; } .sok-t small { font-size: 12px; color: #4b5563; }
+.sok-pil { flex: none; font-size: 20px; color: #9ca3af; }
+.sok-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.sok-chip { border: none; border-radius: 999px; background: #e8f0fa; color: #164a8c; font-size: 14px; font-weight: 600; padding: 8px 13px; }
+.sok-tips { margin: 4px; font-size: 14px; color: #4b5563; }
+/* Ny punkt i nya stilen: bild med knappar, grupperade rader, tydliga −50 m och Slut här */
+.ny-stil { background: #f2f3f5; }
+.ny-stil .foto { position: relative; flex: none; border-radius: 18px; overflow: hidden; background: #dfe7ef; min-height: 150px; }
+.ny-stil .foto .bigimg { display: block; }
+.ny-stil .foto .bigimg img { display: block; width: 100%; max-height: 46vh; object-fit: cover; border-radius: 0; }
+.ny-stil .foto .noimg { height: 170px; border: none; border-radius: 0; background: #e3eaf3; color: #8aa3c2; margin: 0; }
+.ny-stil .foto-knappar { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 8px; grid-template-columns: none; }
+.ny-stil .foto-knappar.nophoto label[for=addCam] { display: flex; }
+.ny-stil .foto .pill { height: 38px; border-radius: 999px; background: #fff; color: #164a8c; font-size: 14px; font-weight: 700; padding: 0 14px; display: flex; align-items: center; gap: 6px; box-shadow: 0 1px 6px rgba(0,0,0,.22); cursor: pointer; }
+.ny-stil .foto .bigimg .del { left: auto; right: 10px; top: 10px; }
+.matt-chip { display: flex; align-items: center; gap: 8px; background: #eaf6ed; border: 1px solid #bfe3c7; border-radius: 14px; padding: 10px 12px; font-size: 14px; font-weight: 600; color: #1f5f2c; }
+.inv-id { background: #eeedfe; border: 1px solid #cecbf6; border-radius: 14px; padding: 9px 12px; font-size: 14px; color: #3c3489; }
+.grupp { background: #fff; border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; flex: none; }
+.grupp .entry-road { border-radius: 0; border-bottom: 1px solid #eef0f2; padding: 12px 14px; }
+.grupp .rast-chip, .grupp .dowarn { margin: 8px 12px; }
+.g-sek { display: flex; flex-direction: column; gap: 0; }
+.g-rad { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid #eef0f2; }
+.g-fld { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.g-fld input { border: none; outline: none; background: transparent; padding: 2px 0; font-size: 19px; font-weight: 700; color: var(--ink); width: 100%; min-width: 0; }
+.g-fld input::placeholder { color: #b6bcc6; font-weight: 600; }
+.kpill { flex: none; height: 42px; border-radius: 999px; font-size: 15px; font-weight: 700; padding: 0 14px; display: flex; align-items: center; gap: 6px; }
+.kpill.bla { border: 1.5px solid #9dbde6; background: #e8f0fa; color: #164a8c; }
+.kpill.orange { border: 1.5px solid #f0b37a; background: #fff3e6; color: #9a4b00; }
+.kpill:disabled { opacity: .4; }
+.kpill:active { transform: scale(.97); }
+.g-live { margin: 0; padding: 6px 14px 8px; font-size: 13px; font-weight: 600; color: #374151; min-height: 1em; }
+.g-live:empty { display: none; }
+.grupp #entrySk { padding: 0; }
+.grupp #entrySk .sk { border-radius: 0; }
+.dold-val { display: none !important; }
+/* Arbete: tre snabbval + Alla konton – Sök (både Ny punkt och punktvyn) */
+.kq.kq3 { display: flex; flex-wrap: wrap; gap: 8px; }
+.kq.kq3 button { min-height: 0; height: auto; border-radius: 999px; padding: 9px 13px; font-size: 13px; font-weight: 700; text-align: left; }
+.kq.kq3 button small { display: none; }
+.ks-knapp { display: flex; align-items: center; gap: 10px; width: 100%; border: none; border-radius: 14px; background: #fff; padding: 12px 14px; text-align: left; color: var(--ink); font-family: inherit; }
+.ks-knapp svg { flex: none; color: var(--muted); }
+.ks-knapp .ks-t { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; }
+.ks-knapp small { flex: none; font-size: 13px; color: var(--muted); }
+.ks-knapp .ks-pil { flex: none; font-size: 18px; color: #9ca3af; }
+.ks-knapp.vald { box-shadow: inset 0 0 0 2px var(--blue); } .ks-knapp.vald .ks-t b { color: var(--blue); }
+.ks-falt { padding: 10px 14px; background: #fff; border-bottom: 1px solid var(--line); }
+.ks-falt input { width: 100%; box-sizing: border-box; height: 46px; border-radius: 12px; border: 2px solid var(--blue); padding: 0 12px; font-size: 16px; }
+#ksLista { gap: 0; padding-top: 8px; }
+.ks-rad { display: flex; align-items: center; gap: 10px; width: 100%; border: none; border-bottom: 1px solid #eef0f2; background: #fff; padding: 12px 14px; text-align: left; font-family: inherit; color: var(--ink); }
+.ks-rad span { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; } .ks-rad small { flex: none; font-size: 13px; color: var(--muted); }
+.ks-rad.sel { background: #e8f0fa; } .ks-rad.sel span { color: var(--blue); }
+/* Sida: ett av tre */
+.seg3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; background: #e4e6ea; border-radius: 14px; padding: 4px; }
+.seg3 button { height: 42px; border-radius: 11px; border: none; background: transparent; font-size: 15px; font-weight: 600; color: #374151; }
+.seg3 button.sel { background: var(--blue); color: #fff; font-weight: 700; }
+/* Status: ljus i statusens färg, fylld när den är vald */
+.stat button { --c: #6b7380; min-height: 44px; border-radius: 999px; opacity: 1; border: 1.5px solid color-mix(in srgb, var(--c) 38%, #fff); background: color-mix(in srgb, var(--c) 11%, #fff);
+  color: color-mix(in srgb, var(--c) 78%, #000); font-size: 14px; font-weight: 600; box-shadow: none; }
+.stat button.sel { background: var(--c); border-color: var(--c); color: #fff; font-weight: 800; box-shadow: 0 2px 8px color-mix(in srgb, var(--c) 40%, transparent); }
+.spara-kapsel { flex: none; height: 56px; border-radius: 999px; border: none; background: var(--blue); color: #fff; font-size: 17px; font-weight: 800; margin-top: 4px; }
+/* Gatuvyn: Fler år bredvid Ny punkt här */
+.gv-knappar { flex: none; display: flex; gap: 8px; align-items: center; }
+.gv-knappar .vk-knapp { height: 46px; padding: 0 14px; }
+@media (max-width: 380px) { .mat-vaxel .mv-t small { display: none; } .gv-bar { flex-wrap: wrap; } .gv-bar span { flex-basis: 100%; } }
+.gv-bar { flex-wrap: wrap; } .gv-bar > span { flex-basis: 100%; } .gv-knappar { width: 100%; justify-content: flex-end; }
+@media (max-width: 340px) { .hud-med { font-size: 25px; white-space: nowrap; } }
