@@ -693,3 +693,6 @@ body.vk-oppen .bar, body.vk-oppen .mat-panel { visibility: hidden; }
 /* Låga skärmar: knapparna till höger får inte plats ovanför Mätningen klar – de behövs inte där */
 @media (max-height: 700px) { body.mk-oppen .fabs { visibility: hidden; } }
 @media (max-width: 360px) { .mk-t b { font-size: 14px; } .mk-l { font-size: 19px; } }
+/* Version 35: ingen "dra ned för att ladda om" (Chrome på Android) – appen startade om av misstag */
+html, body { overscroll-behavior: none; }
+.sheet-body, .sheet { overscroll-behavior: contain; }

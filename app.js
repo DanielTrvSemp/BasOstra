@@ -1947,19 +1947,6 @@
     $('rastInfo').textContent = !Ark.conn() ? 'Koppla appen till listan först.' : v < 9 ? 'Rastplatser kräver Kod.gs version 9 i arket.'
       : l.length ? `${l.length} ${l.length === 1 ? 'rastplats' : 'rastplatser'}: ${l.map(r => r.namn + (r.vag ? ' (' + r.vag + ')' : '')).join(', ')}` : 'Inga rastplatser inlagda än.';
   }
-  $('rastSpara').onclick = async () => {
-    const namn = $('rastNamn').value.trim(); if (!namn) { $('rastNamn').focus(); return toast('Skriv rastplatsens namn'); }
-    const f = fix && Date.now() - fix.t < 30000 ? fix : await freshFix();
-    if (!f) return toast('Ingen GPS-position just nu');
-    if (f.acc > 40) return toast(`GPS:en är för osäker (±${Math.round(f.acc)} m) – vänta en stund och försök igen`, 4500);
-    const ri = roadInfoAt(f.lat, f.lon, curName, 300);
-    busy(true, 'Sparar rastplatsen …');
-    try {
-      await Ark.nyRastplats({ namn, vag: ri.road || '', lat: f.lat, lon: f.lon });
-      busy(false); $('rastNamn').value = ''; ritaRast(); visaRastInfo(); if (fix && fix.res) updateHud(fix.res);
-      toast(`Rastplats ${namn}${ri.road ? ' vid väg ' + ri.road : ''} sparad ✓`, 3500);
-    } catch (e) { busy(false); toast('Kunde inte spara: ' + e.message, 5000); }
-  };
   $('btnSettings').onclick = () => openSettings();
   $('setSave2').onclick = () => $('setSave').click();
   $('setSave').onclick = async () => {
@@ -2511,6 +2498,51 @@
         }, true);
       }
     }
+  }
+
+  // ---------- Fortsätt där man var (version 35) ----------
+  // Android kan stänga appen i bakgrunden när man byter till en annan app en stund. Därför sparas var man är när appen
+  // göms – kartläget, ett påbörjat formulär (med bilder och text), en öppen punkt eller väg i listan – och tas upp igen
+  // när appen startar inom 30 minuter.
+  {
+    let dbp = null;
+    const db = () => dbp || (dbp = new Promise((res, rej) => {
+      const r = indexedDB.open('basostra-lage', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('lage');
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    }));
+    const tx = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('lage', mode), q = fn(t.objectStore('lage')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }); };
+    const oppen = id => !$(id).classList.contains('hidden');
+    function nu() {
+      const c = map.getCenter(), o = { t: Date.now(), c: [c.lat, c.lng], z: map.getZoom(), follow };
+      if (draft && oppen('sheetEntry')) {
+        try { readForm(); } catch (e) {}
+        const { photos, ...rest } = draft;
+        o.draft = JSON.parse(JSON.stringify(rest)); o.photos = (photos || []).slice();
+      } else if (pt && pt.p && pt.p.id && oppen('sheetPoint')) o.punkt = pt.p.id;
+      else if (oppen('sheetList')) o.lista = { vag: !$('listStep2').classList.contains('hidden') ? pickRoad : null };
+      return o;
+    }
+    const spara = () => { try { tx('readwrite', s => s.put(nu(), 'senast')).catch(() => {}); } catch (e) {} };
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') spara(); });
+    window.addEventListener('pagehide', spara);
+    window.BAS_LAGE = { spara, las: () => tx('readonly', s => s.get('senast')) };
+    // vid start: inom 30 minuter tillbaka dit man var
+    (async () => {
+      let o = null;
+      try { o = await tx('readonly', s => s.get('senast')); await tx('readwrite', s => s.delete('senast')); } catch (e) { return; }
+      if (!o || !(Date.now() - o.t < 30 * 60e3)) return;
+      if (o.c && !o.follow) { follow = false; $('btnFollow').classList.remove('on'); map.setView(o.c, o.z || 14); }
+      if (o.draft) {
+        const d = { ...o.draft, photos: o.photos || [], sel: Math.min(o.draft.sel || 0, Math.max(0, (o.photos || []).length - 1)) };
+        showEntry(d); toast('Fortsätter med punkten du höll på med', 3500);
+      } else if (o.punkt && Ark.conn()) {
+        try { const l = await Ark.lista(); const p = l.find(x => x.id === o.punkt); if (p) openPoint(p); } catch (e) {}
+      } else if (o.lista && Ark.conn()) {
+        $('btnList').click();
+        if (o.lista.vag) { for (let i = 0; i < 40 && !listCache; i++) await new Promise(r => setTimeout(r, 150)); if (listCache) openPick(o.lista.vag); }
+      }
+    })();
   }
 
   // Appen startar från telefonens sparade kopia. När en ny version har hämtats i bakgrunden visas "Ladda om".
