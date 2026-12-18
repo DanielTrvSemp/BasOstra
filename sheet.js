@@ -79,7 +79,6 @@
     LS.set('konton', j.konton); LS.set('topp', j.topp || []);
     if (j.rast) LS.set('rast', j.rast);              // rastplatser (Kod.gs version 9)
     if (j.v >= 9) LS.set('gatuvy', j.gatuvy || ''); // nyckel till gatuvyn (skriptegenskapen GATUVY)
-    if (j.v >= 11) LS.set('topo', j.topo || '');    // nyckel till Lantmäteriets terrängkarta (skriptegenskapen TOPO)
     if (g.onKonton) try { g.onKonton(); } catch (e) {}
     return j.konton;
   }

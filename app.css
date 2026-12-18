@@ -76,6 +76,9 @@ button, input, select, textarea { font: inherit; }
 .toast { position: fixed; left: 50%; bottom: calc(100px + var(--sb)); transform: translateX(-50%); z-index: 3001; background: #222; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; max-width: 90%; text-align: center; }
 .leaflet-control-attribution { font-size: 10px; }
 .leaflet-bottom.leaflet-right { bottom: calc(76px + var(--sb)); }
+/* huvudkartans källrad (krävs av kartornas licenser) står till vänster, precis ovanför raden längst ner */
+#map .leaflet-bottom.leaflet-left { bottom: var(--nedre, 132px); }
+#map .leaflet-bottom.leaflet-left .leaflet-control-attribution { margin: 0 0 4px 6px; max-width: calc(100vw - 84px); border-radius: 6px; line-height: 1.35; padding: 1px 6px; color: #555; }
 .leaflet-popup-content { font-size: 15px; }
 
 /* ---- online-version ---- */

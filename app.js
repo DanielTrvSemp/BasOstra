@@ -20,12 +20,14 @@
 
   // ---------- Karta ----------
   const map = L.map('map', { zoomControl: false, preferCanvas: true, maxZoom: 19 }).setView([59.78, 14.05], 9);
+  map.attributionControl.setPrefix(false).setPosition('bottomleft');   // källraden syns ovanför raden längst ner (se app.css)
   // Bakgrundskarta:
   //  "ren" = OpenFreeMap (OpenStreetMaps data, ritas i telefonen) utan text, symboler, toppar och vägnummer –
   //          ortnamn och vägnummer ritar appen själv. Stilen ligger i bakgrund.json.
   //  "osm" = OpenStreetMaps vanliga karta med egna namn, vägnummer och toppar.
-  //  "topo" = Lantmäteriets terrängkarta (Topografisk webbkarta Visning, översiktlig – öppna data). Nyckeln ligger i skriptet
-  //           (skriptegenskapen TOPO, Kod.gs 11). Den öppna kartan finns till zoom 14; längre in tar Ren karta över.
+  //  "topo" = OpenTopoMap: terrängkarta med höjdkurvor och skuggad terräng (OpenStreetMaps data, CC-BY-SA).
+  //           Ingen nyckel. Kartrutorna finns till zoom 17, längre in förstoras de. Ren karta ligger under som reserv.
+  //           (Lantmäteriets öppna terrängkarta stängs 2026-12-31 och kräver inloggning, därför används den inte.)
   // Kan telefonen inte rita den rena kartan (ingen WebGL, eller stilen går inte att hämta) visas OSM i stället.
   const ATTR_VAG = ' · vägdata Trafikverket PMSv4';
   const OSM_ATTR = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
@@ -55,26 +57,23 @@
     });
     return g;
   }
-  const topoNyckel = () => String(Ark.LS.get('topo', '') || '').trim();
-  const TOPO_MAX = 14;   // Lantmäteriets öppna terrängkarta: zoom 0–14 (cirka 9,5 m per pixel, ungefär 1:35 000)
+  const TOPO_URL = 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png';
+  // OpenStreetMap krediteras redan av Ren karta, som alltid ligger under terrängkartan
+  const TOPO_ATTR = '© <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA) · SRTM';
   let topoFelVisat = false;
   function topoLager(m) {
-    const g = L.layerGroup(), k = topoNyckel();
-    m._topoK = k;
-    g.addLayer(renLager(m, g));   // under: Ren karta, som syns när man zoomar in förbi 14 (och om nyckeln saknas)
-    if (!k) return g;
+    const g = L.layerGroup();
+    g.addLayer(renLager(m, g));   // under: Ren karta, som syns medan rutorna laddas och om terrängkartan inte svarar
     let ok = 0, fel = 0;
-    const t = L.tileLayer('https://api.lantmateriet.se/open/topowebb-ccby/v1/wmts/token/' + encodeURIComponent(k) + '/1.0.0/topowebb/default/3857/{z}/{y}/{x}.png',
-      { maxZoom: TOPO_MAX, maxNativeZoom: TOPO_MAX, className: 'topo-lager', attribution: '© <a href="https://www.lantmateriet.se">Lantmäteriet</a>' + ATTR_VAG });
+    const t = L.tileLayer(TOPO_URL, { subdomains: 'abc', maxZoom: 19, maxNativeZoom: 17, className: 'topo-lager', attribution: TOPO_ATTR });   // vägdatan står redan i Ren kartas källrad
     t.on('tileload', () => { ok++; });
     t.on('tileerror', () => {
-      if (++fel > 6 && !ok && !topoFelVisat && m === map) { topoFelVisat = true; toast('Terrängkartan svarar inte – kontrollera Lantmäteriets nyckel (TOPO) i skriptet', 6000); }
+      if (++fel > 6 && !ok && !topoFelVisat && m === map) { topoFelVisat = true; toast('Terrängkartan svarar inte just nu – Ren karta visas under tiden', 6000); }
     });
     return g.addLayer(t);
   }
   let bakgrund = Ark.LS.get('bakgrund', 'ren'); if (!['osm', 'topo'].includes(bakgrund)) bakgrund = 'ren';
-  const visarTopo = () => bakgrund === 'topo' && !!topoNyckel() && map.getZoom() <= TOPO_MAX;
-  const visarOsm = () => bakgrund === 'osm' || renFel || visarTopo();   // bakgrunden har egna ortnamn
+  const visarOsm = () => bakgrund === 'osm' || bakgrund === 'topo' || renFel;   // bakgrunden har egna ortnamn
   const visaOsmKlass = () => map.getContainer().classList.toggle('bg-osm', visarOsm());
   function sattBakgrund(m) {
     if (!m) return;
@@ -90,7 +89,6 @@
     visaOsmKlass(); placeLabels();
   }
   visaOsmKlass();
-  map.on('zoomend', () => { if (bakgrund === 'topo') visaOsmKlass(); });
   const canvasR = L.canvas({ padding: 0.3 });
   // ---------- Vägdata från PMSv4: vägklass, slitlager, ÅDT, hastighet, bärighet per MED ----------
   const VK_COLOR = { 1: '#3e4de7', 2: '#ff26b3', 3: '#006137', 4: '#a907f2', 5: '#e17b04' };  // samma färger som PMSv4
@@ -522,10 +520,9 @@
     });
     chips('lgRoads', [['nummer', 'Vägnummer'], ['klass', 'Vägklass'], ['slitlager', 'Belagd / grus'], ['av', 'Av']], LAGER.vagar, v => { LAGER.vagar = v; renderLayers(); applyRoads(); });
     chips('lgDo', [['pa', 'Visa'], ['av', 'Dölj']], LAGER.granser, v => { LAGER.granser = v; Ark.LS.set('lgGranser', v); renderLayers(); applyGranser(); });
-    chips('lgBg', [['ren', 'Ren karta'], ['topo', 'Terrängkarta (Lantmäteriet)'], ['osm', 'Detaljerad (OpenStreetMap)']], bakgrund, v => { setBakgrund(v); renderLayers(); });
-    $('lgBgInfo').textContent = bakgrund === 'topo' && !topoNyckel()
-      ? 'Terrängkartan behöver en nyckel från Lantmäteriet i skriptet (TOPO, Kod.gs 11) – se installationsguiden. Till dess visas Ren karta.'
-      : bakgrund === 'topo' ? 'Lantmäteriets terrängkarta: skog, åker, myr och höjdkurvor. Zoomar du in närmare än ungefär 1:35 000 tar Ren karta över.'
+    chips('lgBg', [['ren', 'Ren karta'], ['topo', 'Terrängkarta'], ['osm', 'Detaljerad (OpenStreetMap)']], bakgrund, v => { setBakgrund(v); renderLayers(); });
+    $('lgBgInfo').textContent = bakgrund === 'topo'
+      ? 'Terrängkarta från OpenTopoMap: skog, myr, sjöar, höjdkurvor och skuggad terräng, med egna ortnamn. Utan täckning visas Ren karta.'
       : 'Ren karta har inga egna namn eller symboler, så inget krockar med appens ortnamn och vägnummer. Landmärken från OpenStreetMap – naturreservat, sjöar, älvar, sevärdheter och militära områden – kommer när du zoomar in. Detaljerad visar OpenStreetMaps alla namn, toppar och vägnummer.';
   }
   // Kartrutan (knappnålen): flikarna Punkter och Kartlager
@@ -1958,8 +1955,7 @@
       else toast(`Kopplad till ${c.ark} som ${Ark.namn()} ✓`);
     } catch (e) { busy(false); toast('Kopplingen misslyckades: ' + e.message, 5000); }
   })();
-  // nyckeln till terrängkartan följer med kontolistan – kommer den (eller ändras den) byts bakgrunden direkt
-  if (Ark.conn()) Ark.loadKonton(true).then(() => { if (bakgrund === 'topo' && (map._topoK || '') !== topoNyckel()) setBakgrund('topo'); }).catch(() => {});
+  if (Ark.conn()) Ark.loadKonton(true).catch(() => {});
 
   // ---------- En sökruta: väg och meter, ort, ID, punkt eller adress ----------
   // Närmast dig kommer först – räknat från GPS-positionen, aldrig från kartans mitt. Utan GPS: på namn och nummer.
