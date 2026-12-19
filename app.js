@@ -2265,7 +2265,31 @@
   const vagTxt = n => /^E/i.test(n) ? n : 'väg ' + n, VagTxt = n => /^E/i.test(n) ? n : 'Väg ' + n;
   const IKON_PLAY = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><polygon points="7,4 20,12 7,20" fill="currentColor"/></svg>';
   const IKON_STOPP = '<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2" fill="currentColor"/></svg>';
-  function gvKalla(trv) {
+  function gvMatVisa() {
+      const klar = !!(vb && vb.stopp != null), startad = !!(vb && vb.start != null);
+      $('gvMat').querySelector('b').textContent = klar ? 'Mätning klar' : startad ? 'Stopp sträcka' : 'Start sträcka';
+      $('gvMatTxt').textContent = klar ? 'Välj Trafikverket för att spara' : startad ? 'Stanna i Google · tryck när sträckan slutar' : 'Mät direkt i Google-fliken';
+    }
+    function gvMatKlick() {
+      if (vb && vb.stopp != null) return toast('Välj Trafikverket för att spara mätningen');
+      const i = gvStor && !gvStor.enkel && gvStor.info && gvStor.info();
+      if (!i || !i.hit || !Number.isFinite(i.hit.med)) return toast('Vänta tills vägsektionen har laddats');
+      const R = Engine.findRoad(i.hit.name);
+      if (!R) return toast('Vägen finns inte i vägdatan');
+      const ll = Math.max(0, Math.min(i.hit.med, R.lm));
+      if (vb && vb.start != null) {
+        if (vb.R !== R) return toast('Stopp måste vara på samma väg som start');
+        if (Math.abs(ll - vb.start) < 1) return toast('Flytta dig minst en meter från starten');
+        vb.ll = ll; vb.stopp = ll;
+        toast('Mätning klar – välj Trafikverket för att spara', 3500);
+      } else {
+        vb = { R, ll, start: ll, stopp: null };
+        toast('Start registrerad – klicka dig fram och tryck Stopp sträcka', 3500);
+      }
+      gvMatVisa();
+    }
+    function gvKalla(trv) {
+      gvMatVisa();
     $('gvKGoogle').classList.toggle('sel', !trv); $('gvKTrv').classList.toggle('sel', trv);
     $('gvKGoogle').setAttribute('aria-selected', String(!trv)); $('gvKTrv').setAttribute('aria-selected', String(trv));
     $('gvBox').classList.toggle('hidden', trv); $('gvBar').classList.toggle('hidden', trv);
@@ -2284,6 +2308,7 @@
     return null;
   }
   function vbOppna() {
+      if (vb && vb.start != null && (vb.stopp != null || !gvHar() || gvHar().vag !== vb.R.name)) { gvKalla(true); vbKartaInit(); vbRita(); return; }
     const h = gvHar();
     if (!h) return toast('Vänta tills gatubilden har laddats – eller gå närmare vägen', 3500);
     const R = Engine.findRoad(h.vag);
@@ -2369,7 +2394,7 @@
     if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') { ev.preventDefault(); vbSteg((ev.key === 'ArrowRight' ? 1 : -1) * (ev.shiftKey ? 1 : 20)); }
   });
   $('gvKTrv').onclick = () => { if (!$('vbVy').classList.contains('hidden')) return; vbOppna(); };
-  $('gvMat').onclick = () => vbOppna();
+  $('gvMat').onclick = gvMatKlick;
   $('gvKGoogle').onclick = () => gvKalla(false);
   $('vbStart').onclick = () => {
     if (!vb) return;
