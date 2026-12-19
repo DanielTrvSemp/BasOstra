@@ -1,6 +1,6 @@
 {
-  "name": "BAS Östra – väg och inventering",
-  "short_name": "BAS Östra",
+  "name": "BAS Värmland",
+  "short_name": "BAS",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

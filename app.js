@@ -20,8 +20,8 @@
   const PIN = L.divIcon({ className: '', iconSize: [30, 40], iconAnchor: [15, 38], popupAnchor: [0, -34], html: pinSvg('#d7261e') });
 
   // ---------- Karta ----------
-  const map = L.map('map', { zoomControl: false, preferCanvas: true, maxZoom: 19 }).setView([59.78, 14.05], 9);
-  map.attributionControl.setPrefix(false).setPosition('bottomleft');   // källraden syns ovanför raden längst ner (se app.css)
+  const map = L.map('map', { zoomControl: false, preferCanvas: true, maxZoom: 19, attributionControl: false }).setView([59.78, 14.05], 9);
+  // Kartkällorna visas i den kompakta källrutan.   // källraden syns ovanför raden längst ner (se app.css)
   // Bakgrundskarta:
   //  "ren" = OpenFreeMap (OpenStreetMaps data, ritas i telefonen) utan text, symboler, toppar och vägnummer –
   //          ortnamn och vägnummer ritar appen själv. Stilen ligger i bakgrund.json.
@@ -597,16 +597,14 @@
   }
   function renderLayers() {
     renderKartaDo();
-    chips('lgRoads', [['nummer', 'Vägnummer'], ['klass', 'Vägklass'], ['slitlager', 'Belagd / grus'], ['av', 'Av']], LAGER.vagar, v => { LAGER.vagar = v; renderLayers(); applyRoads(); });
+    chips('lgRoads', [['nummer', 'Vägnummer'], ['slitlager', 'Belagd / grus'], ['av', 'Av']], LAGER.vagar, v => { LAGER.vagar = v; renderLayers(); applyRoads(); });
     chips('lgDo', [['pa', 'Visa'], ['av', 'Dölj']], LAGER.granser, v => { LAGER.granser = v; Ark.LS.set('lgGranser', v); renderLayers(); applyGranser(); });
     // Bakgrundskartan som en lista med en liten bild, namn och rad under (version 34)
-    $('lgBg').innerHTML = [['ren', 'Ren karta', 'Lugn bakgrund, vägarna i fokus'], ['topo', 'Terrängkarta', 'OpenTopoMap · skog, myr, höjdkurvor'], ['osm', 'Detaljerad', 'OpenStreetMap · vägnamn och hus']]
+    $('lgBg').innerHTML = [['ren', 'Ren karta', 'Lugn bakgrund, vägarna i fokus'], ['topo', 'Terrängkarta', 'Skog, myr och höjdkurvor'], ['osm', 'Detaljerad', 'Vägnamn och hus']]
       .map(([v, t, u]) => `<button data-v="${v}" class="bg-rad${v === bakgrund ? ' sel' : ''}" aria-pressed="${v === bakgrund}"><i class="bg-mini ${v}" aria-hidden="true"></i><span class="bg-t"><b>${t}</b><small>${u}</small></span><i class="bg-radio" aria-hidden="true"></i></button>`).join('');
     $('lgBg').querySelectorAll('button').forEach(b => b.onclick = () => { setBakgrund(b.dataset.v); renderLayers(); });
     renderInvLager();
-    $('lgBgInfo').textContent = bakgrund === 'topo'
-      ? 'Terrängkarta från OpenTopoMap: skog, myr, sjöar, höjdkurvor och skuggad terräng, med egna ortnamn. Utan täckning visas Ren karta.'
-      : 'Ren karta har inga egna namn eller symboler, så inget krockar med appens ortnamn och vägnummer. Landmärken från OpenStreetMap – naturreservat, sjöar, älvar, sevärdheter och militära områden – kommer när du zoomar in. Detaljerad visar OpenStreetMaps alla namn, toppar och vägnummer.';
+    $('lgBgInfo').textContent = 'Kartkällor visas via © Kartkällor på kartan.';
   }
   // Kartrutan (knappnålen): flikarna Punkter och Kartlager
   let kartFlik = 'lager';
@@ -984,7 +982,7 @@
     try {
       const pts = [{ lat: l0[0], lon: l0[1], label: '' }];
       if (b !== a) pts.push({ lat: l1[0], lon: l1[1], label: '' });
-      const cv = await Render.mapCanvas(pts, 1600, 1200, { zoom: 16, scale: 2, pinScale: 1.4, route: b !== a ? Engine.segment(R, a, b) : null });
+      const cv = await Render.mapCanvas(pts, 1600, 1200, { zoom: 16, scale: 2, pinScale: 1.4, side: e.sida, route: b !== a ? Engine.segment(R, a, b) : null });
       const ph = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85));
       if (!ph || draft !== e || nr !== kartBildNr || !e.vagbildRef) return;
       ph.kartbild = true; e.photos[0] = ph; e.vagbildRef = { road: R.name, med: a };
@@ -1159,9 +1157,9 @@
     if (formInv) invValRita($('invArbete'), $('invPrio'), () => draft, o => { Object.assign(draft, o); if ('forslag' in o) $('entryForslag').value = draft.forslag || ''; renderChoices(); });
     // Förslag till åtgärd som fri text visas bara för äldre inventeringar (nya har arbetet i knapparna)
     $('entryForslagF').classList.toggle('hidden', formInv ? (!draft.forslag || !!arbeteAv(draft)) : (draft.status !== 'Inventering' && !draft.forslag));
-    document.querySelectorAll('#sideBox button').forEach(b => {
+    document.querySelectorAll('#sideBox button, #invSideBox button').forEach(b => {
       b.classList.toggle('sel', draft.sida === b.dataset.v);
-      b.onclick = () => { draft.sida = draft.sida === b.dataset.v ? null : b.dataset.v; renderChoices(); };
+      b.onclick = () => { draft.sida = draft.sida === b.dataset.v ? null : b.dataset.v; renderChoices(); kartbildPlanera(); };
     });
     renderKonto();
   }
@@ -1236,6 +1234,7 @@
     if (formInv) e.status = 'Inventering';
     $('sheetEntry').classList.toggle('inv-form', formInv);
     $('entryTitle').textContent = formInv ? 'Ny inventering' : 'Ny punkt';
+    $('sheetEntry').querySelector('[data-close]').textContent = formInv ? 'Återgå' : 'Avbryt';
     $('entryText').value = e.text || '';
     $('entryForslag').value = e.forslag || '';
     renderPhotos(); fillEntryRoad(e); renderChoices();
@@ -1927,7 +1926,7 @@
     $('ptNav').classList.toggle('hidden', !pos); $('ptMap').classList.toggle('hidden', !pos);
     $('ptVy').classList.toggle('hidden', !pos && !p.gatuvy); visaGatuvy(false);
     $('ptSave').disabled = $('ptSave2').disabled = !p.id;
-    $('ptRemove').classList.toggle('hidden', isClosed(p) || !p.id);
+    $('ptRemove').classList.toggle('hidden', !p.id || String(p.status || '').toLowerCase().includes('avförd'));
     renderPt(); renderPtImgs();
     $('sheetPoint').classList.remove('hidden');
     const fa = String(p.bilder || '').split(/[,\s]+/).filter(Boolean).length;
@@ -2154,9 +2153,10 @@
   $('ptMed').addEventListener('focus', () => ptSk.lage !== 'start' && ptSk.oppna('start'));
   $('ptTill').addEventListener('focus', () => ptSk.lage !== 'slut' && ptSk.oppna('slut'));
   ['ptMed', 'ptTill', 'ptVag'].forEach(id => $(id).addEventListener('change', () => ptSk.lage ? ptSk.centrera() : ptSk.rita()));
-  $('ptRemove').onclick = () => {
-    if (!confirm('Ta bort punkten? Den avförs (status Avförd) och syns grå i arket. Det går att ångra genom att ändra status igen.')) return;
-    ptSave({ status: 'Avförd' });
+  $('ptRemove').onclick = async () => {
+    if (!pt || !pt.p.id) return;
+    if (!await fraga('Är du säker på att du vill ta bort punkten? Den avförs från den aktiva listan.')) return;
+    await ptSave({ status: 'Avförd' });
   };
   $('ptMap').onclick = () => {
     const pos = ptPos(); if (!pos) return;
@@ -2889,7 +2889,7 @@
   renderMat();
 
   // ---------- Telefonen: som en app (version 34) ----------
-  // Bara telefoner, datorn är som förut. Android: rutan "Gör BAS Östra till en app" med Installera (webbläsarens egen
+  // Bara telefoner, datorn är som förut. Android: rutan "Gör BAS Värmland till en app" med Installera (webbläsarens egen
   // installation), och tills appen är installerad går den i helskärm vid första trycket. iPhone: rutan visar hur man
   // lägger appen på hemskärmen (Safari kan inte helskärm). Öppnad från hemskärmen syns ingen ruta.
   {
@@ -2907,15 +2907,15 @@
         if (erbjud) { steg.classList.add('hidden'); $('akLista').classList.remove('hidden'); $('akInstallera').textContent = 'Installera'; }
         else {
           $('akLista').classList.add('hidden'); steg.classList.remove('hidden');
-          steg.innerHTML = iOS ? '<li>Tryck på <b>Dela</b> (rutan med pilen) längst ner i Safari.</li><li>Välj <b>Lägg till på hemskärmen</b> → <b>Lägg till</b>.</li><li>Öppna <b>BAS Östra</b> från hemskärmen. Första gången: ⚙ → klistra in kopplingslänken.</li>'
-            : '<li>Tryck på menyn <b>⋮</b> uppe till höger i webbläsaren.</li><li>Välj <b>Installera app</b> eller <b>Lägg till på startskärmen</b>.</li><li>Öppna <b>BAS Östra</b> från hemskärmen.</li>';
+          steg.innerHTML = iOS ? '<li>Tryck på <b>Dela</b> (rutan med pilen) längst ner i Safari.</li><li>Välj <b>Lägg till på hemskärmen</b> → <b>Lägg till</b>.</li><li>Öppna <b>BAS Värmland</b> från hemskärmen. Första gången: ⚙ → klistra in kopplingslänken.</li>'
+            : '<li>Tryck på menyn <b>⋮</b> uppe till höger i webbläsaren.</li><li>Välj <b>Installera app</b> eller <b>Lägg till på startskärmen</b>.</li><li>Öppna <b>BAS Värmland</b> från hemskärmen.</li>';
           $('akInstallera').textContent = 'Jag förstår';
         }
         $('akSub').textContent = iOS ? 'iPhone: lägg den på hemskärmen' : 'Bara på telefonen';
         kort.classList.remove('hidden');
       };
       window.addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); erbjud = ev; if (!kort.classList.contains('hidden')) visaKort(); });
-      window.addEventListener('appinstalled', () => { kort.classList.add('hidden'); erbjud = null; toast('Klart – öppna BAS Östra från hemskärmen', 5000); });
+      window.addEventListener('appinstalled', () => { kort.classList.add('hidden'); erbjud = null; toast('Klart – öppna BAS Värmland från hemskärmen', 5000); });
       $('akInstallera').onclick = async () => {
         if (!erbjud) { kort.classList.add('hidden'); sessionStorage.setItem('appKortSenare', '1'); return; }
         try { await erbjud.prompt(); const val = await erbjud.userChoice; if (val && val.outcome === 'accepted') kort.classList.add('hidden'); } catch (e) {}

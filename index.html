@@ -2,13 +2,13 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<title>BAS Östra</title>
+<title>BAS Värmland</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1d5fb4">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="BAS Östra">
+<meta name="apple-mobile-web-app-title" content="BAS Värmland">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -18,11 +18,20 @@
 </head>
 <body>
 <div id="map"></div>
+<div class="kartkallor">
+  <span>Vägdata: Trafikverket PMSv4</span>
+  <details><summary aria-label="Visa kartkällor">© Kartkällor</summary>
+    <div><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a><br>
+    <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> ·
+    <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a><br>
+    <a href="https://opentopomap.org" target="_blank" rel="noopener">© OpenTopoMap (CC-BY-SA)</a> · SRTM</div>
+  </details>
+</div>
 
 <div id="hud" class="hud">
   <div class="hud-main">
     <div id="hudShield" class="shield none">–</div>
-    <div class="hud-ll">
+    <div class="hud-ll"><div class="hud-brand"><b>BAS</b> <span>Värmland</span></div>
       <div class="hud-med"><span class="lbl">MED</span> <span id="hudMed">–</span></div>
       <div class="hud-sub"><span id="hudMot">MOT –</span><span id="hudDir"></span></div>
     </div>
@@ -121,7 +130,8 @@
         <button id="btnEndHere" class="kpill orange"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="21" x2="5" y2="4"/><path d="M5 4h12l-2.5 4L17 12H5"/></svg>Slut här</button>
       </div>
     </div>
-    <p id="liveSek" class="g-live">–</p>
+    <div class="inv-only"><div class="fld-lbl">Sida i MED-riktning</div><div class="seg3" id="invSideBox"><button data-v="Vä">Vänster</button><button data-v="Hö">Höger</button><button data-v="Båda">Båda</button></div></div>
+      <p id="liveSek" class="g-live">–</p>
     <div id="entrySk"></div>
     </div>
     <div class="fld-lbl">Arbete</div>
@@ -129,8 +139,8 @@
     <div class="kq kq3 ej-inv" id="kontoQuick"></div>
     <select id="entryKonto" class="selbox dold-val" aria-hidden="true" tabindex="-1"><option value="">Annat konto …</option></select>
     <label class="fld">Vad<textarea id="entryText" rows="3" placeholder="Skriv med egna ord, t.ex. potthål i höger hjulspår"></textarea></label>
-    <div class="fld-lbl">Sida i MED-riktning</div>
-    <div class="seg3" id="sideBox"><button data-v="Vä">Vänster</button><button data-v="Hö">Höger</button><button data-v="Båda">Båda</button></div>
+    <div class="fld-lbl ej-inv">Sida i MED-riktning</div>
+    <div class="seg3 ej-inv" id="sideBox"><button data-v="Vä">Vänster</button><button data-v="Hö">Höger</button><button data-v="Båda">Båda</button></div>
     <div class="fld-lbl ej-inv" id="statLbl">Status</div>
     <div class="stat ej-inv" id="statBox"></div>
     <div class="fld-lbl inv-only" id="prioLbl">Hur kritiskt?</div>
@@ -227,10 +237,10 @@
 <div id="viewer" class="viewer hidden"><div class="viewer-track" id="viewerTrack"></div><span class="viewer-count" id="viewerCount"></span><button id="viewerClose" aria-label="Stäng">✕</button></div>
 
 
-<!-- Telefonen: gör BAS Östra till en app (version 34, bara telefoner) -->
-<div id="appKort" class="app-kort hidden" role="dialog" aria-label="Gör BAS Östra till en app">
+<!-- Telefonen: gör BAS Värmland till en app (version 34, bara telefoner) -->
+<div id="appKort" class="app-kort hidden" role="dialog" aria-label="Gör BAS Värmland till en app">
   <div class="ak-ruta">
-    <div class="ak-topp"><img src="icon-192.png" alt="" width="56" height="56"><span><b>Gör BAS Östra till en app</b><small id="akSub">Bara på telefonen</small></span></div>
+    <div class="ak-topp"><img src="icon-192.png" alt="" width="56" height="56"><span><b>Gör BAS Värmland till en app</b><small id="akSub">Bara på telefonen</small></span></div>
     <ul class="ak-lista" id="akLista">
       <li>Egen ikon på hemskärmen</li>
       <li>Ingen adressrad – hela skärmen är kartan</li>
@@ -250,7 +260,7 @@
     <ol class="hel-steg">
       <li>Tryck på <b>Dela</b> <span class="dela">⬆︎</span> i Safari.</li>
       <li>Välj <b>Lägg till på hemskärmen</b> → <b>Lägg till</b>.</li>
-      <li>Öppna <b>BAS Östra</b> från hemskärmen.</li>
+      <li>Öppna <b>BAS Värmland</b> från hemskärmen.</li>
       <li>Första gången: öppna ⚙ och klistra in din kopplingslänk (appen på hemskärmen minns inte kopplingen från Safari).</li>
     </ol>
   </div>

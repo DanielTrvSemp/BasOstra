@@ -665,7 +665,7 @@ body.vk-oppen .bar, body.vk-oppen .mat-panel { visibility: hidden; }
 .set-grupp { padding: 12px 14px; gap: 10px; }
 .set-grupp .hint { margin: 0; }
 .set-stil .rast-ny .kpill { height: 48px; }
-/* Telefonen: rutan "Gör BAS Östra till en app" */
+/* Telefonen: rutan "Gör BAS Värmland till en app" */
 .app-kort { position: fixed; inset: 0; z-index: 3000; background: rgba(17,24,39,.38); display: flex; align-items: flex-end; padding: 0 10px calc(12px + var(--sb)); }
 .ak-ruta { width: 100%; background: #fff; border-radius: 24px; box-shadow: 0 -2px 20px rgba(0,0,0,.25); padding: 22px 18px 12px; display: flex; flex-direction: column; gap: 14px; }
 .ak-topp { display: flex; align-items: center; gap: 14px; }
@@ -807,3 +807,13 @@ html, body { overscroll-behavior: none; }
 .bild-hint { color: var(--muted); font-size: 12px; margin: 4px 8px; }
 .mp-ruta.slut small, .mp-ruta.slut b { color: #b91c1c; }
 .sk.open .center-pin { display: none; }
+
+/* BAS och kartans källor */
+.hud-brand { font-size: 13px; line-height: 1.2; color: var(--blue); margin-bottom: 3px; }
+.hud-brand b { font-size: 15px; font-weight: 850; }
+.hud-brand span { display: block; font-size: 11px; color: var(--muted); }
+.kartkallor { position: fixed; left: 6px; bottom: var(--nedre, 132px); z-index: 800; display: flex; align-items: flex-end; gap: 5px; font-size: 10px; color: #444; }
+.kartkallor > span, .kartkallor summary { background: rgba(255,255,255,.94); border-radius: 6px; padding: 3px 6px; }
+.kartkallor summary { cursor: pointer; list-style: none; }
+.kartkallor details > div { position: absolute; bottom: 26px; left: 0; width: max-content; max-width: 85vw; background: white; border: 1px solid #ccc; padding: 10px; border-radius: 9px; font-size: 12px; line-height: 1.7; }
+#ptRemove { margin-top: 12px; }
