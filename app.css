@@ -565,6 +565,9 @@ body.vk-oppen .bar, body.vk-oppen .mat-panel { visibility: hidden; }
 .g-live:empty { display: none; }
 .grupp #entrySk { padding: 0; }
 .grupp #entrySk .sk { border-radius: 0; }
+#entryMapPanel { flex: none; }
+#entryMapPanel .sk:not(.open) { height: 150px; max-height: 180px; aspect-ratio: auto; }
+#entryMapPanel .sk.open { min-height: 260px; }
 .dold-val { display: none !important; }
 /* Arbete: tre snabbval + Alla konton – Sök (både Ny punkt och punktvyn) */
 .kq.kq3 { display: flex; flex-wrap: wrap; gap: 8px; }

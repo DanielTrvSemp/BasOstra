@@ -98,7 +98,7 @@
 
 <!-- Ny punkt -->
 <div id="sheetEntry" class="sheet hidden">
-  <div class="sheet-head"><button class="link" data-close>Avbryt</button><b id="entryTitle">Ny punkt</b><button id="entrySave" class="link strong">Spara</button></div>
+  <div class="sheet-head"><button class="link" id="entryBack" data-close>Återgå</button><b id="entryTitle">Ny punkt</b><button id="entrySave" class="link strong">Spara</button></div>
   <div class="sheet-body ny-stil">
     <div class="foto">
       <div class="bigimg" id="bigImgBox"><img id="entryVagBild" alt="Trafikverkets vägbild" /><img id="entryImg" class="entry-img" alt=""><button id="bigDel" class="del" title="Ta bort bilden">✕</button></div>
@@ -108,6 +108,7 @@
         <label for="addLib" class="pill">Från album</label><input id="addLib" type="file" accept="image/*" multiple hidden>
       </div>
     </div>
+    <div id="entryMapPanel"><div class="fld-lbl">Kontrollera läget · PMSv4</div><div id="entrySk"></div></div>
     <div class="photos" id="photoStrip"></div><p class="bild-hint">Dra hit en bild eller klistra in med Ctrl+V.</p>
     <div id="entryMatt" class="matt-chip hidden"></div>
     <div id="entryInvId" class="inv-id hidden"></div>
@@ -132,7 +133,7 @@
     </div>
     <div class="inv-only"><div class="fld-lbl">Sida i MED-riktning</div><div class="seg3" id="invSideBox"><button data-v="Vä">Vänster</button><button data-v="Hö">Höger</button><button data-v="Båda">Båda</button></div></div>
       <p id="liveSek" class="g-live">–</p>
-    <div id="entrySk"></div>
+    
     </div>
     <div class="fld-lbl">Arbete</div>
     <div class="inv-arb inv-only" id="invArbete"></div>

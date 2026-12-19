@@ -158,11 +158,17 @@
 
   // Vattenstämplad bild: väg + MED i stor text, tid, koordinater, text, liten karta i hörnet
   async function watermark(photoBlob, e) {
-    const bmp = await createImageBitmap(photoBlob);
+    const bmp = await new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(photoBlob), img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Bilden kunde inte läsas')); };
+      img.src = url;
+    });
     const maxSide = 1600, k = Math.min(1, maxSide / Math.max(bmp.width, bmp.height)); // 1600 px räcker för skärm och rapport
     const W = Math.round(bmp.width * k), H = Math.round(bmp.height * k);
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
     ctx.drawImage(bmp, 0, 0, W, H);
     const u = Math.max(W, H) / 1000; // enhet
     const big = Math.round(46 * u), small = Math.round(24 * u);

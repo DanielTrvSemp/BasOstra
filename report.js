@@ -260,9 +260,12 @@ const e = it.seg[it.seg.length - 1], q = px(e[0], e[1]);
     doc.setFontSize(10);
     doc.text(`${list.length} ${list.length === 1 ? 'punkt' : 'punkter'}${opts.onlyOpen ? ' (öppna)' : ''}${dag ? (opts.andrade ? ' inlagda eller ändrade' : ' inlagda') + ` · ${vagar.length === 1 ? 'väg' : 'vägar'} ${vagar.join(', ')}` : ''} · ` + Object.entries(cnt).map(([k, v]) => `${k}: ${v}`).join(' · '), M, 19, { maxWidth: PW - 2 * M });
     if (onMap.length) {
-      const mc = await mapImage(dag ? [...new Set(onMap.map(p => p.R))] : road, onMap, 2340, 1300);
+      let mc;
+      try { mc = await mapImage(dag ? [...new Set(onMap.map(p => p.R))] : road, onMap, 2340, 1300); }
+      catch (err) { console.warn('Rapportkarta', err); }
       const mw = PW - 2 * M, mh = mw * 1300 / 2340;
-      doc.addImage(mc.toDataURL('image/jpeg', 0.85), 'JPEG', M, 22, mw, mh);
+      if (mc) doc.addImage(mc.toDataURL('image/jpeg', 0.85), 'JPEG', M, 22, mw, mh);
+      else doc.text('Kartbilden kunde inte skapas. Se listan för sektionerna.', M, 30);
       // teckenförklaring
       let lx = M, ly = 22 + mh + 6;
       doc.setFontSize(8.5);
@@ -444,5 +447,44 @@ const e = it.seg[it.seg.length - 1], q = px(e[0], e[1]);
     rader.push(['Alla vägar', '', '', alla || 0, `${allaN} ID`, '', '', '', '', '', '', '', '']);
     return Xlsx.bok([{ namn: 'Inventering', rader, bredder: [12, 17, 17, 9, 20, 7, 11, 44, 6, 12, 17, 22, 11], feta }]);
   }
-  g.Report = { make, mapImage, inventering, inventeringSamlad, inventeringExcel };
+  async function reservRapport(rows, cause) {
+    console.warn('Ordinarie rapport kunde inte skapas', cause);
+    const { jsPDF } = await laddaPdf();
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    let y = 18;
+    const rubrik = () => {
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(14);
+      doc.text('BAS Värmland - förenklad rapport', 14, y); y += 8;
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+      doc.text('Karta och bilder kunde inte inkluderas.', 14, y); y += 9;
+    };
+    rubrik();
+    for (const p of rows) {
+      const text = [
+        'Väg ' + (p.vag || '-'), 'MED ' + fmt(num(p.med)),
+        p.till != null ? 'Till ' + fmt(num(p.till)) : '', p.sida || '',
+        p.arbete || p.konto || '', p.vad || '', p.fri || '', p.id || ''
+      ].filter(Boolean).join(' - ');
+      const lines = doc.splitTextToSize(text, 180);
+      for (const line of lines) {
+        if (y > 280) { doc.addPage(); y = 18; rubrik(); }
+        doc.text(line, 14, y); y += 4.5;
+      }
+      y += 3;
+    }
+    return doc.output('blob');
+  }
+  const sakerMake = async (road, rows, opts) => {
+    try { return await make(road, rows, opts); }
+    catch (e) { return reservRapport(rows.map(p => ({ ...p, vag: p.vag || road })), e); }
+  };
+  const sakerInv = async (road, rows, opts) => {
+    try { return await inventering(road, rows, opts); }
+    catch (e) { return reservRapport(rows.map(p => ({ ...p, vag: p.vag || road })), e); }
+  };
+  const sakerSamlad = async (groups, opts) => {
+    try { return await inventeringSamlad(groups, opts); }
+    catch (e) { return reservRapport(groups.flatMap(g => g.rows.map(p => ({ ...p, vag: p.vag || g.road }))), e); }
+  };
+  g.Report = { make: sakerMake, mapImage, inventering: sakerInv, inventeringSamlad: sakerSamlad, inventeringExcel };
 })(window);

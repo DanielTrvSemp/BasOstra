@@ -971,7 +971,7 @@
   $('bigDel').onclick = () => { if (draft && draft.photos.length) removePhoto(draft.sel); };
   let kartBildNr = 0, kartBildTimer = 0;
   async function kartbildUppdatera(e) {
-    if (!e || !e.vagbildRef || !e.photos.length) return;
+    if (!e || !e.vagbildRef) return;
     const R = e.road && Engine.findRoad(e.road);
     if (!R || e.med == null) return;
     const a = Math.min(e.med, e.till ?? e.med), b = Math.max(e.med, e.till ?? e.med);
@@ -1234,7 +1234,7 @@
     if (formInv) e.status = 'Inventering';
     $('sheetEntry').classList.toggle('inv-form', formInv);
     $('entryTitle').textContent = formInv ? 'Ny inventering' : 'Ny punkt';
-    $('sheetEntry').querySelector('[data-close]').textContent = formInv ? 'Återgå' : 'Avbryt';
+    $('entryBack').textContent = formInv ? 'Återgå' : 'Avbryt';
     $('entryText').value = e.text || '';
     $('entryForslag').value = e.forslag || '';
     renderPhotos(); fillEntryRoad(e); renderChoices();
@@ -2367,14 +2367,16 @@
     busy(true, 'Gör kartbild …');
     let ph = null;
     try {
-      const cv = await Render.mapCanvas([{ lat: i.lat, lon: i.lon, label: '' }], 1600, 1200, { zoom: 16, scale: 2, pinScale: 1.4, route: b != null ? Engine.segment(R, a, b) : null });
+      const cv = await Render.mapCanvas([{ lat: i.lat, lon: i.lon, label: '' }], 1600, 1200, { zoom: 16, scale: 2, pinScale: 1.4 });
       ph = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85));
       if (ph) ph.kartbild = true;
     } catch (e) { console.warn('kartbild', e); }
     busy(false);
     const vag = i.hit ? i.hit.name : gvStart && gvStart.vag, inv = typ === 'inv';
-    newDraft({ ...roadInfoAt(i.lat, i.lon, vag, 100), rastPos: [i.lat, i.lon], sida: i.sida || null, franGatuvy: true, photos: ph ? [ph] : [], gatuvy: Gatuvy.lank(i),
-      inv, status: inv ? 'Inventering' : null });
+    const info = roadInfoAt(i.lat, i.lon, vag, 100);
+    newDraft({ ...info, rastPos: [i.lat, i.lon], sida: i.sida || null, franGatuvy: true, photos: ph ? [ph] : [], gatuvy: Gatuvy.lank(i),
+      vagbildRef: info.road && info.med != null ? { road: info.road, med: info.med } : null, inv, status: inv ? 'Inventering' : null });
+    if (!ph && draft.vagbildRef) kartbildPlanera();
     toast(gvStor.enkel ? 'Punkten hamnar där gubben släpptes – flytta nålen om det behövs' : 'Kartbild tillagd. Ta gärna ett riktigt foto på plats senare.', 4500);
   };
 
