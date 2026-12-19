@@ -60,6 +60,24 @@
     ctx.restore();
   }
 
+  function ritaSpar(ctx, pts, side, color, s, dotted) {
+    if (pts.length < 2) return;
+    const offsets = side === 'Båda' ? [-1, 1] : side === 'Vä' ? [-1] : side === 'Hö' ? [1] : [0];
+    const paths = offsets.map(sign => pts.map((p, i) => {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+      const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, d = sign * 7 * s;
+      return [p[0] - dy / len * d, p[1] + dx / len * d];
+    }));
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const [col, width, dash] of [['#fff', 7 * s, []], [color, 4 * s, dotted ? [0.1, 10 * s] : []]]) {
+      ctx.strokeStyle = col; ctx.lineWidth = width; ctx.setLineDash(dash);
+      for (const path of paths) {
+        ctx.beginPath(); path.forEach((p, i) => i ? ctx.lineTo(...p) : ctx.moveTo(...p)); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   // points: [{lat, lon, label}], returnerar canvas
   async function mapCanvas(points, w, h, opts) {
     opts = opts || {};
@@ -116,13 +134,7 @@
       }
     }
     if (opts.route && opts.route.length > 1) {
-      ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      for (const [col, width] of [['#fff', 9 * s], ['#2e9e44', 5 * s]]) {
-        ctx.strokeStyle = col; ctx.lineWidth = width; ctx.beginPath();
-        opts.route.forEach((ll, i) => { const p = toPx(ll[0], ll[1]); i ? ctx.lineTo(...p) : ctx.moveTo(...p); });
-        ctx.stroke();
-      }
-      ctx.restore();
+      ritaSpar(ctx, opts.route.map(ll => toPx(ll[0], ll[1])), opts.side, '#2e9e44', s, false);
     }
     for (const p of points) { const q = toPx(p.lat, p.lon); pin(ctx, q[0], q[1], p.label, s * (opts.pinScale || 1.2)); }
     ctx.font = `${Math.round(9 * s)}px Helvetica, Arial`; ctx.fillStyle = 'rgba(255,255,255,.8)';
@@ -284,5 +296,5 @@
     return doc.output('blob');
   }
 
-  g.Render = { mapCanvas, watermark, pdf, fmtM, fmtTime, shield };
+  g.Render = { ritaSpar, mapCanvas, watermark, pdf, fmtM, fmtTime, shield };
 })(window);

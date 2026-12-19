@@ -68,9 +68,9 @@
     for (const r of mains) line(Engine.latlngs(r), '#1d5fb4', 2.5 * s);
     // sträckor (prickade) och punkter
     for (const it of items) if (it.seg) {
-      line(it.seg, '#fff', 11 * s);
-      line(it.seg, statColor(it.status), 8 * s, [0.1, 12 * s]);
-      const e = it.seg[it.seg.length - 1], q = px(e[0], e[1]);
+      const seg = it.med > it.till ? it.seg.slice().reverse() : it.seg;
+        Render.ritaSpar(ctx, seg.map(p => px(p[0], p[1])), it.sida, statColor(it.status), s, true);
+const e = it.seg[it.seg.length - 1], q = px(e[0], e[1]);
       ctx.save(); ctx.fillStyle = statColor(it.status); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * s;
       ctx.beginPath(); ctx.rect(q[0] - 6 * s, q[1] - 6 * s, 12 * s, 12 * s); ctx.fill(); ctx.stroke(); ctx.restore();
     }
