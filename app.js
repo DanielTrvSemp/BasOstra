@@ -2289,7 +2289,7 @@
     const R = Engine.findRoad(h.vag);
     if (!R) return toast(`${VagTxt(h.vag)} finns inte i vägdatan`);
     if (!Vagbild.finns(R)) return toast(`Trafikverket har inga vägbilder för ${vagTxt(R.name)} – grusvägar är inte fotograferade än`, 4500);
-    const ll = Vagbild.seg(Math.min(h.med, R.lm));
+    const ll = Math.max(0, Math.min(h.med, R.lm));
     if (vb && vb.R === R) { if (vb.stopp == null) vb.ll = ll; }
     else { if (vb && vb.start != null) toast(`Mätningen på ${vagTxt(vb.R.name)} släpptes – du är på ${vagTxt(R.name)} nu`, 3500); vb = { R, ll, start: null, stopp: null }; }
     gvKalla(true); vbKartaInit(); vbRita();
