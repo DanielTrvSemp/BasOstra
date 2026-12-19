@@ -41,7 +41,7 @@
 </div>
 
 <div class="bar">
-  <button id="matVaxel" class="mat-vaxel" role="switch" aria-checked="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="8" width="19" height="8" rx="1.5"/><line x1="6.5" y1="8" x2="6.5" y2="11.5"/><line x1="10.5" y1="8" x2="10.5" y2="12.5"/><line x1="14.5" y1="8" x2="14.5" y2="11.5"/><line x1="18.5" y1="8" x2="18.5" y2="12.5"/></svg><span class="mv-t"><b>Mät åtgärd</b><small>Start och stopp först, sedan punkten</small></span><i class="mv-sw" aria-hidden="true"></i></button>
+  <button id="matVaxel" class="mat-vaxel hidden" role="switch" aria-checked="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="8" width="19" height="8" rx="1.5"/><line x1="6.5" y1="8" x2="6.5" y2="11.5"/><line x1="10.5" y1="8" x2="10.5" y2="12.5"/><line x1="14.5" y1="8" x2="14.5" y2="11.5"/><line x1="18.5" y1="8" x2="18.5" y2="12.5"/></svg><span class="mv-t"><b>Mät åtgärd</b><small>Start och stopp först, sedan punkten</small></span><i class="mv-sw" aria-hidden="true"></i></button>
   <div class="bar-rad">
     <button id="btnList" class="bar-btn"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.3" fill="currentColor"/><circle cx="4.5" cy="12" r="1.3" fill="currentColor"/><circle cx="4.5" cy="18" r="1.3" fill="currentColor"/></svg><b>Listan</b><small>Punkter och rapporter</small><span id="qBadge" class="badge warn hidden">0</span></button>
     <label class="bar-cam" for="addCam" id="btnNew"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><b>Ny punkt</b><small>Ta bild och spara</small></label>
@@ -125,13 +125,16 @@
     <div id="entrySk"></div>
     </div>
     <div class="fld-lbl">Arbete</div>
-    <div class="kq kq3" id="kontoQuick"></div>
+    <div class="inv-arb inv-only" id="invArbete"></div>
+    <div class="kq kq3 ej-inv" id="kontoQuick"></div>
     <select id="entryKonto" class="selbox dold-val" aria-hidden="true" tabindex="-1"><option value="">Annat konto …</option></select>
     <label class="fld">Vad<textarea id="entryText" rows="3" placeholder="Skriv med egna ord, t.ex. potthål i höger hjulspår"></textarea></label>
     <div class="fld-lbl">Sida i MED-riktning</div>
     <div class="seg3" id="sideBox"><button data-v="Vä">Vänster</button><button data-v="Hö">Höger</button><button data-v="Båda">Båda</button></div>
-    <div class="fld-lbl" id="statLbl">Status</div>
-    <div class="stat" id="statBox"></div>
+    <div class="fld-lbl ej-inv" id="statLbl">Status</div>
+    <div class="stat ej-inv" id="statBox"></div>
+    <div class="fld-lbl inv-only" id="prioLbl">Hur kritiskt?</div>
+    <div class="inv-prio inv-only" id="invPrio"></div>
     <label class="fld hidden" id="entryForslagF">Förslag till åtgärd<textarea id="entryForslag" rows="2" placeholder="t.ex. förläng 12 m, ny förankring, lägg hylla"></textarea></label>
     <button id="entrySave2" class="spara-kapsel">Spara punkt</button>
   </div>
@@ -148,7 +151,7 @@
     <div class="roadlist" id="repRoads"><p class="muted">Hämtar listan …</p></div>
     <div class="lista-knappar">
       <button id="btnDag" class="ruta-knapp"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><b>Dagsrapport</b><small>Alla punkter en dag</small></button>
-      <button id="btnInvRap" class="ruta-knapp lila"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M8.5 10l1.5 1.5 3-3"/><path d="M8.5 16h7"/></svg><b>Inventeringsrapport</b><small>Väg och typ av arbete</small></button>
+      <button id="btnInvRap" class="ruta-knapp lila"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M8.5 10l1.5 1.5 3-3"/><path d="M8.5 16h7"/></svg><b>Inventeringsrapport</b><small>Välj vägar · PDF och Excel</small></button>
       <button id="openSheet" class="ruta-knapp"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#188038" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 9v12"/></svg><b>Arket</b><small>Öppna i Google</small></button>
     </div>
   </div>
@@ -204,11 +207,14 @@
     <div id="ptSk"></div>
     </div>
     <div class="fld-lbl">Arbete</div>
-    <div class="kq kq3" id="ptKq"></div>
+    <div class="inv-arb inv-only" id="ptInvArbete"></div>
+    <div class="kq kq3 ej-inv" id="ptKq"></div>
     <select id="ptKonto" class="selbox dold-val" aria-hidden="true" tabindex="-1"></select>
     <label class="fld">Vad<textarea id="ptVad" rows="3"></textarea></label>
     <div class="fld-lbl">Sida i MED-riktning</div>
     <div class="seg3" id="ptSide"><button data-v="Vä">Vänster</button><button data-v="Hö">Höger</button><button data-v="Båda">Båda</button></div>
+    <div class="fld-lbl inv-only">Hur kritiskt?</div>
+    <div class="inv-prio inv-only" id="ptInvPrio"></div>
     <div class="fld-lbl">Status</div>
     <div class="stat" id="ptStat"></div>
     <label class="fld hidden" id="ptForslagF">Förslag till åtgärd<textarea id="ptForslag" rows="2"></textarea></label>
@@ -271,6 +277,10 @@
     <div class="fld-lbl">Statliga vägar</div>
     <div class="chips" id="lgRoads"></div>
     <div class="legend" id="lgLegend"></div>
+    <div class="fld-lbl">Inventering</div>
+    <button id="lgInvLager" class="pa-knapp inv-pa"></button>
+    <div class="chips inv-chips" id="lgInvArb"></div>
+    <div class="legend inv-legend" id="lgInvLegend"></div>
     <div class="fld-lbl">Driftområdesgränser</div>
     <div class="chips" id="lgDo"></div>
     <div class="fld-lbl">Bakgrundskarta</div>
@@ -280,16 +290,17 @@
   </div>
 </div>
 
-<!-- Inventeringsrapport: välj väg och typ av arbete -->
-<div id="sheetInvRap" class="sheet small hidden">
+<!-- Inventeringsrapport: välj vägar fritt, alla ID på en vald väg är med (tryck för att ta bort ett) -->
+<div id="sheetInvRap" class="sheet hidden">
   <div class="sheet-head"><button class="link" data-close>Stäng</button><b>Inventeringsrapport</b><span></span></div>
-  <div class="sheet-body">
-    <div class="fld-lbl">Väg</div>
-    <div class="chips" id="irVag"></div>
-    <div class="fld-lbl">Typ av arbete</div>
-    <div class="chips ir-typ" id="irTyp"></div>
+  <div class="sheet-body ir-body">
+    <p class="hint ir-hint" id="irDo"></p>
+    <div class="ir-snabb"><button id="irAlla" class="link">Välj alla vägar</button><button id="irInga" class="link">Ta bort alla</button></div>
+    <div id="irLista" class="ir-lista"></div>
+  </div>
+  <div class="ir-fot">
     <p class="hint" id="irInfo"></p>
-    <button id="irSkapa" class="primary inv-primary">Skapa inventeringsrapport</button>
+    <button id="irSkapa" class="primary inv-primary">Skapa rapport</button>
   </div>
 </div>
 <div id="fraga" class="fraga hidden"><div class="fraga-ruta"><p id="fragaText"></p><div class="fraga-knappar"><button id="fragaNej" class="sec-btn">Nej</button><button id="fragaJa" class="primary">Ja</button></div></div></div>
@@ -337,10 +348,58 @@
 </div>
 
 <div id="sheetGv" class="sheet gv-sheet hidden">
-  <div class="sheet-head"><button class="link" id="gvStang">Stäng</button><b>Gatuvy</b><span></span></div>
+  <div class="sheet-head"><button class="link" id="gvStang">Stäng</button><b id="gvTitel">Gatuvy</b><span id="gvLage" class="gv-lage"></span></div>
+  <div class="gv-kalla" role="tablist" aria-label="Bildkälla">
+    <button id="gvKGoogle" role="tab" aria-selected="true" class="sel">Google</button>
+    <button id="gvKTrv" role="tab" aria-selected="false">Trafikverket</button>
+  </div>
+  <div id="gvVag" class="gv-vag hidden"><span id="gvShield" class="shield none">–</span><span class="gv-vag-t"><b id="gvMed">–</b><small id="gvSub"></small></span></div>
   <div id="gvBox" class="gv-stor"></div>
-  <div class="gv-bar"><span id="gvInfo"></span><div class="gv-knappar"><button id="gvAr" class="vk-knapp" title="Äldre bilder i Google Maps"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><polyline points="3,3 3,8 8,8"/><polyline points="12,7.5 12,12 15,14"/></svg>Fler år</button><button id="gvNy" class="primary">＋ Ny punkt här</button></div></div>
+  <!-- Trafikverkets vägbild (PMSv4): här sätts start och stopp -->
+  <div id="vbVy" class="vb-vy hidden">
+    <div class="vb-bild"><img id="vbImg" alt="Trafikverkets vägbild"><div id="vbEtikett" class="vb-etikett"></div><div id="vbVantar" class="vb-vantar">Hämtar vägbild …</div></div>
+    <div class="vb-reglage">
+      <div class="vb-steg"><button data-d="-20" aria-label="20 meter bakåt">◀ 20 m</button><button data-d="20" aria-label="20 meter framåt">20 m ▶</button><button data-d="100" aria-label="100 meter framåt">100 m ▶</button></div>
+      <div class="vb-fin"><button data-d="-5">−5 m</button><button data-d="-1">−1 m</button><button data-d="1">+1 m</button><button data-d="5">+5 m</button></div>
+      <div class="mp-rutor vb-rutor">
+        <button id="vbStartRuta" class="mp-ruta" title="Flytta tillbaka till start"><small id="vbStartL">START</small><b id="vbStartMed">–</b></button>
+        <div class="mp-ruta"><small>NU</small><b id="vbNuMed">–</b></div>
+        <div class="mp-ruta"><small>LÄNGD</small><b id="vbLangd" class="gron">–</b></div>
+      </div>
+      <div id="vbKarta" class="vb-karta" aria-label="Kartan med sträckan"></div>
+    </div>
+  </div>
+  <div class="gv-bar" id="gvBar">
+    <button id="gvMat" class="gv-mat"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="8" width="19" height="8" rx="1.5"/><line x1="6.5" y1="8" x2="6.5" y2="11.5"/><line x1="10.5" y1="8" x2="10.5" y2="12.5"/><line x1="14.5" y1="8" x2="14.5" y2="11.5"/><line x1="18.5" y1="8" x2="18.5" y2="12.5"/></svg><span><b>Mät sträcka</b><small id="gvMatTxt">Byter till Trafikverkets vägbild här</small></span></button>
+    <span id="gvInfo"></span>
+    <div class="gv-knappar"><button id="gvAr" class="vk-knapp" title="Äldre bilder i Google Maps"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><polyline points="3,3 3,8 8,8"/><polyline points="12,7.5 12,12 15,14"/></svg>Fler år</button><button id="gvNy" class="primary">＋ Ny punkt här</button></div>
+  </div>
+  <div class="gv-bar vb-bar hidden" id="vbBar">
+    <p id="vbInfo" class="vb-info"></p>
+    <div class="vb-knappar"><button id="vbPunkt" class="vb-sek">＋ Punkt här</button><button id="vbStart" class="vb-start"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><polygon points="7,4 20,12 7,20" fill="currentColor"/></svg>Start här</button></div>
+  </div>
+  <!-- Mätningen klar i vägbilden -->
+  <div class="gv-bar vb-klar hidden" id="vbKlar">
+    <div class="mk-sum"><span id="vbKShield" class="shield none">–</span><span class="mk-t"><b id="vbKSek">–</b><small>Mätt i Trafikverkets vägbild</small></span><b id="vbKLangd" class="mk-l">–</b></div>
+    <span class="mk-fraga">Vad vill du spara?</span>
+    <div class="mk-val">
+      <button id="vbKPunkt" class="mk-bubbla bla"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><b>Ny punkt</b><small>Observation eller åtgärd</small></button>
+      <button id="vbKInv" class="mk-bubbla lila"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M8.5 10l1.5 1.5 3-3"/><path d="M8.5 16h7"/></svg><b>Inventering</b><small>Till fliken Inventering</small></button>
+    </div>
+    <div class="vb-klar-rad"><button id="vbKFortsatt" class="mk-fortsatt">Fortsätt mäta</button><button id="vbKAvbryt" class="mk-fortsatt">Börja om</button></div>
+  </div>
 </div>
+
+<!-- Ny punkt från gatuvyn: Ny punkt eller Inventering -->
+<div id="valTyp" class="fraga hidden" role="dialog" aria-label="Vad vill du spara?"><div class="fraga-ruta val-ruta">
+  <p class="val-rubrik" id="valTypText">Vad vill du spara?</p>
+  <div class="mk-val">
+    <button id="valPunkt" class="mk-bubbla bla"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><b>Ny punkt</b><small>Observation eller åtgärd</small></button>
+    <button id="valInv" class="mk-bubbla lila"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M8.5 10l1.5 1.5 3-3"/><path d="M8.5 16h7"/></svg><b>Inventering</b><small>Till fliken Inventering</small></button>
+  </div>
+  <button id="valAvbryt" class="sec-btn val-avbryt">Avbryt</button>
+</div></div>
+
 
 
 <div id="busy" class="busy hidden"><div><div class="spin"></div><div id="busyText">Arbetar …</div></div></div>
@@ -363,6 +422,7 @@
 <script src="xlsx.js"></script>
 <script src="render.js"></script>
 <script src="gatuvy.js"></script>
+<script src="pmsfoto.js"></script>
 <script src="sheet.js"></script>
 <script src="report.js"></script>
 <script src="app.js"></script>

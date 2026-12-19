@@ -8,6 +8,9 @@
   const fmt = v => v == null ? '' : Math.round(v).toLocaleString('sv-SE').replace(/ /g, ' ');
   const kontoKort = k => { const m = /^([\d.]+)\s*(?:\((?:OR|R)\))?\s*(.*)$/.exec(k || ''); return m ? `${m[1]} ${m[2]}`.trim() : (k || ''); };
   const hex = c => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+  // Inventering (version 36): arbetet (Nysättning räcke …) och den kritiska nivån kommer färdiga från appen
+  const arbTxt = p => p.arbete || (p.konto ? kontoKort(p.konto) : 'Utan arbete');
+  const kritTxt = p => p.kritisk ? p.kritisk.n : '–';
 
   const lon2x = (lon, z) => (lon + 180) / 360 * 256 * 2 ** z;
   const lat2y = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * 2 ** z; };
@@ -158,6 +161,10 @@
   }
 
   // ---------- PDF ----------
+  function sidnummer(doc) {
+    const pages = doc.getNumberOfPages();
+    for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(130); doc.text(`Sida ${i} av ${pages} · Sektion = löpande längd MED enligt PMSv4-data`, 297 / 2, 210 - 3, { align: 'center' }); }
+  }
   // opts.dag = 'ÅÅÅÅ-MM-DD' ger en dagsrapport: alla punkter i rows, sorterade per väg och sektion
   const vagNr = v => parseFloat(String(v || '').replace(/^E/i, '')) || 1e9;
   async function make(roadName, rows, opts) {
@@ -200,7 +207,8 @@
 
     progress('Ritar kartan …');
     const { jsPDF } = await laddaPdf();
-    const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
+    const doc = opts.doc || new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
+    if (opts.doc) doc.addPage();   // samlad rapport: varje väg börjar på en ny sida
     const PW = 297, PH = 210, M = 10;
     const today = new Date().toISOString().slice(0, 10);
     const doCnt = {}; list.forEach(p => { if (p.do) doCnt[p.do] = (doCnt[p.do] || 0) + 1; });
@@ -219,7 +227,7 @@
       header(`${titel} – sammanställning`);
       const sum = {}, tot = { n: 0, m: 0 };
       list.forEach(p => {
-        const k = p.konto ? kontoKort(p.konto) : 'Utan konto', sd = p.sida || '–';
+        const k = arbTxt(p), sd = p.sida || '–';
         const o = sum[k] = sum[k] || { n: 0, m: 0, sidor: {} };
         const l = p.till != null && p.med != null ? Math.abs(p.till - p.med) : 0;
         o.n++; o.m += l; tot.n++; tot.m += l;
@@ -230,7 +238,7 @@
       let yy = 28;
       const k1 = M, k2 = M + 120, k3 = M + 160, k4 = M + 200;
       doc.setFillColor(233, 237, 243); doc.rect(M, yy, 230, 7, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
-      doc.text('Typ / konto', k1 + 1.5, yy + 4.8); doc.text('Sida', k2, yy + 4.8); doc.text('Antal ID', k3, yy + 4.8); doc.text('Meter', k4, yy + 4.8);
+      doc.text('Arbete', k1 + 1.5, yy + 4.8); doc.text('Sida', k2, yy + 4.8); doc.text('Antal ID', k3, yy + 4.8); doc.text('Meter', k4, yy + 4.8);
       doc.setFont('helvetica', 'normal'); yy += 7;
       for (const [k, o] of Object.entries(sum).sort((a, b) => a[0].localeCompare(b[0], 'sv'))) {
         const sidor = Object.entries(o.sidor).sort();
@@ -271,7 +279,7 @@
     // lista
     progress('Skapar listan …');
     const cols = (inv
-      ? [['nr', 'ID', 12], ['sida', 'Sida', 11], ['med', 'Från', 18], ['till', 'Till', 18], ['langd', 'Längd', 16], ['konto', 'Typ / konto', 50], ['vad', 'Vad', 58], ['forslag', 'Förslag till åtgärd', 69], ['bild', 'Bild', 25]]
+      ? [['nr', 'ID', 12], ['sida', 'Sida', 11], ['med', 'Från', 18], ['till', 'Till', 18], ['langd', 'Längd', 16], ['krit', 'Kritiskt', 20], ['arb', 'Arbete', 42], ['vad', 'Vad', 115], ['bild', 'Bild', 25]]
       : dag
       ? [['nr', 'Nr', 10], ['vag', 'Väg', 24], ['med', 'Sektion', 19], ['till', 'Till', 15], ['sida', 'Sida', 10], ['vad', 'Vad', 60], ['konto', 'Arbete / Konto', 50], ['status', 'Status', 32], ['inlagd', 'Inlagd', 31], ['bild', 'Bild', 25]]
       : [['nr', 'Nr', 10], ['med', 'Sektion', 22], ['till', 'Till', 16], ['sida', 'Sida', 10], ['vad', 'Vad', 70], ['konto', 'Arbete / Konto', 58], ['status', 'Status', 34], ['inlagd', 'Inlagd', 32], ['bild', 'Bild', 25]])
@@ -289,12 +297,13 @@
       doc.setFontSize(8.5);
       const cell = {
         vag: doc.splitTextToSize(p.vagLbl || '', (dag ? bredd('vag') : 20) - 2),
-        vad: doc.splitTextToSize(p.vad || '–', bredd('vad') - 3), konto: doc.splitTextToSize(p.konto || '–', bredd('konto') - 3),
+        vad: doc.splitTextToSize(p.vad || '–', bredd('vad') - 3), konto: inv ? [] : doc.splitTextToSize(p.konto || '–', bredd('konto') - 3),
         inlagd: inv ? [] : doc.splitTextToSize([p.inlagd, p.av].filter(Boolean).join(' · '), bredd('inlagd') - 3),
-        forslag: inv ? doc.splitTextToSize(p.forslag || '–', bredd('forslag') - 3) : []
+        forslag: [], arb: inv ? doc.splitTextToSize(arbTxt(p), bredd('arb') - 3) : []
       };
+      if (inv) cell.vad = doc.splitTextToSize([p.vad, p.fri].filter(Boolean).join(' · ') || '–', bredd('vad') - 3);
       const thumb = p.imgs && p.imgs[0];
-      const rh = Math.max(9, Math.max(cell.vad.length, cell.konto.length, cell.inlagd.length, cell.forslag.length, dag ? cell.vag.length : 1) * 3.8 + 4, thumb ? 18 : 0);
+      const rh = Math.max(9, Math.max(cell.vad.length, inv ? cell.arb.length : cell.konto.length, cell.inlagd.length, cell.forslag.length, dag ? cell.vag.length : 1) * 3.8 + 4, thumb ? 18 : 0);
       if (y + rh > PH - 12) { doc.addPage(); header(`${titel} – lista (forts.)`); y = drawHead(17); }
       doc.setDrawColor(225); doc.setLineWidth(0.2); doc.line(M, y + rh, PW - M, y + rh);
       let x = M + 1.5; const ty = y + 4.8;
@@ -304,7 +313,11 @@
         else if (c.k === 'med') doc.text(fmt(p.med) || '–', x, ty);
         else if (c.k === 'till') doc.text(p.till != null ? fmt(p.till) : '', x, ty);
         else if (c.k === 'sida') doc.text(p.sida || '', x, ty);
-        else if (c.k === 'vad' || c.k === 'konto' || c.k === 'inlagd' || c.k === 'forslag') doc.text(cell[c.k], x, ty);
+        else if (c.k === 'vad' || c.k === 'konto' || c.k === 'inlagd' || c.k === 'forslag' || c.k === 'arb') doc.text(cell[c.k], x, ty);
+        else if (c.k === 'krit') {
+          if (p.kritisk) { doc.setFillColor(...hex(p.kritisk.f)); doc.roundedRect(x - 0.5, y + 1.5, c.w - 4, 5.5, 1, 1, 'F'); doc.setTextColor(p.kritisk.f === '#e3b100' ? 40 : 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.text(p.kritisk.n, x + 0.8, y + 5.2); doc.setFont('helvetica', 'normal'); doc.setTextColor(20); doc.setFontSize(8.5); }
+          else doc.text('–', x, ty);
+        }
         else if (c.k === 'langd') doc.text(p.till != null && p.med != null ? fmt(Math.abs(p.till - p.med)) + ' m' : '', x, ty);
         else if (c.k === 'status') {
           doc.setFillColor(...hex(statColor(p.status))); doc.roundedRect(x - 0.5, y + 1.5, c.w - 3, 5.5, 1, 1, 'F');
@@ -323,13 +336,13 @@
       progress(`Lägger in bilder (${inv ? 'ID' : 'punkt'} ${p.nr}) …`);
       doc.addPage(); header(`${titel} – ${inv ? 'ID' : 'punkt'} ${p.nr}${dag ? ' · väg ' + p.vagLbl : ''}`);
       doc.setFontSize(12); doc.setFont('helvetica', 'bold');
-      doc.text(`${inv ? 'ID ' + p.nr : p.nr + '.'}  ${dag ? 'Väg ' + p.vagLbl + '  ' : ''}Sektion ${p.till != null ? fmt(p.med) + '–' + fmt(p.till) : fmt(p.med)}${p.sida ? '  ' + p.sida : ''}${inv && p.till != null && p.med != null ? '  (' + fmt(Math.abs(p.till - p.med)) + ' m)' : ''}   ${p.konto ? kontoKort(p.konto) : ''}`, M, 21);
+      doc.text(`${inv ? 'ID ' + p.nr : p.nr + '.'}  ${dag ? 'Väg ' + p.vagLbl + '  ' : ''}Sektion ${p.till != null ? fmt(p.med) + '–' + fmt(p.till) : fmt(p.med)}${p.sida ? '  ' + p.sida : ''}${inv && p.till != null && p.med != null ? '  (' + fmt(Math.abs(p.till - p.med)) + ' m)' : ''}   ${inv ? arbTxt(p) : p.konto ? kontoKort(p.konto) : ''}`, M, 21);
       doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
       doc.text(doc.splitTextToSize(`${p.vad || ''}   ·   ${statShort(p.status)}   ·   ${[p.inlagd, p.av].filter(Boolean).join(' ')}   ·   ${p.id || ''}`, PW - 2 * M)[0], M, 27);
       let top = 31;
       if (inv) {
-        doc.setFont('helvetica', 'bold'); doc.text('Förslag till åtgärd:', M, 33); doc.setFont('helvetica', 'normal');
-        const fl = doc.splitTextToSize(p.forslag || '–', PW - 2 * M - 34).slice(0, 3); doc.text(fl, M + 34, 33);
+        doc.setFont('helvetica', 'bold'); doc.text('Kritiskt:', M, 33); doc.setFont('helvetica', 'normal');
+        const fl = doc.splitTextToSize(kritTxt(p) + (p.fri ? '   ·   ' + p.fri : ''), PW - 2 * M - 34).slice(0, 3); doc.text(fl, M + 34, 33);
         top = 33 + fl.length * 4.5;
         if (p.gatuvy && /^https:\/\/www\.google\.com\/maps\//.test(p.gatuvy)) {
           doc.setTextColor(29, 95, 180); doc.textWithLink('Öppna den sparade gatuvyn i Google Maps', M, top + 1, { url: p.gatuvy }); doc.setTextColor(20); top += 5;
@@ -348,34 +361,88 @@
       if (p.imgs.length > 4) { doc.setFontSize(8); doc.text(`${p.imgs.length - 4} bilder till finns i arket.`, PW - M, PH - 4, { align: 'right' }); }
     }
 
-    const pages = doc.getNumberOfPages();
-    for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(130); doc.text(`Sida ${i} av ${pages} · Sektion = löpande längd MED enligt PMSv4-data`, PW / 2, PH - 3, { align: 'center' }); }
+    if (opts.doc) return null;   // samlad rapport: sidnumren sätts när alla vägar är med
+    sidnummer(doc);
     return doc.output('blob');
   }
 
-  // Inventering: en rapport per väg. rows har nr (ID), langd och forslag från appen.
+  // Inventering: en rapport per väg. rows har nr (ID), langd, arbete och kritisk nivå från appen.
   const inventering = (road, rows, opts) => { const r = String(road).split('/')[0].trim(); return make(r, rows.map(p => ({ ...p, vag: r })), { ...(opts || {}), inv: true }); };
-  // Excel: flik 1 Sammanställning (meter och antal per typ och sida), flik 2 Alla ID (en rad per ID)
-  function inventeringExcel(road, rows) {
-    const r = String(road).split('/')[0].trim(), sum = {};
-    rows.forEach(p => {
-      const k = (p.konto || 'Utan konto') + '\u0001' + (p.sida || '–'), o = sum[k] = sum[k] || { n: 0, m: 0, id: [] };
-      o.n++; o.m += p.langd || 0; o.id.push(p.nr);
-    });
-    const sRad = [['Väg', 'Typ / konto', 'Sida', 'Antal ID', 'Meter', 'ID']];
-    let tn = 0, tm = 0;
-    Object.keys(sum).sort((a, b) => a.localeCompare(b, 'sv')).forEach(k => {
-      const [typ, sida] = k.split('\u0001'), o = sum[k]; tn += o.n; tm += o.m;
-      sRad.push([r, typ, sida, o.n, o.m || null, o.id.sort((a, b) => a - b).join(', ')]);
-    });
-    sRad.push([], ['Totalt', '', '', tn, tm || null, '']);
-    const rub = ['ID', 'Väg', 'Sida', 'Från (MED)', 'Till (MED)', 'Längd (m)', 'Typ / konto', 'Vad', 'Förslag till åtgärd', 'Status', 'Driftområde', 'Inlagd', 'Inlagd av', 'Gatuvy', 'Punkt-ID'];
-    const aRad = [rub].concat(rows.map(p => [p.nr ?? '', r, p.sida || '', num(p.med), num(p.till), p.langd ?? null, p.konto || '', p.vad || '', p.forslag || '',
-      Status.norm(p.status), p.do || '', p.inlagd || '', p.av || '', p.gatuvy || '', p.id || '']));
-    return Xlsx.bok([
-      { namn: 'Sammanställning', rader: sRad, bredder: [8, 46, 7, 10, 10, 30], feta: [sRad.length - 1] },
-      { namn: 'Alla ID', rader: aRad, bredder: [6, 8, 6, 11, 11, 10, 40, 40, 44, 14, 12, 17, 18, 22, 11] }
-    ]);
+  // Samlad inventeringsrapport (version 36): försättsblad med alla valda vägar, sedan varje väg som i en vanlig inventeringsrapport.
+  // grupper = [{ road, rows }] i den ordning de ska komma.
+  async function inventeringSamlad(grupper, opts) {
+    opts = opts || {};
+    const progress = opts.progress || (() => {});
+    if (!grupper.length) throw new Error('Inga vägar valda');
+    if (grupper.length === 1) return inventering(grupper[0].road, grupper[0].rows, opts);
+    const { jsPDF } = await laddaPdf();
+    const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
+    const PW = 297, PH = 210, M = 10, today = new Date().toISOString().slice(0, 10);
+    const arbeten = [...new Set(grupper.flatMap(g => g.rows.map(arbTxt)))].sort((a, b) => a.localeCompare(b, 'sv'));
+    const huvud = t => {
+      doc.setFillColor(29, 95, 180); doc.rect(0, 0, PW, 13, 'F');
+      doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text(t, M, 8.7);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(`Värmland · ${today}`, PW - M, 8.7, { align: 'right' }); doc.setTextColor(20);
+    };
+    huvud('Inventering – samlad rapport');
+    const tot = { n: 0, m: 0, a: {} };
+    doc.setFontSize(10);
+    doc.text(`${grupper.reduce((a, g) => a + g.rows.length, 0)} ID på ${grupper.length} vägar. Meter = Till sektion minus Sektion MED. Varje väg har egna sidor efter den här.`, M, 21);
+    const kolB = Math.min(38, (PW - 2 * M - 60) / Math.max(arbeten.length + 1, 1));
+    let yy = 28;
+    const rubrik = () => {
+      doc.setFillColor(233, 237, 243); doc.rect(M, yy, PW - 2 * M, 7, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5);
+      doc.text('Väg', M + 1.5, yy + 4.8); doc.text('Antal ID', M + 22, yy + 4.8);
+      arbeten.forEach((a, i) => doc.text(doc.splitTextToSize(a, kolB - 2)[0], M + 45 + i * kolB, yy + 4.8));
+      doc.text('Totalt', M + 45 + arbeten.length * kolB, yy + 4.8); doc.setFont('helvetica', 'normal'); yy += 7;
+    };
+    rubrik();
+    for (const g of grupper) {
+      if (yy > PH - 20) { doc.addPage(); huvud('Inventering – samlad rapport (forts.)'); yy = 20; rubrik(); }
+      const per = {}; let m = 0;
+      g.rows.forEach(p => { const a = arbTxt(p), l = p.langd || 0; per[a] = (per[a] || 0) + l; m += l; tot.a[a] = (tot.a[a] || 0) + l; });
+      tot.n += g.rows.length; tot.m += m;
+      doc.setFontSize(9); doc.setFont('helvetica', 'bold'); doc.text(String(g.road), M + 1.5, yy + 5); doc.setFont('helvetica', 'normal');
+      doc.text(String(g.rows.length), M + 22, yy + 5);
+      arbeten.forEach((a, i) => doc.text(per[a] ? fmt(per[a]) + ' m' : '–', M + 45 + i * kolB, yy + 5));
+      doc.text(m ? fmt(m) + ' m' : '–', M + 45 + arbeten.length * kolB, yy + 5);
+      yy += 7; doc.setDrawColor(230); doc.line(M, yy, PW - M, yy);
+    }
+    doc.setFont('helvetica', 'bold'); doc.text('Alla vägar', M + 1.5, yy + 5.5); doc.text(String(tot.n), M + 22, yy + 5.5);
+    arbeten.forEach((a, i) => doc.text(tot.a[a] ? fmt(tot.a[a]) + ' m' : '–', M + 45 + i * kolB, yy + 5.5));
+    doc.text(tot.m ? fmt(tot.m) + ' m' : '–', M + 45 + arbeten.length * kolB, yy + 5.5); doc.setFont('helvetica', 'normal');
+    for (const [i, g] of grupper.entries()) {
+      const r = String(g.road).split('/')[0].trim();
+      await make(r, g.rows.map(p => ({ ...p, vag: r })), { ...opts, inv: true, doc, progress: t => progress(`Väg ${r} (${i + 1} av ${grupper.length}): ${t}`) });
+    }
+    sidnummer(doc);
+    return doc.output('blob');
   }
-  g.Report = { make, mapImage, inventering, inventeringExcel };
+  // Excel att mängda i (version 36): en flik, väg för väg (stigande vägnummer) och i varje väg stigande sektion.
+  // Startsektion, slutsektion och meter bredvid varandra, sedan summa för vägen och en tom rad före nästa väg.
+  function inventeringExcel(grupper) {
+    const rub = ['Väg', 'Startsektion (MED)', 'Slutsektion (MED)', 'Meter', 'Arbete', 'Sida', 'Kritiskt', 'Vad', 'ID', 'Driftområde', 'Inlagd', 'Gatuvy', 'Punkt-ID'];
+    const rader = [rub], feta = [0];
+    const ord = grupper.slice().sort((a, b) => vagNr(a.road) - vagNr(b.road) || String(a.road).localeCompare(String(b.road), 'sv'));
+    let alla = 0, allaN = 0;
+    for (const g of ord) {
+      const r = String(g.road).split('/')[0].trim();
+      const l = g.rows.map(p => ({ ...p, med: num(p.med), till: num(p.till) }))
+        .sort((a, b) => (a.med ?? 1e9) - (b.med ?? 1e9) || (a.till ?? 0) - (b.till ?? 0));
+      let m = 0;
+      l.forEach(p => {
+        const a = p.till != null && p.med != null ? Math.min(p.med, p.till) : p.med, b = p.till != null && p.med != null ? Math.max(p.med, p.till) : null;
+        const lang = b != null ? b - a : null; m += lang || 0;
+        rader.push([r, a, b, lang, arbTxt(p), p.sida || '', p.kritisk ? p.kritisk.v : '', [p.vad, p.fri].filter(Boolean).join(' · '), p.nr ?? '', p.do || '', p.inlagd || '', p.gatuvy || '', p.id || '']);
+      });
+      alla += m; allaN += l.length;
+      feta.push(rader.length);
+      rader.push([`Summa väg ${r}`, '', '', m || 0, `${l.length} ID`, '', '', '', '', '', '', '', '']);
+      rader.push([]);
+    }
+    feta.push(rader.length);
+    rader.push(['Alla vägar', '', '', alla || 0, `${allaN} ID`, '', '', '', '', '', '', '', '']);
+    return Xlsx.bok([{ namn: 'Inventering', rader, bredder: [12, 17, 17, 9, 20, 7, 11, 44, 6, 12, 17, 22, 11], feta }]);
+  }
+  g.Report = { make, mapImage, inventering, inventeringSamlad, inventeringExcel };
 })(window);

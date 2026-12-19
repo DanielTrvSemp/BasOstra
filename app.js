@@ -7,7 +7,8 @@
 
   Engine.load(window.ROADS);
   // Mät åtgärd (längre ner): på/av och en pågående mätning. Deklareras här eftersom knappen Ny punkt ritas tidigt.
-  let matPa = !!Ark.LS.get('matPa', false), mat = Ark.LS.get('matning', null);
+  // Version 36: Mät sträcka görs i gatuvyn (Trafikverkets vägbild). GPS-mätningen på startskärmen är avstängd men finns kvar i koden.
+  let matPa = false, mat = null; Ark.LS.set('matPa', false); Ark.LS.set('matning', null);
 
   let toastT;
   function toast(msg, ms) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), ms || 2800); }
@@ -117,12 +118,20 @@
   // Mitt driftområde (sparas i telefonen) framhäver områdets vägar och styr vilka punkter som visas.
   let gammalPunkt = Ark.LS.get('lgPunkter', 'av');
   if (Engine.DO_LIST().includes(gammalPunkt)) { if (!Ark.LS.get('mittDo', null)) Ark.LS.set('mittDo', gammalPunkt); gammalPunkt = 'mitt'; Ark.LS.set('lgPunkter', 'mitt'); }
-  const LAGER = { punkter: gammalPunkt === 'av' ? 'av' : 'pa', vagar: 'nummer', granser: Ark.LS.get('lgGranser', 'pa'), mitt: Ark.LS.get('mittDo', 'av') };
+  const LAGER = { punkter: gammalPunkt === 'av' ? 'av' : 'pa', vagar: 'nummer', granser: Ark.LS.get('lgGranser', 'pa'), mitt: Ark.LS.get('mittDo', 'av'), inv: Ark.LS.get('lgInvLager', 'av') };
   // Punktfilter (version 27): driftområde överst, sedan status och arbete (SBV-kontona som träd). Sparas i telefonen.
   // Inventeringsläge visar bara punkter med status Inventering – i kartan, listan och rapporterna.
   const PF = Object.assign({ do: gammalPunkt === 'mitt' && LAGER.mitt !== 'av' ? LAGER.mitt : 'alla',
     status: { 'Observation': true, 'Planerad åtgärd': true, 'Beställd': true }, av: {} }, Ark.LS.get('lgP', null) || {});
   let invLage = !!Ark.LS.get('invLage', false);
+  // Inventering (version 36): en enkel uppsättning arbeten (sparas i Förslag till åtgärd) och en kritisk skala (sparas i Prioritet)
+  const INV_ARBETEN = ['Nysättning räcke', 'Rivning räcke', 'Utbyte räcke', 'Hylla', 'Annat'];
+  const PRIO = [{ v: '1 Akut', n: 'Akut', f: '#d7261e' }, { v: '2 Hög', n: 'Hög', f: '#ef7d00' }, { v: '3 Medel', n: 'Medel', f: '#e3b100' }, { v: '4 Låg', n: 'Låg', f: '#2e9e44' }];
+  const INV_FARG = '#6d28d9';   // inventering utan kritisk nivå
+  const prioAv = s => { const m = /^\s*([1-4])\b/.exec(String(s || '')); return m ? PRIO[+m[1] - 1] : null; };
+  const arbeteAv = p => { const f = String((p && p.forslag) || '').trim().toLowerCase(); return INV_ARBETEN.find(a => f === a.toLowerCase() || f.startsWith(a.toLowerCase() + ' ') || f.startsWith(a.toLowerCase() + ',')) || null; };
+  const arbeteNamn = p => arbeteAv(p) || (String((p && p.forslag) || '').trim() ? 'Annat' : 'Utan arbete');
+  const numM = v => { const t = String(v ?? '').replace(/\D/g, ''); return t ? +t : null; };
   const sparaPF = () => Ark.LS.set('lgP', PF);
   // Version 34: ETT val av driftområde (överst i rutan Karta och i Listan) styr vägarna som framhävs,
   // punkterna på kartan och listan. 'alla' = inget tonas ner, alla punkter.
@@ -143,7 +152,7 @@
     return utanArbete || !pfVag(p).some(k => PF.av[k]);
   }
   const roadLayer = L.layerGroup(), labelLayer = L.layerGroup().addTo(map), hiLayer = L.layerGroup().addTo(map);
-  const pointsLayer = L.layerGroup(), granserLayer = L.layerGroup();
+  const pointsLayer = L.layerGroup(), granserLayer = L.layerGroup(), invLayer = L.layerGroup();
   // Linjebredd och synlighet efter zoom: tunnt och lugnt på översikt, småvägar först när man zoomar in
   function vagStil(o, z) {
     const huvud = o._k !== 'l';
@@ -532,6 +541,59 @@
       if (!$('listStep2').classList.contains('hidden')) refreshPicks(); else renderRoads();
     }
     if (LAGER.punkter !== 'av' && Ark.conn()) await applyPoints(true);
+    renderInvLager(); applyInvLager();
+  }
+  // ---------- Inventeringslagret (version 36): alla inventeringar som sträckor på kartan, även utanför inventeringsläget ----------
+  // Tänds i Kartlager. Varje arbete kan släckas för sig. Färgen är den kritiska nivån.
+  const invAvArb = new Set(Ark.LS.get('lgInvAv', []) || []);
+  const escI = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const invPunkter = () => (pfLista || []).filter(p => Status.inventering(p.status) && (PF.do === 'alla' || doAv(p) === PF.do));
+  function renderInvLager() {
+    const b = $('lgInvLager'); if (!b) return;
+    const pa = LAGER.inv === 'pa', lista = invPunkter(), ant = {}, met = {};
+    lista.forEach(p => { const a = arbeteNamn(p), m = numM(p.med), t = numM(p.till); ant[a] = (ant[a] || 0) + 1; if (m != null && t != null) met[a] = (met[a] || 0) + Math.abs(t - m); });
+    const syns = lista.filter(p => !invAvArb.has(arbeteNamn(p))).length;
+    b.classList.toggle('pa', pa);
+    b.innerHTML = `<span class="pa-txt"><b>${pa ? 'Inventeringen visas' : 'Inventeringen är släckt'}</b><small>${!pa ? 'Tryck för att visa alla inventerade sträckor'
+      : invLage ? 'I inventeringsläget syns de som numrerade punkter' : pfLista ? `${syns} av ${lista.length} på kartan` : 'Hämtar …'}</small></span><span class="pa-sw"><i></i></span>`;
+    b.onclick = () => { LAGER.inv = pa ? 'av' : 'pa'; Ark.LS.set('lgInvLager', LAGER.inv); renderInvLager(); applyInvLager(); };
+    const typer = INV_ARBETEN.concat(ant['Utan arbete'] ? ['Utan arbete'] : []);
+    $('lgInvArb').classList.toggle('hidden', !pa); $('lgInvLegend').classList.toggle('hidden', !pa);
+    $('lgInvArb').innerHTML = typer.map(a => `<button data-a="${escI(a)}" class="${invAvArb.has(a) ? '' : 'sel'}">${escI(a)}${ant[a] ? `<small>${ant[a]}${met[a] ? ' · ' + fmtM(met[a]) : ''}</small>` : ''}</button>`).join('');
+    $('lgInvArb').querySelectorAll('button').forEach(x => x.onclick = () => {
+      const a = x.dataset.a; invAvArb.has(a) ? invAvArb.delete(a) : invAvArb.add(a); Ark.LS.set('lgInvAv', [...invAvArb]); renderInvLager(); applyInvLager();
+    });
+    $('lgInvLegend').innerHTML = PRIO.map(x => `<span class="lg-item"><i class="lg-prick" style="background:${x.f}"></i>${x.n}</span>`).join('') + `<span class="lg-item"><i class="lg-prick" style="background:${INV_FARG}"></i>Ingen nivå</span>`;
+  }
+  let invPts = [], invKorning = 0;
+  async function applyInvLager() {
+    const kor = ++invKorning;
+    invLayer.clearLayers(); invPts = [];
+    if (LAGER.inv !== 'pa' || invLage) { map.removeLayer(invLayer); return; }
+    if (!pfLista || pfGammal) {
+      if (!Ark.conn() || !navigator.onLine) { if (!pfLista) return; }
+      else try { pfLista = await Ark.lista(); pfGammal = false; } catch (e) { if (!pfLista) return; }
+      if (kor !== invKorning) return;   // en nyare ritning har startat
+      if (pfOppen()) renderInvLager();
+    }
+    for (const p of invPunkter()) {
+      if (invAvArb.has(arbeteNamn(p))) continue;
+      const R = p.vag && Engine.findRoad(String(p.vag).split('/')[0].trim()), m = numM(p.med);
+      if (!R || m == null) continue;
+      const t = numM(p.till), pr = prioAv(p.prio), f = pr ? pr.f : INV_FARG, i = invPts.push(p) - 1;
+      const pop = () => `<b>Väg ${escI(p.vag)} · ${fmtM(m)}${t != null && t !== m ? ' – ' + fmtM(t) : ''}</b>${t != null && t !== m ? ` <span class="muted">(${fmtM(Math.abs(t - m))})</span>` : ''}`
+        + `<br>${escI(arbeteNamn(p))}${p.sida ? ' · ' + escI(p.sida) : ''}${pr ? ` · <b style="color:${pr.f}">${pr.n}</b>` : ''}${p.vad ? `<br><span class="muted">${escI(p.vad)}</span>` : ''}`
+        + `<div class="pop-act"><button class="link pop-inv" data-i="${i}">Öppna inventeringen ›</button></div>`;
+      if (t != null && Math.abs(t - m) >= 1) {
+        const seg = Engine.segment(R, Math.min(m, t), Math.min(Math.max(m, t), R.lm));
+        L.polyline(seg, { color: '#fff', weight: 11, opacity: 0.95, lineCap: 'round', interactive: false }).addTo(invLayer);
+        L.polyline(seg, { color: f, weight: 7, lineCap: 'round' }).bindPopup(pop, { ...popPan(), minWidth: 220 }).addTo(invLayer);
+      } else {
+        const q = Engine.pointAt(R, Math.min(m, R.lm), 'med'); if (!q) continue;
+        L.circleMarker(Sweref.toWgs(q.E, q.N), { radius: 7, color: '#fff', weight: 3, fillColor: f, fillOpacity: 1 }).bindPopup(pop, { ...popPan(), minWidth: 220 }).addTo(invLayer);
+      }
+    }
+    invLayer.addTo(map);
   }
   function renderLayers() {
     renderKartaDo();
@@ -541,6 +603,7 @@
     $('lgBg').innerHTML = [['ren', 'Ren karta', 'Lugn bakgrund, vägarna i fokus'], ['topo', 'Terrängkarta', 'OpenTopoMap · skog, myr, höjdkurvor'], ['osm', 'Detaljerad', 'OpenStreetMap · vägnamn och hus']]
       .map(([v, t, u]) => `<button data-v="${v}" class="bg-rad${v === bakgrund ? ' sel' : ''}" aria-pressed="${v === bakgrund}"><i class="bg-mini ${v}" aria-hidden="true"></i><span class="bg-t"><b>${t}</b><small>${u}</small></span><i class="bg-radio" aria-hidden="true"></i></button>`).join('');
     $('lgBg').querySelectorAll('button').forEach(b => b.onclick = () => { setBakgrund(b.dataset.v); renderLayers(); });
+    renderInvLager();
     $('lgBgInfo').textContent = bakgrund === 'topo'
       ? 'Terrängkarta från OpenTopoMap: skog, myr, sjöar, höjdkurvor och skuggad terräng, med egna ortnamn. Utan täckning visas Ren karta.'
       : 'Ren karta har inga egna namn eller symboler, så inget krockar med appens ortnamn och vägnummer. Landmärken från OpenStreetMap – naturreservat, sjöar, älvar, sevärdheter och militära områden – kommer när du zoomar in. Detaljerad visar OpenStreetMaps alla namn, toppar och vägnummer.';
@@ -558,10 +621,10 @@
   const pfOppen = () => !$('sheetPunkter').classList.contains('hidden');
   async function oppnaPunkter() {
     $('sheetPunkter').classList.remove('hidden'); visaFlik(kartFlik);
-    if (!pfLista && Ark.conn()) { try { pfLista = await Ark.lista(); invNrRakna(pfLista); renderPunktfilter(); } catch (e) {} }
+    if ((!pfLista || pfGammal) && Ark.conn()) { try { pfLista = await Ark.lista(); pfGammal = false; invNrRakna(pfLista); renderPunktfilter(); renderInvLager(); } catch (e) {} }
   }
   // ---------- Punktfiltret i Kartlager: driftområde, status och arbetsträdet ----------
-  let pfLista = null;
+  let pfLista = null, pfGammal = false;
   const oppna = new Set();   // utfällda grenar i arbetsträdet
   const kodSort = (a, b) => { const x = parseFloat(a.k.slice(2)), y = parseFloat(b.k.slice(2));
     return (isNaN(x) ? 1e9 : x) - (isNaN(y) ? 1e9 : y) || a.namn.localeCompare(b.namn, 'sv'); };
@@ -657,6 +720,7 @@
     renderLayers(); if (pfOppen()) renderPunktfilter();
     if (listCache && !$('sheetList').classList.contains('hidden')) { listDo = myDo(); renderDoChips(); renderRoads(); showStep(1); }
     if (Ark.conn()) await applyPoints(true);
+    applyInvLager();
   }
   // Raden överst i inventeringsläget: antal ID och meter på vägen man är på
   function invSum() {
@@ -705,7 +769,7 @@
       if (!list) { toast('Kunde inte hämta listan: ' + e.message, 4000); return; }
       toast('Visar sparad lista – ingen kontakt med arket', 3500);
     }
-    pfLista = list; invNrRakna(list);
+    pfLista = list; pfGammal = false; invNrRakna(list);
     let shown = 0, noPos = 0; mapPoints = [];
     for (const p of list) {
       if (!pfVisa(p)) continue;
@@ -728,18 +792,21 @@
     }
     pointsLayer.addTo(map);
     pfVisade = shown; if (pfOppen()) renderPunktfilter(); invSum();
+    applyInvLager();
     if (!quiet && !pfOppen()) toast(`${shown} ${invLage ? 'inventeringar' : 'punkter'} i ${PF.do === 'alla' ? 'alla driftområden' : PF.do}` + (noPos ? ` · ${noPos} saknar sektion (öppna dem i listan)` : ''), 4000);
   }
   map.on('popupopen', ev => {
     const el = ev.popup.getElement();
     el.querySelectorAll('.pop-open, .pop-bild').forEach(b => b.onclick = () => { map.closePopup(); openPoint(mapPoints[+b.dataset.i]); });
     el.querySelectorAll('.pop-gv').forEach(b => b.onclick = () => { map.closePopup(); openPoint(mapPoints[+b.dataset.i], { gatuvy: true }); });
+    el.querySelectorAll('.pop-inv').forEach(b => b.onclick = () => { map.closePopup(); const p = invPts[+b.dataset.i]; if (p) openPoint(p); });
     // bild 1: liten direkt, stor i bakgrunden (sparas i telefonen)
     const bild = el.querySelector('.pop-bild');
     if (bild) { const id = bild.dataset.bid; if (!thumbs.has(id) && !fullUrl.has(id)) loadThumbs([id]); laddaFulla([id]); }
   });
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   if (LAGER.punkter !== 'av') setTimeout(() => applyPoints(true), 1500);
+  else if (LAGER.inv === 'pa') setTimeout(() => applyInvLager(), 1500);
 
   // ---------- GPS ----------
   let fix = null, follow = true, curName = null, lastMed = null, dirText = '', dirHist = [];
@@ -985,6 +1052,7 @@
     if (!draft || $('sheetEntry').classList.contains('hidden')) return;
     const h = liveHit(), el = $('liveSek'), btn = $('btnEndHere');
     if (!draft.road) { el.textContent = ''; btn.disabled = true; return; }
+    if (draft.mattKalla === 'vagbild') { el.textContent = 'Start och slut från Trafikverkets vägbild – ändra siffrorna om det behövs'; btn.disabled = true; return; }
     if (draft.franGatuvy) { el.textContent = 'Lagd från gatuvyn – välj slut på kartan nedan om det är en sträcka'; btn.disabled = true; return; }
     if (!h) { el.textContent = 'Väntar på GPS för slutpunkt …'; btn.disabled = true; return; }
     if (h.name !== draft.road) { el.textContent = `Du står på ${h.name.match(/^E/) ? '' : 'väg '}${h.name}, inte väg ${draft.road}`; btn.disabled = true; return; }
@@ -1037,11 +1105,21 @@
   }
   // formInv: formuläret som är öppet gäller en inventering (inventeringsläget, eller Inventering efter Mät åtgärd)
   let formInv = invLage;
-  const NY_STATUS = () => formInv ? ['Inventering', 'Observation', 'Planerad åtgärd', 'Beställd'] : ['Observation', 'Planerad åtgärd', 'Beställd', 'Utförd'];
+  const NY_STATUS = () => formInv ? ['Inventering'] : ['Observation', 'Planerad åtgärd', 'Beställd', 'Utförd'];
+  // Inventering: arbetet (knappar) och hur kritiskt (1–4). get ger { forslag, prio }, set tar emot det som ändrades.
+  function invValRita(elA, elP, get, set) {
+    const cur = get(), arb = arbeteAv(cur), pr = prioAv(cur.prio);
+    elA.innerHTML = INV_ARBETEN.map(a => `<button type="button" data-a="${escI(a)}" class="${arb === a ? 'sel' : ''}" aria-pressed="${arb === a}">${escI(a)}</button>`).join('');
+    elA.querySelectorAll('button').forEach(b => b.onclick = () => set({ forslag: arb === b.dataset.a ? '' : b.dataset.a }));
+    elP.innerHTML = PRIO.map((x, i) => `<button type="button" data-v="${x.v}" class="${pr === x ? 'sel' : ''}" aria-pressed="${pr === x}" style="--pf:${x.f}"><b>${i + 1}</b><span>${x.n}</span></button>`).join('');
+    elP.querySelectorAll('button').forEach(b => b.onclick = () => set({ prio: pr && pr.v === b.dataset.v ? '' : b.dataset.v }));
+  }
   const PT_STATUS = cur => (invLage || cur === 'Inventering' ? ['Inventering'] : []).concat(['Observation', 'Planerad åtgärd', 'Beställd', 'Utförd', 'Avslutad'], cur === 'Avförd' ? ['Avförd'] : []);
   function renderChoices() {
     statusKnappar($('statBox'), NY_STATUS(), draft.status, x => { draft.status = x; renderChoices(); });
-    $('entryForslagF').classList.toggle('hidden', draft.status !== 'Inventering' && !draft.forslag);
+    if (formInv) invValRita($('invArbete'), $('invPrio'), () => draft, o => { Object.assign(draft, o); if ('forslag' in o) $('entryForslag').value = draft.forslag || ''; renderChoices(); });
+    // Förslag till åtgärd som fri text visas bara för äldre inventeringar (nya har arbetet i knapparna)
+    $('entryForslagF').classList.toggle('hidden', formInv ? (!draft.forslag || !!arbeteAv(draft)) : (draft.status !== 'Inventering' && !draft.forslag));
     document.querySelectorAll('#sideBox button').forEach(b => {
       b.classList.toggle('sel', draft.sida === b.dataset.v);
       b.onclick = () => { draft.sida = draft.sida === b.dataset.v ? null : b.dataset.v; renderChoices(); };
@@ -1114,6 +1192,7 @@
   function showEntry(e) {
     draft = e;
     formInv = e.inv != null ? !!e.inv : invLage;
+    if (formInv) e.status = 'Inventering';
     $('sheetEntry').classList.toggle('inv-form', formInv);
     $('entryTitle').textContent = formInv ? 'Ny inventering' : 'Ny punkt';
     $('entryText').value = e.text || '';
@@ -1122,7 +1201,7 @@
     $('entrySave2').textContent = formInv ? 'Spara inventering' : 'Spara punkt';
     $('entryMatt').classList.toggle('hidden', e.matt == null);
     if (e.matt != null) $('entryMatt').innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4,12 10,18 20,6"/></svg>'
-      + `Sträckan mättes med GPS · ${fmtM(e.matt)}`;
+      + (e.mattKalla === 'vagbild' ? `Mätt i Trafikverkets vägbild · ${fmtM(e.matt)}` : `Sträckan mättes med GPS · ${fmtM(e.matt)}`);
     $('sheetEntry').classList.remove('hidden');
     $('sheetEntry').querySelector('.sheet-body').scrollTop = 0;
     updateLive();
@@ -1231,7 +1310,13 @@
       tyst = false; rita(); visaInfo(); vagSkyltarSk();
     }
     // utanför kartan och sektionsfälten: fäll ihop
-    const utanfor = ev => { if (lage && !box.contains(ev.target) && !(o.inne && o.inne.contains(ev.target))) stang(); };
+    // Det man tryckte på ska stå kvar under fingret när kartan krymper, annars missar trycket (version 36)
+    const utanfor = ev => {
+      if (!lage || box.contains(ev.target) || (o.inne && o.inne.contains(ev.target))) return;
+      const t = ev.target, y0 = t.getBoundingClientRect().top, sc = box.closest('.sheet-body');
+      stang();
+      if (sc && t.isConnected) { const d = t.getBoundingClientRect().top - y0; if (Math.abs(d) > 1) { sc.style.scrollBehavior = 'auto'; sc.scrollTop += d; sc.style.scrollBehavior = ''; } }
+    };
     // drar man i kartan medan tangentbordet är uppe: stäng tangentbordet
     el.addEventListener('pointerdown', () => { const a = document.activeElement; if (a && o.inne && o.inne.contains(a)) a.blur(); }, { passive: true });
     function oppna(l) {
@@ -1324,6 +1409,8 @@
     readForm();
     kontoAnvant(draft.konto);
     if (draft.lat == null) return toast('Väntar på position …');
+    if (formInv) draft.status = 'Inventering';
+    if (formInv && !prioAv(draft.prio)) { $('prioLbl').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('invPrio').classList.add('need'); setTimeout(() => $('invPrio').classList.remove('need'), 1600); return toast('Välj hur kritiskt det är'); }
     if (!draft.status) { $('statLbl').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('statBox').classList.add('need'); setTimeout(() => $('statBox').classList.remove('need'), 1600); return toast('Välj status'); }
     busy(true, 'Sparar …');
     try {
@@ -1337,11 +1424,15 @@
       const q = { ...draft, wms, tumme: wms.length ? await thumbOf(wms[0]) : null }; delete q.photos;
       if (draft.do) Ark.LS.set('senasteDo', draft.do);
       await Ark.queue.put(q);
-      const flik = draft.do;
+      const skv = Ark.LS.get('skriptv', 0) || 0, varInv = Status.inventering(draft.status);
+      const flik = varInv && skv >= 12 ? 'fliken Inventering' : draft.do;
+      if (varInv && draft.prio && skv && skv < 13) setTimeout(() => toast('Uppdatera Kod.gs till version 13 så sparas hur kritiskt det är i arket', 5000), 4000);
       $('sheetEntry').classList.add('hidden'); draft = null;
       busy(false);
       await trySync(true, null, flik);
       if (LAGER.punkter !== 'av' && navigator.onLine) applyPoints(true);   // nya punkten syns direkt på kartan
+      else if (LAGER.inv === 'pa' && navigator.onLine) Ark.lista().then(l => { pfLista = l; pfGammal = false; applyInvLager(); }).catch(() => {});
+      else if (pfLista) pfGammal = true;   // hämtas på nytt när lagret eller Kartlager öppnas
     } catch (err) { console.error(err); busy(false); toast('Kunde inte spara: ' + err.message, 5000); }
   };
 
@@ -1433,7 +1524,7 @@
     $('repDo').querySelectorAll('button').forEach(b => b.onclick = () => valjDo(b.dataset.do === 'Alla' ? 'alla' : b.dataset.do));
     $('listInv').classList.toggle('hidden', !invLage);
     $('btnDag').classList.toggle('hidden', invLage);
-    $('btnInvRap').classList.toggle('hidden', !invLage);
+    $('btnInvRap').classList.toggle('hel', invLage);   // inventeringsrapporten finns i båda lägena (version 36)
   }
   const KORT_ST = { 'Planerad åtgärd': 'Planerad' };
   // Punkterna som listan visar: rätt läge (inventering eller inte) och valt driftområde
@@ -1556,40 +1647,72 @@
   };
 
   // Inventeringens rader till rapport och Excel: ID, längd och förslag till åtgärd
-  const invRader = sel => sel.map(p => ({ ...p, nr: invNr.get(p), langd: medOf(p.till) != null && medOf(p.med) != null ? Math.abs(medOf(p.till) - medOf(p.med)) : null }))
+  const invRader = sel => sel.map(p => ({ ...p, nr: invNr.get(p), langd: medOf(p.till) != null && medOf(p.med) != null ? Math.abs(medOf(p.till) - medOf(p.med)) : null,
+    arbete: arbeteNamn(p), fri: arbeteAv(p) ? '' : String(p.forslag || '').trim(), kritisk: prioAv(p.prio) }))
     .sort((a, b) => (a.nr || 0) - (b.nr || 0));
   $('btnExcel').onclick = async () => {
     const sel = picks.filter(x => x.on).map(x => x.p); if (!sel.length) return;
     const d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    try { await deliver(Report.inventeringExcel(pickRoad, invRader(sel)), `Inventering väg ${pickRoad} ${stamp}.xlsx`); }
+    try { await deliver(Report.inventeringExcel([{ road: pickRoad, rows: invRader(sel) }]), `Inventering väg ${pickRoad} ${stamp}.xlsx`); }
     catch (e) { console.error(e); toast('Excel-filen misslyckades: ' + e.message, 5000); }
   };
 
-  // ---------- Inventeringsrapport: välj väg och typ av arbete (ID-numren är vägens egna) ----------
-  let irVag = null; const irAv = new Set();
+  // ---------- Inventeringsrapport (version 36): välj vägar fritt. Alla ID på en vald väg är med – tryck på ett ID för att ta bort det. ----------
+  // En PDF för alla valda vägar, sedan frågan om Excel (en flik, väg för väg i stigande sektion, summa per väg).
+  const irValda = new Set(), irBort = new Set(), irStangd = new Set();
   const vagNrAv = p => String(p.vag || '').split('/')[0].trim();
-  function renderInvRap() {
+  const pNyckel = p => String(p.id || `${p.vag}|${p.med}|${p.till}|${p.inlagd}`);
+  function irPerVag() {
     invNrRakna(listCache);
-    const alla = (listCache || []).filter(p => Status.inventering(p.status)), ant = {};
-    alla.forEach(p => { const v = vagNrAv(p); if (v) ant[v] = (ant[v] || 0) + 1; });
-    const vagar = Object.keys(ant).sort(roadSort);
-    if (!vagar.includes(irVag)) irVag = vagar[0] || null;
-    $('irVag').innerHTML = vagar.length ? vagar.map(v => `<button data-v="${esc(v)}" class="${v === irVag ? 'sel' : ''}">${esc(v)}<small>${ant[v]}</small></button>`).join('')
-      : '<p class="hint">Inga inventeringar än. Slå på inventeringsläget med knappnålen och lägg punkter med status Inventering.</p>';
-    $('irVag').querySelectorAll('button').forEach(b => b.onclick = () => { irVag = b.dataset.v; renderInvRap(); });
-    const paVag = alla.filter(p => vagNrAv(p) === irVag), typ = {};
-    paVag.forEach(p => { const k = p.konto || ''; typ[k] = (typ[k] || 0) + 1; });
-    const typer = Object.keys(typ).sort((a, b) => a.localeCompare(b, 'sv'));
-    $('irTyp').innerHTML = typer.map(k => `<button data-k="${esc(k)}" class="${irAv.has(k) ? '' : 'sel'}">${esc(k ? kontoKort(k).namn : 'Utan konto')}<small>${typ[k]}</small></button>`).join('');
-    $('irTyp').querySelectorAll('button').forEach(b => b.onclick = () => { const k = b.dataset.k; irAv.has(k) ? irAv.delete(k) : irAv.add(k); renderInvRap(); });
-    const valda = paVag.filter(p => !irAv.has(p.konto || ''));
-    $('irInfo').textContent = irVag ? `${valda.length} av ${paVag.length} ID på väg ${irVag}. ID-numren är vägens egna (ID 1 = lägst MED), så de stämmer med listan och kartan.` : '';
-    $('irSkapa').disabled = !valda.length;
-    return valda;
+    const per = {};
+    (listCache || []).filter(p => Status.inventering(p.status) && (listDo === 'Alla' || doOf(p) === listDo))
+      .forEach(p => { const v = vagNrAv(p); if (v) (per[v] = per[v] || []).push(p); });
+    Object.values(per).forEach(l => l.sort((a, b) => (invNr.get(a) || 0) - (invNr.get(b) || 0)));
+    return per;
+  }
+  const langdAv = p => { const m = medOf(p.med), t = medOf(p.till); return m != null && t != null ? Math.abs(t - m) : 0; };
+  function irGrupper() {
+    const per = irPerVag();
+    return Object.keys(per).sort(roadSort).filter(v => irValda.has(v))
+      .map(v => ({ road: v, rows: invRader(per[v].filter(p => !irBort.has(pNyckel(p)))) })).filter(g => g.rows.length);
+  }
+  function renderInvRap() {
+    const per = irPerVag(), vagar = Object.keys(per).sort(roadSort);
+    [...irValda].forEach(v => { if (!per[v]) irValda.delete(v); });
+    const antal = vagar.reduce((a, v) => a + per[v].length, 0);
+    $('irDo').textContent = antal ? `${listDo === 'Alla' ? 'Alla driftområden' : listDo} · ${antal} ID på ${vagar.length} ${vagar.length === 1 ? 'väg' : 'vägar'}. Bocka i vägarna som ska med. Alla ID på en vald väg är med – tryck på ett för att ta bort det.`
+      : `Inga inventeringar i ${listDo === 'Alla' ? 'något driftområde' : listDo} än. Lägg in dem från gatuvyn (Mät sträcka → Inventering) eller i inventeringsläget.`;
+    $('irLista').innerHTML = vagar.map(v => {
+      const R = Engine.findRoad(v), l = per[v], val = irValda.has(v), ut = val && !irStangd.has(v);
+      const med = l.filter(p => !irBort.has(pNyckel(p))), m = med.reduce((a, p) => a + langdAv(p), 0);
+      const rad = `<div class="ir-vag${val ? ' val' : ''}"><button class="ir-chk" data-v="${escI(v)}" aria-pressed="${val}" aria-label="Väg ${escI(v)} med i rapporten"><span class="pk-box"></span></button>`
+        + `<button class="ir-vnamn" data-v="${escI(v)}"><span class="shield ${R ? R.cls : 'l'}">${escI(R ? R.name : v)}</span><span class="ir-vt"><b>${val ? `${med.length} av ${l.length} ID` : `${l.length} ID`}</b><small>${(val ? m : l.reduce((a, p) => a + langdAv(p), 0)) ? fmtM(val ? m : l.reduce((a, p) => a + langdAv(p), 0)) : 'Inga sträckor'}</small></span>`
+        + `${val ? `<i class="tr-pil${ut ? ' ut' : ''}" aria-hidden="true">›</i>` : ''}</button></div>`;
+      const pkt = ut ? `<div class="ir-pkt">${l.map(p => {
+        const k = pNyckel(p), on = !irBort.has(k), pr = prioAv(p.prio), mm = medOf(p.med), tt = medOf(p.till);
+        return `<button class="ir-p${on ? ' on' : ''}" data-k="${escI(k)}" aria-pressed="${on}"><span class="pk-box"></span><span class="ir-pt"><b><span class="pk-id">ID ${invNr.get(p) || '–'}</span>${mm != null ? fmtM(mm) : 'Ingen sektion'}${tt != null && tt !== mm ? ' – ' + fmtM(tt) : ''}${langdAv(p) ? ` · ${fmtM(langdAv(p))}` : ''}</b>`
+          + `<small>${pr ? `<i class="ir-prio" style="background:${pr.f}"></i>${pr.n} · ` : ''}${escI(arbeteNamn(p))}${p.sida ? ' · ' + escI(p.sida) : ''}${p.vad ? ' · ' + escI(p.vad) : ''}</small></span></button>`;
+      }).join('')}</div>` : '';
+      return rad + pkt;
+    }).join('');
+    $('irLista').querySelectorAll('.ir-chk').forEach(b => b.onclick = () => { const v = b.dataset.v; irValda.has(v) ? irValda.delete(v) : (irValda.add(v), irStangd.delete(v)); renderInvRap(); });
+    $('irLista').querySelectorAll('.ir-vnamn').forEach(b => b.onclick = () => {
+      const v = b.dataset.v;
+      if (!irValda.has(v)) { irValda.add(v); irStangd.delete(v); } else irStangd.has(v) ? irStangd.delete(v) : irStangd.add(v);
+      renderInvRap();
+    });
+    $('irLista').querySelectorAll('.ir-p').forEach(b => b.onclick = () => { const k = b.dataset.k; irBort.has(k) ? irBort.delete(k) : irBort.add(k); renderInvRap(); });
+    const g = irGrupper(), n = g.reduce((a, x) => a + x.rows.length, 0), m = g.reduce((a, x) => a + x.rows.reduce((b, p) => b + (p.langd || 0), 0), 0);
+    $('irInfo').textContent = n ? `${n} ID på ${g.length} ${g.length === 1 ? 'väg' : 'vägar'}${m ? ` · ${fmtM(m)} totalt` : ''}` : (antal ? 'Bocka i minst en väg' : '');
+    $('irSkapa').disabled = !n;
+    $('irSkapa').textContent = n ? `Skapa rapport (${n} ID)` : 'Skapa rapport';
+    $('irAlla').onclick = () => { vagar.forEach(v => irValda.add(v)); irStangd.clear(); vagar.forEach(v => irStangd.add(v)); renderInvRap(); };
+    $('irInga').onclick = () => { irValda.clear(); renderInvRap(); };
   }
   $('btnInvRap').onclick = async () => {
     if (!listCache) { try { listCache = await Ark.lista(); } catch (e) { return toast('Kunde inte hämta listan: ' + e.message, 4000); } }
-    renderInvRap(); $('sheetInvRap').classList.remove('hidden');
+    irBort.clear();
+    renderInvRap(); $('sheetInvRap').classList.remove('hidden'); $('irLista').scrollTop = 0;
   };
   // Liten fråga med Ja/Nej i appens stil
   function fraga(text) {
@@ -1600,14 +1723,15 @@
     });
   }
   $('irSkapa').onclick = async () => {
-    const valda = renderInvRap(); if (!valda.length) return;
-    const rader = invRader(valda), d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const grupper = irGrupper(); if (!grupper.length) return;
+    const d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const namn = grupper.length === 1 ? `Inventering väg ${grupper[0].road}` : `Inventering ${grupper.length} vägar`;
     busy(true, 'Skapar inventeringsrapport …');
     try {
-      const blob = await Report.inventering(irVag, rader, { progress: t => $('busyText').textContent = t });
+      const blob = await Report.inventeringSamlad(grupper, { progress: t => $('busyText').textContent = t });
       busy(false);
-      await deliver(blob, `Inventering väg ${irVag} ${stamp}.pdf`);
-      if (await fraga('Vill du också ha en Excel-fil med samma ID?')) await deliver(Report.inventeringExcel(irVag, rader), `Inventering väg ${irVag} ${stamp}.xlsx`);
+      await deliver(blob, `${namn} ${stamp}.pdf`);
+      if (await fraga('Vill du också ha en Excel-fil att mängda i? Samma ID, väg för väg i stigande sektion.')) await deliver(Report.inventeringExcel(grupper), `${namn} ${stamp}.xlsx`);
     } catch (e) { console.error(e); busy(false); toast('Rapporten misslyckades: ' + e.message, 5000); }
   };
 
@@ -1657,7 +1781,7 @@
 
   // ---------- En punkt: visa, ändra, avför, lägg till bilder ----------
   let pt = null;
-  const PT_FALT = ['vag', 'vad', 'konto', 'status', 'sida', 'med', 'till', 'do', 'forslag', 'gatuvy'];
+  const PT_FALT = ['vag', 'vad', 'konto', 'status', 'sida', 'med', 'till', 'do', 'forslag', 'gatuvy', 'prio'];
   $('ptDo').innerHTML = Engine.DO_LIST().map(d => `<option value="${d}">${d}</option>`).join('');
   // Skriptet (version 8) gör observationer till 4 Genomförd 30 dagar efter att de lades in
   function arkivText(p) {
@@ -1667,7 +1791,7 @@
     return `Blir ${(Ark.LS.get('skriptv', 0) || 0) >= 10 ? 'Avslutad' : 'Utförd'} automatiskt runt ${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
   function openPoint(p, opts) {
-    const v = { vag: String(p.vag || ''), vad: p.vad || '', konto: p.konto || '', status: Status.norm(p.status), sida: p.sida || '', med: medOf(p.med), till: medOf(p.till), do: doOf(p), forslag: p.forslag || '', gatuvy: p.gatuvy || '' };
+    const v = { vag: String(p.vag || ''), vad: p.vad || '', konto: p.konto || '', status: Status.norm(p.status), sida: p.sida || '', med: medOf(p.med), till: medOf(p.till), do: doOf(p), forslag: p.forslag || '', gatuvy: p.gatuvy || '', prio: p.prio || '' };
     pt = { p, v, orig: { ...v }, nya: [] }; ptIdx = 0;
     formInv = invLage || Status.inventering(p.status);
     const R = Engine.findRoad(p.vag);
@@ -1755,7 +1879,10 @@
   function renderPt() {
     const v = pt.v;
     statusKnappar($('ptStat'), PT_STATUS(v.status), v.status, x => { v.status = x; renderPt(); });
-    $('ptForslagF').classList.toggle('hidden', v.status !== 'Inventering' && !v.forslag);
+    const invV = Status.inventering(v.status);
+    $('sheetPoint').classList.toggle('inv-form', invV);
+    if (invV) invValRita($('ptInvArbete'), $('ptInvPrio'), () => v, o => { Object.assign(v, o); if ('forslag' in o) $('ptForslag').value = v.forslag || ''; renderPt(); });
+    $('ptForslagF').classList.toggle('hidden', invV ? (!v.forslag || !!arbeteAv(v)) : (v.status !== 'Inventering' && !v.forslag));
     document.querySelectorAll('#ptSide button').forEach(b => {
       b.classList.toggle('sel', v.sida === b.dataset.v);
       b.onclick = () => { v.sida = v.sida === b.dataset.v ? '' : b.dataset.v; renderPt(); };
@@ -2084,7 +2211,7 @@
     if (!navigator.onLine) return toast('Gatuvyn behöver täckning');
     if (!await hamtaNyckel()) return toast('Gatuvyn är inte påslagen än – se installationsguiden', 4500);
     if (gvStor) gvStor.stang();
-    gvStart = o;
+    gvStart = o; vbStang();
     $('gvInfo').textContent = 'Klicka på pilarna i bilden för att gå längs vägen.';
     $('sheetGv').classList.remove('hidden');
     const box = $('gvBox'); box.replaceChildren();
@@ -2094,7 +2221,7 @@
         + (i.hit ? 'Punkten hamnar där bilden är tagen.' : 'Ingen statlig väg här – gå närmare vägen.');
     } });
   }
-  function stangGv() { if (gvStor) gvStor.stang(); gvStor = null; $('sheetGv').classList.add('hidden'); }
+  function stangGv() { if (gvStor) gvStor.stang(); gvStor = null; vbStang(); $('sheetGv').classList.add('hidden'); }
   // Fler år: Google låter inte appar visa äldre årgångar, så samma plats och riktning öppnas i Google Maps (Se fler datum)
   function oppnaFlerAr(u) {
     if (!u) return toast('Vänta tills gatubilden har laddats');
@@ -2104,9 +2231,18 @@
   const panoLank = o => o ? `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${(+o.lat).toFixed(6)},${(+o.lon).toFixed(6)}&heading=${Math.round(o.heading || 0)}` : null;
   $('gvAr').onclick = () => { const i = gvStor && gvStor.info && gvStor.info(); oppnaFlerAr((i && Gatuvy.lank(i)) || panoLank(gvStart)); };
   $('gvStang').onclick = stangGv;
+  // Ny punkt här: först frågan Ny punkt eller Inventering (version 36)
+  function valjTyp(text) {
+    return new Promise(res => {
+      $('valTypText').textContent = text || 'Vad vill du spara?'; $('valTyp').classList.remove('hidden');
+      const klar = v => { $('valTyp').classList.add('hidden'); res(v); };
+      $('valPunkt').onclick = () => klar('punkt'); $('valInv').onclick = () => klar('inv'); $('valAvbryt').onclick = () => klar(null);
+    });
+  }
   $('gvNy').onclick = async () => {
     const i = gvStor && (gvStor.info() || (gvStor.enkel && gvStart ? { lat: gvStart.lat, lon: gvStart.lon, sida: null, hit: null } : null));
     if (!i) return toast('Vänta tills gatubilden har laddats');
+    const typ = await valjTyp(); if (!typ) return;
     busy(true, 'Gör kartbild …');
     let ph = null;
     try {
@@ -2115,10 +2251,168 @@
       if (ph) ph.kartbild = true;
     } catch (e) { console.warn('kartbild', e); }
     busy(false);
-    const vag = i.hit ? i.hit.name : gvStart && gvStart.vag;
-    newDraft({ ...roadInfoAt(i.lat, i.lon, vag, 100), rastPos: [i.lat, i.lon], sida: i.sida || null, franGatuvy: true, photos: ph ? [ph] : [], gatuvy: Gatuvy.lank(i) });
+    const vag = i.hit ? i.hit.name : gvStart && gvStart.vag, inv = typ === 'inv';
+    newDraft({ ...roadInfoAt(i.lat, i.lon, vag, 100), rastPos: [i.lat, i.lon], sida: i.sida || null, franGatuvy: true, photos: ph ? [ph] : [], gatuvy: Gatuvy.lank(i),
+      inv, status: inv ? 'Inventering' : null });
     toast(gvStor.enkel ? 'Punkten hamnar där gubben släpptes – flytta nålen om det behövs' : 'Kartbild tillagd. Ta gärna ett riktigt foto på plats senare.', 4500);
   };
+
+  // ---------- Mät sträcka i gatuvyn: Trafikverkets vägbild (version 36) ----------
+  // Googles bild är till för att titta och hitta stället. Start och stopp sätts i Trafikverkets egna foton (PMSv4,
+  // vägytemätningen, ett foto per 20 m), så sektionen är vägbildens löpande längd (= appens MED). Var man står i
+  // Googles bild används bara för att öppna vägbilden på samma ställe. −5/−1/+1/+5 m finjusterar punkten.
+  let vb = null, vbMap = null, vbLager = null, vbNr = 0;
+  const vagTxt = n => /^E/i.test(n) ? n : 'väg ' + n, VagTxt = n => /^E/i.test(n) ? n : 'Väg ' + n;
+  const IKON_PLAY = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><polygon points="7,4 20,12 7,20" fill="currentColor"/></svg>';
+  const IKON_STOPP = '<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2" fill="currentColor"/></svg>';
+  function gvKalla(trv) {
+    $('gvKGoogle').classList.toggle('sel', !trv); $('gvKTrv').classList.toggle('sel', trv);
+    $('gvKGoogle').setAttribute('aria-selected', String(!trv)); $('gvKTrv').setAttribute('aria-selected', String(trv));
+    $('gvBox').classList.toggle('hidden', trv); $('gvBar').classList.toggle('hidden', trv);
+    $('vbVy').classList.toggle('hidden', !trv); $('gvVag').classList.toggle('hidden', !trv);
+    if (!trv) { $('vbBar').classList.add('hidden'); $('vbKlar').classList.add('hidden'); $('gvLage').innerHTML = ''; }
+    $('sheetGv').classList.toggle('vb-pa', trv);
+  }
+  // Vägen och MED där man är i gatuvyn – bara för att öppna vägbilden på samma ställe
+  function gvHar() {
+    const i = gvStor && gvStor.info && gvStor.info();
+    if (i && i.hit && i.hit.med != null) return { vag: i.hit.name, med: i.hit.med };
+    if (gvStart) {
+      const r = roadInfoAt(gvStart.lat, gvStart.lon, gvStart.vag || null, 100);
+      if (r && r.road && r.med != null) return { vag: r.road, med: r.med };
+    }
+    return null;
+  }
+  function vbOppna() {
+    const h = gvHar();
+    if (!h) return toast('Vänta tills gatubilden har laddats – eller gå närmare vägen', 3500);
+    const R = Engine.findRoad(h.vag);
+    if (!R) return toast(`${VagTxt(h.vag)} finns inte i vägdatan`);
+    if (!Vagbild.finns(R)) return toast(`Trafikverket har inga vägbilder för ${vagTxt(R.name)} – grusvägar är inte fotograferade än`, 4500);
+    const ll = Vagbild.seg(Math.min(h.med, R.lm));
+    if (vb && vb.R === R) { if (vb.stopp == null) vb.ll = ll; }
+    else { if (vb && vb.start != null) toast(`Mätningen på ${vagTxt(vb.R.name)} släpptes – du är på ${vagTxt(R.name)} nu`, 3500); vb = { R, ll, start: null, stopp: null }; }
+    gvKalla(true); vbKartaInit(); vbRita();
+  }
+  function vbStang() { vb = null; vbNr++; gvKalla(false); if (vbMap) { vbMap.remove(); vbMap = null; vbLager = null; } }
+  function vbRita() {
+    if (!vb) return;
+    const R = vb.R, ll = vb.ll, nr = ++vbNr, klar = vb.stopp != null;
+    setShield($('gvShield'), { name: R.name, cls: R.cls });
+    $('gvMed').textContent = `MED ${fmtM(ll)}`;
+    $('gvSub').textContent = 'Riktning MED · Trafikverkets vägbild';
+    $('vbNuMed').textContent = fmtM(ll);
+    $('vbStartMed').textContent = vb.start != null ? fmtM(vb.start) : '–';
+    $('vbStartL').textContent = vb.start != null ? 'START ✓' : 'START';
+    $('vbStartRuta').classList.toggle('start', vb.start != null);
+    $('vbLangd').textContent = vb.start != null ? fmtM(Math.abs((klar ? vb.stopp : ll) - vb.start)) : '–';
+    $('vbBar').classList.toggle('hidden', klar); $('vbKlar').classList.toggle('hidden', !klar);
+    $('vbVy').classList.toggle('klar', klar);
+    $('gvLage').innerHTML = vb.start != null && !klar ? '<span class="vb-pill">PÅGÅR</span>' : klar ? '<span class="vb-pill klar">KLAR</span>' : '';
+    const st = $('vbStart'); st.className = vb.start == null ? 'vb-start' : 'vb-stopp';
+    st.innerHTML = vb.start == null ? IKON_PLAY + 'Start här' : IKON_STOPP + 'Stopp här';
+    $('vbPunkt').classList.toggle('hidden', vb.start != null);
+    $('vbInfo').textContent = vb.start == null ? 'Stega till där sträckan börjar och tryck Start här. Pilarna på tangentbordet stegar också.'
+      : 'Stega till där sträckan slutar och tryck Stopp här. Tryck på START för att gå tillbaka dit.';
+    if (klar) {
+      const a = Math.min(vb.start, vb.stopp), b = Math.max(vb.start, vb.stopp);
+      setShield($('vbKShield'), { name: R.name, cls: R.cls });
+      $('vbKSek').textContent = `${fmtM(a)} → ${fmtM(b)}`; $('vbKLangd').textContent = fmtM(b - a);
+    }
+    $('vbVantar').classList.remove('hidden'); $('vbVantar').textContent = 'Hämtar vägbild …';
+    Vagbild.ladda(R, ll).then(f => {
+      if (nr !== vbNr || !vb) return;
+      if (!f) {
+        $('vbImg').classList.add('tom'); $('vbVantar').textContent = 'Inget foto just här – stega vidare';
+        $('vbEtikett').innerHTML = `<b>${escI(VagTxt(R.name))} · MED ${fmtM(ll)}</b>`; return;
+      }
+      $('vbImg').classList.remove('tom'); $('vbImg').src = f.src; $('vbVantar').classList.add('hidden');
+      $('vbEtikett').innerHTML = `<b>${escI(VagTxt(R.name))} · MED ${fmtM(ll)}</b><small>Foto ${f.datum} · Trafikverket PMSv4 · gäller ${fmtM(f.seg)}–${fmtM(Math.min(f.seg + 20, R.lm))}</small>`;
+      Vagbild.forhamta(R, ll);
+    });
+    vbKartaRita();
+  }
+  function vbKartaInit() {
+    if (vbMap) { setTimeout(() => vbMap && vbMap.invalidateSize(), 60); return; }
+    vbMap = L.map('vbKarta', { zoomControl: false, scrollWheelZoom: 'center', doubleClickZoom: false, boxZoom: false, keyboard: false, attributionControl: true });
+    vbMap.attributionControl.setPrefix(false);
+    L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { subdomains: 'abc', maxNativeZoom: 17, maxZoom: 19, attribution: '© OpenTopoMap · vägdata Trafikverket' }).addTo(vbMap);
+    vbLager = L.layerGroup().addTo(vbMap);
+    setTimeout(() => { if (vbMap) { vbMap.invalidateSize(); vbKartaRita(); } }, 80);
+  }
+  const vbPos = (R, m) => { const q = Engine.pointAt(R, Math.max(0, Math.min(m, R.lm)), 'med'); return q ? Sweref.toWgs(q.E, q.N) : null; };
+  function vbKartaRita() {
+    if (!vbMap || !vb || !vbLager) return;
+    vbLager.clearLayers();
+    const R = vb.R, klar = vb.stopp != null, b = klar ? vb.stopp : vb.ll, nu = vbPos(R, b); if (!nu) return;
+    if (vb.start != null && Math.abs(b - vb.start) >= 1) {
+      const seg = Engine.segment(R, Math.min(vb.start, b), Math.max(vb.start, b));
+      L.polyline(seg, { color: '#fff', weight: 11, opacity: 1, lineCap: 'round', interactive: false }).addTo(vbLager);
+      L.polyline(seg, { color: '#2e9e44', weight: 7, lineCap: 'round', interactive: false }).addTo(vbLager);
+      if (klar) vbMap.fitBounds(L.latLngBounds(seg), { padding: [34, 34], maxZoom: 17, animate: false });
+    }
+    if (vb.start != null) { const sp = vbPos(R, vb.start); if (sp) L.circleMarker(sp, { radius: 8, color: '#fff', weight: 3, fillColor: '#2e9e44', fillOpacity: 1, interactive: false }).addTo(vbLager); }
+    L.circleMarker(nu, { radius: 8, color: '#fff', weight: 3, fillColor: klar ? '#d7261e' : '#1d5fb4', fillOpacity: 1, interactive: false }).addTo(vbLager);
+    if (!klar || vb.start == null) vbMap.setView(nu, vbMap._loaded ? Math.max(vbMap.getZoom(), 15) : 16, { animate: false });
+  }
+  function vbSteg(d) {
+    if (!vb || vb.stopp != null) return;
+    const ny = Math.max(0, Math.min(vb.R.lm, vb.ll + d));
+    if (ny === vb.ll) return toast(ny === 0 ? 'Vägen börjar här' : 'Vägen slutar här');
+    vb.ll = ny; vbRita();
+  }
+  $('vbVy').querySelectorAll('.vb-steg button, .vb-fin button').forEach(b => b.onclick = () => vbSteg(+b.dataset.d));
+  document.addEventListener('keydown', ev => {   // på datorn: ← → stegar 20 m, med Shift 1 m
+    if (!vb || $('sheetGv').classList.contains('hidden') || $('vbVy').classList.contains('hidden')) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) return;
+    if (!$('sheetEntry').classList.contains('hidden') || !$('valTyp').classList.contains('hidden')) return;
+    if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') { ev.preventDefault(); vbSteg((ev.key === 'ArrowRight' ? 1 : -1) * (ev.shiftKey ? 1 : 20)); }
+  });
+  $('gvKTrv').onclick = () => { if (!$('vbVy').classList.contains('hidden')) return; vbOppna(); };
+  $('gvMat').onclick = () => vbOppna();
+  $('gvKGoogle').onclick = () => gvKalla(false);
+  $('vbStart').onclick = () => {
+    if (!vb) return;
+    if (vb.start == null) { vb.start = vb.ll; try { navigator.vibrate && navigator.vibrate(40); } catch (e) {} toast(`Start ${fmtM(vb.ll)} – stega till slutet`, 2500); }
+    else {
+      if (Math.abs(vb.ll - vb.start) < 1) return toast('Stega fram minst en meter först');
+      vb.stopp = vb.ll; try { navigator.vibrate && navigator.vibrate(60); } catch (e) {}
+      clearTimeout(toastT); $('toast').classList.add('hidden');   // rutan Mätningen klar säger resten
+    }
+    vbRita();
+  };
+  $('vbStartRuta').onclick = () => { if (vb && vb.start != null && vb.stopp == null && vb.ll !== vb.start) { vb.ll = vb.start; vbRita(); } };
+  $('vbKFortsatt').onclick = () => { if (!vb) return; vb.stopp = null; vbRita(); toast('Mätningen fortsätter – Stopp här vid slutet', 2500); };
+  $('vbKAvbryt').onclick = () => { if (!vb) return; vb.ll = vb.start; vb.start = vb.stopp = null; vbRita(); };
+  $('vbKPunkt').onclick = () => vbSpara(false);
+  $('vbKInv').onclick = () => vbSpara(true);
+  $('vbPunkt').onclick = async () => { if (!vb) return; const typ = await valjTyp(); if (typ) vbSpara(typ === 'inv', true); };
+  // Riktningen längs vägen (MED) vid sektionen, så att länken till Googles gatuvy tittar åt rätt håll
+  function vagRiktning(R, m) {
+    const p1 = Engine.pointAt(R, Math.max(0, m - 8), 'med'), p2 = Engine.pointAt(R, Math.min(R.lm, m + 8), 'med');
+    return p1 && p2 ? (Math.atan2(p2.E - p1.E, p2.N - p1.N) * 180 / Math.PI + 360) % 360 : 0;
+  }
+  // Ny punkt eller Inventering: formuläret öppnas med väg, start, slut och längd ifyllda (ingen kamera, man sitter vid datorn)
+  async function vbSpara(inv, enPunkt) {
+    if (!vb) return;
+    const R = vb.R, a = enPunkt ? vb.ll : Math.min(vb.start, vb.stopp), b = enPunkt ? null : Math.max(vb.start, vb.stopp);
+    const s0 = vbPos(R, a), s1 = b != null ? vbPos(R, b) : null;
+    if (!s0) return toast('Hittar inte sektionen på vägen');
+    busy(true, 'Gör kartbild …');
+    let ph = null;
+    try {
+      const cv = await Render.mapCanvas([{ lat: s0[0], lon: s0[1], label: '' }].concat(s1 ? [{ lat: s1[0], lon: s1[1], label: '' }] : []), 1600, 1200, { zoom: 16, scale: 2, pinScale: 1.4 });
+      ph = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85)); if (ph) ph.kartbild = true;
+    } catch (e) { console.warn('kartbild', e); }
+    busy(false);
+    const q = Engine.pointAt(R, Math.min(a, R.lm), 'med');
+    const o = { ...roadInfoAt(s0[0], s0[1], R.name, 100), road: R.name, cls: R.cls, med: a, mot: q ? q.mot : null, till: b, rastPos: [s0[0], s0[1]],
+      matt: b != null ? b - a : null, mattKalla: 'vagbild', inv, status: inv ? 'Inventering' : null, photos: ph ? [ph] : [], franGatuvy: true,
+      gatuvy: panoLank({ lat: s0[0], lon: s0[1], heading: vagRiktning(R, a) }) };
+    if (!enPunkt) { vb.ll = b; vb.start = vb.stopp = null; }   // nästa sträcka kan börja där den här slutade
+    vbRita();
+    newDraft(o);
+  }
   // Gubben: tryck på knappen och sedan på vägen
   let gubbeLage = false;
   function gubbe(on) {

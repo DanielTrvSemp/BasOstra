@@ -696,3 +696,105 @@ body.vk-oppen .bar, body.vk-oppen .mat-panel { visibility: hidden; }
 /* Version 35: ingen "dra ned för att ladda om" (Chrome på Android) – appen startade om av misstag */
 html, body { overscroll-behavior: none; }
 .sheet-body, .sheet { overscroll-behavior: contain; }
+/* ---------- Version 36: Mät sträcka i gatuvyn med Trafikverkets vägbild ---------- */
+.gv-kalla { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; margin: 0; padding: 8px 12px; background: #fff; }
+.gv-kalla button { height: 40px; border: none; background: #eef0f3; color: #4b5563; font: 600 15px inherit; font-family: inherit; }
+.gv-kalla button:first-child { border-radius: 12px 0 0 12px; } .gv-kalla button:last-child { border-radius: 0 12px 12px 0; }
+.gv-kalla button.sel { background: #fff; color: var(--ink); font-weight: 800; box-shadow: inset 0 0 0 1.5px #c9ced6; border-radius: 12px; position: relative; z-index: 1; }
+.gv-lage { display: flex; justify-content: flex-end; }
+.vb-pill { font-size: 12px; font-weight: 800; color: #1f7a35; background: #eaf6ed; border-radius: 999px; padding: 4px 10px; letter-spacing: .03em; }
+.vb-pill.klar { color: #fff; background: #2e9e44; }
+.gv-vag { flex: none; display: flex; align-items: center; gap: 10px; padding: 0 14px 10px; background: #fff; }
+.gv-vag .shield { min-width: 46px; height: 32px; font-size: 17px; padding: 0 7px; }
+.gv-vag-t { display: flex; flex-direction: column; line-height: 1.2; } .gv-vag-t b { font-size: 16px; font-weight: 800; } .gv-vag-t small { font-size: 12px; color: var(--muted); }
+.gv-bar { flex-wrap: wrap; }
+.gv-mat { flex: 1 1 100%; display: flex; align-items: center; gap: 12px; min-height: 58px; border-radius: 16px; border: 1.5px solid #9fd0ab; background: #eaf6ed; color: #1f7a35; padding: 8px 16px; text-align: left; font-family: inherit; }
+.gv-mat span { display: flex; flex-direction: column; gap: 1px; color: var(--ink); flex: 1; }
+.gv-mat b { font-size: 16px; font-weight: 800; } .gv-mat small { font-size: 12px; color: #1f5a2e; }
+.gv-mat:active, .vb-start:active, .vb-stopp:active, .vb-steg button:active, .vb-fin button:active { transform: scale(.98); }
+.vb-vy { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; background: #f3f4f6; overscroll-behavior: contain; }
+.vb-bild { position: relative; flex: none; background: #000; aspect-ratio: 4 / 3; max-height: 52vh; display: flex; align-items: center; justify-content: center; }
+.vb-bild img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.vb-bild img.tom { visibility: hidden; }
+.vb-etikett { position: absolute; left: 8px; top: 8px; max-width: calc(100% - 16px); background: rgba(17,24,39,.8); color: #fff; border-radius: 10px; padding: 5px 9px; display: flex; flex-direction: column; line-height: 1.25; }
+.vb-etikett:empty { display: none; }
+.vb-etikett b { font-size: 13px; } .vb-etikett small { font-size: 11px; color: #d1d5db; }
+.vb-vantar { position: absolute; right: 8px; bottom: 8px; background: rgba(255,255,255,.92); color: #374151; border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 600; }
+.vb-reglage { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; }
+.vb-steg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.vb-steg button { height: 46px; border-radius: 14px; border: 1.5px solid #d1d5db; background: #fff; color: var(--ink); font-size: 15px; font-weight: 800; font-family: inherit; }
+.vb-fin { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.vb-fin button { height: 40px; border-radius: 12px; border: 1.5px solid #e5e7eb; background: #f9fafb; color: #374151; font-size: 14px; font-weight: 700; font-family: inherit; }
+.vb-vy.klar .vb-steg, .vb-vy.klar .vb-fin { display: none; }
+.vb-rutor .mp-ruta { text-align: center; align-items: center; }
+.vb-karta { height: 170px; flex: none; border-radius: 14px; overflow: hidden; border: 1.5px solid #e5e7eb; background: #eef0f3; }
+.vb-bar { flex-direction: column; align-items: stretch; gap: 8px; }
+.vb-info { margin: 0 4px; font-size: 13px; color: #374151; }
+.vb-knappar { display: flex; gap: 10px; }
+.vb-sek { flex: 1; height: 54px; border-radius: 16px; border: 1.5px solid #d1d5db; background: #fff; color: var(--ink); font-size: 15px; font-weight: 700; font-family: inherit; }
+.vb-start, .vb-stopp { flex: 2; height: 54px; border-radius: 16px; border: none; color: #fff; font-size: 17px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 9px; font-family: inherit; }
+.vb-start { background: #2e9e44; } .vb-stopp { background: #d7261e; }
+.vb-klar, .vb-bar { flex-wrap: nowrap; }
+.vb-klar { flex-direction: column; align-items: stretch; gap: 10px; }
+.vb-klar span, .vb-bar span { flex: none; flex-basis: auto; }
+.vb-klar .mk-t { flex: 1; }
+.vb-klar .mk-fraga { font-size: 13px; color: #374151; }
+.vb-klar-rad { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+/* Datorn: bilden till vänster, reglagen till höger */
+@media (min-width: 900px) {
+  .vb-vy { flex-direction: row; overflow: hidden; }
+  .vb-bild { flex: 1.7; aspect-ratio: auto; max-height: none; height: 100%; }
+  .vb-reglage { flex: 1; max-width: 440px; overflow-y: auto; }
+  .vb-karta { flex: 1; min-height: 200px; height: auto; }
+  .vb-bar, .vb-klar { padding-left: max(12px, calc(100% - 440px)); }
+}
+/* Fråga: Ny punkt eller Inventering */
+.val-ruta { max-width: 400px; display: flex; flex-direction: column; gap: 12px; }
+.val-ruta p.val-rubrik { margin: 0; font-size: 17px; font-weight: 800; text-align: center; }
+.val-avbryt { width: 100%; }
+/* Inventering: arbeten och kritisk skala (formuläret och punktvyn) */
+.inv-only { display: none !important; }
+.inv-form .inv-only { display: block !important; }
+.inv-form .inv-arb.inv-only, .inv-form .inv-prio.inv-only { display: grid !important; }
+.inv-form .ej-inv, .inv-form .ks-knapp { display: none !important; }
+.inv-arb { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.inv-arb button { min-height: 50px; border-radius: 14px; border: 1.5px solid #d9d4f2; background: #fff; color: #2e2a5c; font-size: 15px; font-weight: 700; font-family: inherit; padding: 6px 10px; }
+.inv-arb button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.inv-arb button.sel { background: #6d28d9; border-color: #6d28d9; color: #fff; }
+.inv-prio { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.inv-prio button { min-height: 58px; border-radius: 14px; border: 2px solid var(--pf); background: #fff; color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-family: inherit; padding: 4px; }
+.inv-prio button b { font-size: 19px; font-weight: 800; color: var(--pf); line-height: 1; } .inv-prio button span { font-size: 13px; font-weight: 700; }
+.inv-prio button.sel { background: var(--pf); color: #fff; box-shadow: 0 3px 10px rgba(0,0,0,.22); } .inv-prio button.sel b { color: #fff; }
+.inv-prio.need { animation: need .4s 3; border-radius: 14px; }
+#sheetPoint.inv-form { --blue: #534ab7; }
+/* Kartlager: inventeringslagret */
+.inv-pa.pa .pa-sw { background: #6d28d9; }
+.inv-chips button.sel { background: #6d28d9; border-color: #6d28d9; }
+.inv-chips button small { opacity: .8; font-weight: 600; margin-left: 4px; }
+.inv-legend .lg-prick { width: 12px; height: 12px; border-radius: 50%; }
+/* Inventeringsrapporten: välj vägar och ID */
+#sheetInvRap .ir-body { flex: 1; min-height: 0; background: #f6f7f9; gap: 8px; }
+.ir-hint { margin: 0; }
+.ir-snabb { display: flex; justify-content: space-between; }
+.ir-snabb .link { font-size: 15px; font-weight: 700; }
+.ir-lista { display: flex; flex-direction: column; gap: 8px; }
+.ir-vag { display: flex; align-items: stretch; background: #fff; border: 1.5px solid var(--line); border-radius: 14px; overflow: hidden; }
+.ir-vag.val { border-color: #6d28d9; }
+.ir-chk { flex: none; width: 54px; border: none; background: none; display: flex; align-items: center; justify-content: center; }
+.ir-vag.val .ir-chk .pk-box, .ir-p.on .pk-box { background: #6d28d9; border-color: #6d28d9; }
+.ir-vag.val .ir-chk .pk-box::after, .ir-p.on .pk-box::after { content: ''; width: 7px; height: 13px; border: solid #fff; border-width: 0 3px 3px 0; transform: translateY(-2px) rotate(45deg); }
+.ir-vnamn { flex: 1; display: flex; align-items: center; gap: 12px; border: none; background: none; padding: 10px 14px 10px 0; text-align: left; color: var(--ink); font-family: inherit; }
+.ir-vnamn .shield { min-width: 46px; height: 30px; font-size: 16px; padding: 0 6px; }
+.ir-vt { flex: 1; display: flex; flex-direction: column; } .ir-vt b { font-size: 15px; } .ir-vt small { font-size: 12px; color: var(--muted); }
+.ir-pkt { display: flex; flex-direction: column; gap: 6px; margin: -2px 0 4px 18px; }
+.ir-p { display: flex; align-items: center; gap: 12px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; padding: 8px 12px; text-align: left; color: var(--ink); font-family: inherit; opacity: .55; }
+.ir-p.on { opacity: 1; border-color: #c9b8f0; }
+.ir-pt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; } .ir-pt b { font-size: 14px; } .ir-pt small { font-size: 12px; color: #4b5563; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ir-prio { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+.ir-fot { flex: none; background: #fff; border-top: 1px solid var(--line); padding: 10px 14px calc(12px + var(--sb)); display: flex; flex-direction: column; gap: 8px; }
+.ir-fot .hint { margin: 0; text-align: center; }
+.ir-fot .primary:disabled { opacity: .5; }
+/* Listan: Arket som en låg rad, Inventeringsrapporten hel när den står ensam */
+.lista-knappar #openSheet { grid-column: 1 / -1; height: 58px; flex-direction: row; gap: 10px; }
+.lista-knappar #openSheet small { margin-left: 4px; }
+.ruta-knapp.hel { grid-column: 1 / -1; }
