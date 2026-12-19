@@ -64,11 +64,12 @@
   async function mapCanvas(points, w, h, opts) {
     opts = opts || {};
     const s = opts.scale || 1;
+    const extent = points.concat((opts.route || []).map(ll => ({ lat: ll[0], lon: ll[1] })));
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
     const ctx = cv.getContext('2d');
     let z = opts.zoom || 13;
-    if (points.length > 1) {
-      const lats = points.map(p => p.lat), lons = points.map(p => p.lon);
+    if (extent.length > 1) {
+      const lats = extent.map(p => p.lat), lons = extent.map(p => p.lon);
       for (z = 15; z > 5; z--) {
         const dx = lon2x(Math.max(...lons), z) - lon2x(Math.min(...lons), z);
         const dy = lat2y(Math.min(...lats), z) - lat2y(Math.max(...lats), z);
@@ -76,8 +77,8 @@
       }
     }
     const zt = z; // tile zoom; s = pixel scale
-    const clat = points.length > 1 ? (Math.max(...points.map(p => p.lat)) + Math.min(...points.map(p => p.lat))) / 2 : points[0].lat;
-    const clon = points.length > 1 ? (Math.max(...points.map(p => p.lon)) + Math.min(...points.map(p => p.lon))) / 2 : points[0].lon;
+    const clat = extent.length > 1 ? (Math.max(...extent.map(p => p.lat)) + Math.min(...extent.map(p => p.lat))) / 2 : points[0].lat;
+    const clon = extent.length > 1 ? (Math.max(...extent.map(p => p.lon)) + Math.min(...extent.map(p => p.lon))) / 2 : points[0].lon;
     const cx = lon2x(clon, zt), cy = lat2y(clat, zt);
     const toPx = (lat, lon) => [(lon2x(lon, zt) - cx) * s + w / 2, (lat2y(lat, zt) - cy) * s + h / 2];
 
@@ -113,6 +114,15 @@
         if (used.some(u => Math.hypot(u[0] - q[0], u[1] - q[1]) < 70 * s)) continue;
         used.push(q); shield(ctx, q[0], q[1], c.name, c.cls, s);
       }
+    }
+    if (opts.route && opts.route.length > 1) {
+      ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      for (const [col, width] of [['#fff', 9 * s], ['#2e9e44', 5 * s]]) {
+        ctx.strokeStyle = col; ctx.lineWidth = width; ctx.beginPath();
+        opts.route.forEach((ll, i) => { const p = toPx(ll[0], ll[1]); i ? ctx.lineTo(...p) : ctx.moveTo(...p); });
+        ctx.stroke();
+      }
+      ctx.restore();
     }
     for (const p of points) { const q = toPx(p.lat, p.lon); pin(ctx, q[0], q[1], p.label, s * (opts.pinScale || 1.2)); }
     ctx.font = `${Math.round(9 * s)}px Helvetica, Arial`; ctx.fillStyle = 'rgba(255,255,255,.8)';

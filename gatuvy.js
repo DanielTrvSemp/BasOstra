@@ -87,6 +87,12 @@
       box.innerHTML = '';
     };
     k.info = () => senast;
+    k.gaaTill = (lat, lon, heading) => {
+      if (!pano || stangd) return false;
+      pano.setPosition({ lat, lng: lon });
+      if (Number.isFinite(heading)) pano.setPov({ heading, pitch: -4 });
+      return true;
+    };
     if (nekad) { tillEnkel(); return k; }
     box.innerHTML = '<div class="gv-ram"><span class="gv-laddar">Hämtar gatubild från Google …</span><div class="gv-pano"></div><div class="gv-sek hidden"></div></div>';
     vidNekad.add(tillEnkel);
