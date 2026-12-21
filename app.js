@@ -685,31 +685,40 @@
   let invPts = [], invKorning = 0;
   async function invSparaKarta(p, popupEl) {
     if (!p || !p.id) return toast('Det här ID:t saknar ett sparat ID-nummer');
-    const R = Engine.findRoad(String(p.vag || '').split('/')[0].trim());
+    const R = p && Engine.findRoad(String(p.vag || '').split('/')[0].trim());
     if (!R || !popupEl) return toast('Vägen eller ID:t kunde inte läsas');
     const old = invDetaljer(p), source = old.length ? old : [{ type: arbeteNamn(p), a: numM(p.med) ?? 0, b: numM(p.till) ?? numM(p.med) ?? 0, side: invSideNorm(p.sida) || 'Båda' }];
-    const rows = source.map((d, j) => {
-      const a = numM(popupEl.querySelector(`[data-range-a="${j}"]`)?.value), b = numM(popupEl.querySelector(`[data-range-b="${j}"]`)?.value);
-      return a == null || b == null ? null : { ...d, a: Math.max(0, Math.min(R.lm, Math.min(a, b))), b: Math.max(0, Math.min(R.lm, Math.max(a, b))) };
+    const edited = source.map((d, j) => ({ d, a: popupEl.querySelector('[data-range-a="' + j + '"]')?.value || '', b: popupEl.querySelector('[data-range-b="' + j + '"]')?.value || '' }));
+    if (edited.some(x => !/^\d[\d\s]*$/.test(x.a.trim()) || !/^\d[\d\s]*$/.test(x.b.trim()))) return toast('Ange start och stopp som hela MED-meter');
+    if (edited.some(x => numM(x.a) > R.lm || numM(x.b) > R.lm)) return toast('MED-sektionen kan inte överstiga ' + fmtM(R.lm));
+    const rows = edited.map(x => {
+      const a = numM(x.a), b = numM(x.b);
+      return a == null || b == null ? null : { ...x.d, a: Math.min(a, b), b: Math.max(a, b) };
     });
     if (rows.some(x => !x)) return toast('Ange start och stopp för varje arbete');
     const lo = Math.min(...rows.map(x => x.a)), hi = Math.max(...rows.map(x => x.b));
     const re = /^(.+?)\s+·\s+([\d\s]+)\s*m\s*→\s*([\d\s]+)\s*m\s*·\s*(Vänster|Höger|Båda)$/i;
     const notes = String(p.vad || '').split(/\r?\n/).filter(line => line.trim() && !re.test(line.trim()));
-    const vad = [...notes, ...rows.map(x => `${x.type} · ${fmtM(x.a)} → ${fmtM(x.b)} · ${invSidaTxt(x.side)}`)].join('\n');
+    const vad = [...notes, ...rows.map(x => x.type + ' · ' + fmtM(x.a) + ' → ' + fmtM(x.b) + ' · ' + invSidaTxt(x.side))].join('\n');
     const falt = {};
     if (String(p.med ?? '') !== String(lo)) falt.med = String(lo);
     const till = hi > lo ? String(hi) : '';
     if (String(p.till ?? '') !== till) falt.till = till;
     if (String(p.vad || '') !== vad) falt.vad = vad;
     if (!Object.keys(falt).length) return toast('Start- och stoppsektionerna är oförändrade', 2500);
+    const saveButton = popupEl.querySelector('[data-save-id]');
+    if (saveButton && saveButton.disabled) return;
+    if (saveButton) { saveButton.disabled = true; saveButton.textContent = 'Sparar…'; }
     try {
       await Ark.queue.put({ uid: crypto.randomUUID(), typ: 'andra', created: Date.now(), id: p.id, falt, wms: [], tumme: null });
       Object.assign(p, falt, { andrad: 'nu', andradAv: Ark.namn() });
       for (const list of [listCache, pfLista]) if (Array.isArray(list)) list.filter(x => String(x.id) === String(p.id)).forEach(x => Object.assign(x, falt, { andrad: 'nu', andradAv: Ark.namn() }));
       await trySync(true, 'Inventerings-ID uppdaterat ✓');
       await applyInvLager();
-    } catch (e) { toast('Kunde inte spara sektionerna: ' + e.message, 5000); }
+    } catch (e) {
+      if (saveButton && saveButton.isConnected) { saveButton.disabled = false; saveButton.textContent = 'Spara sektioner'; }
+      toast('Kunde inte spara sektionerna: ' + e.message, 5000);
+    }
   }
   async function applyInvLager() {
     const kor = ++invKorning;
@@ -2798,7 +2807,7 @@
     if (!el || !invLage || $('sheetGv').classList.contains('hidden')) return false;
     clearTimeout(gvInvToastTimer);
     const first = ranges[0], nr = String(invGruppNr(group)).padStart(2, '0');
-    el.textContent = `ID ${nr} · ${[...new Set(ranges.map(x => x.type))].join(' + ')} · ${invSidaTxt(first.side)} MED ${fmtM(first.from)}–${fmtM(first.to)} tillagd`;
+    el.textContent = `ID ${nr} · ${[...new Set(ranges.map(x => x.type))].join(' + ')} · ${invSidaTxt(first.side)} MED ${fmtM(first.a)}–${fmtM(first.b)} tillagd`;
     el.classList.remove('hidden', 'fade');
     gvInvToastTimer = setTimeout(() => { el.classList.add('fade'); gvInvToastTimer = setTimeout(() => el.classList.add('hidden'), 380); }, 9620);
     return true;
@@ -2854,7 +2863,7 @@
     const group = ranges.reduce((g, range) => invAddRange(road, range) || g, null);
     if (!group) { invSaveWork(); renderGvInvWork(); if (!quiet) toast('Mätningen saknade giltiga sektioner och har avslutats.'); return false; }
     invSaveWork(); invSum(); invBarRita(); renderGvInvWork();
-    if (!quiet && !invGatuvyBekrafta(group, ranges)) toast(`ID ${invGruppNr(group)} · ${ranges.map(x => x.type).join(' + ')} · ${fmtM(ranges[0].a)}–${fmtM(ranges[0].b)} · ${invSidaTxt(active.side)}`, 3500);
+    if (!quiet && !invGatuvyBekrafta(group, ranges)) toast(`ID ${String(invGruppNr(group)).padStart(2, '0')} · ${ranges.map(x => x.type).join(' + ')} · ${fmtM(ranges[0].a)}–${fmtM(ranges[0].b)} · ${invSidaTxt(active.side)}`, 3500);
     return true;
   }
   function invStartAtCurrent() {
