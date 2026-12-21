@@ -60,12 +60,12 @@
     ctx.restore();
   }
 
-  function ritaSpar(ctx, pts, side, color, s, dotted) {
+  function ritaSpar(ctx, pts, side, color, s, dotted, lane = 0) {
     if (pts.length < 2) return;
     const offsets = side === 'Båda' ? [-1, 1] : side === 'Vä' ? [-1] : side === 'Hö' ? [1] : [0];
     const paths = offsets.map(sign => pts.map((p, i) => {
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
-      const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, d = sign * 7 * s;
+      const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, d = sign * 9 * (1 + Math.max(0, lane)) * s;
       return [p[0] - dy / len * d, p[1] + dx / len * d];
     }));
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -136,7 +136,7 @@
       }
     }
     if (routes.length) {
-      for (const route of routes) ritaSpar(ctx, route.path.map(ll => toPx(ll[0], ll[1])), route.side, route.color || '#2e9e44', s, false);
+      for (const route of routes) ritaSpar(ctx, route.path.map(ll => toPx(ll[0], ll[1])), route.side, route.color || '#2e9e44', s, false, route.lane || 0);
     } else if (opts.route && opts.route.length > 1) {
       ritaSpar(ctx, opts.route.map(ll => toPx(ll[0], ll[1])), opts.side, '#2e9e44', s, false);
     }
