@@ -658,6 +658,29 @@
   // Tänds i Kartlager. Varje arbete kan släckas för sig. Färgen är den kritiska nivån.
   const invAvArb = new Set(Ark.LS.get('lgInvAv', []) || []);
   const escI = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function invMidpointOnMap(m, seg) {
+    if (!m || !Array.isArray(seg) || seg.length < 2) return seg && seg[0];
+    const px = seg.map(ll => m.latLngToContainerPoint(ll));
+    const lens = []; let total = 0;
+    for (let i = 1; i < px.length; i++) { const d = Math.hypot(px[i].x - px[i - 1].x, px[i].y - px[i - 1].y); lens.push(d); total += d; }
+    if (!total) return m.containerPointToLatLng([px[0].x, px[0].y]);
+    let left = total / 2;
+    for (let i = 0; i < lens.length; i++) {
+      if (left <= lens[i] || i === lens.length - 1) {
+        const f = lens[i] ? left / lens[i] : 0;
+        return m.containerPointToLatLng([px[i].x + (px[i + 1].x - px[i].x) * f, px[i].y + (px[i + 1].y - px[i].y) * f]);
+      }
+      left -= lens[i];
+    }
+    return seg[Math.floor(seg.length / 2)];
+  }
+  function invAddWorkLabel(m, layer, seg, type, color) {
+    const point = invMidpointOnMap(m, seg);
+    if (!point) return;
+    const icon = L.divIcon({ className: 'inv-map-work-label', iconSize: [0, 0], iconAnchor: [0, 0],
+      html: '<span style="--inv-work-color:' + color + '">' + escI(type) + '</span>' });
+    return L.marker(point, { icon, keyboard: false, interactive: false, zIndexOffset: 850 }).addTo(layer);
+  }
   const invPunkter = () => (pfLista || []).filter(p => Status.inventering(p.status) && (PF.do === 'alla' || doAv(p) === PF.do)
     && (!invLage || !pfVag(p).some(k => PF.av[k])));
   function renderInvLager() {
@@ -809,7 +832,7 @@
         invVisaIRuta(p);
       };
       const pop = () => `<div class="inv-map-popup"><b>ID ${nr} · Väg ${escI(p.vag)}${pr ? ` · <span style="color:${pr.f}">${pr.n}</span>` : ''}</b>`
-        + parts.map((d, j) => `<div class="inv-map-range"><b>${escI(d.type)}</b><small>${escI(invSidaTxt(d.side))}</small><label>Start MED<input data-range-a="${j}" inputmode="numeric" value="${d.a}"></label><label>Slut MED<input data-range-b="${j}" inputmode="numeric" value="${d.b}"></label></div>`).join('')
+        + parts.map((d, j) => `<div class="inv-map-range"><b style="color:${invArbFarg(d.type)}">${escI(d.type)}</b><small>${escI(invSidaTxt(d.side))}</small><label>Start MED<input data-range-a="${j}" inputmode="numeric" value="${d.a}"></label><label>Slut MED<input data-range-b="${j}" inputmode="numeric" value="${d.b}"></label></div>`).join('')
         + `<button type="button" class="inv-map-save" data-save-id="${i}" data-save-label="Spara sektioner">Spara sektioner</button><button type="button" class="link inv-map-open" data-open-id="${i}">Öppna hela inventeringen ›</button></div>`;
       const q = Engine.pointAt(R, Math.min(m, R.lm), 'med');
       if (q) {
@@ -828,12 +851,15 @@
       const parts = details.length ? details : (arbeteLista(p).length ? arbeteLista(p) : ['Utan arbete'])
         .map(type => ({ a: Math.min(m, t), b: Math.max(m, t), side: p.sida, type }));
         const lanes = invRangeLanes(parts);
-        for (const [partIndex, part] of parts.entries()) for (const seg of invOffsetSegments(R, part.a, part.b, part.side, 5, lanes[partIndex])) {
-          const color = invArbFarg(part.type);
-          L.polyline(seg, { color: '#fff', weight: 11, opacity: 0.95, lineCap: 'round', interactive: false }).addTo(invLayer);
-          const line = L.polyline(seg, { color, weight: 7, lineCap: 'round' }).bindPopup(pop, { ...popPan(), minWidth: 250, maxWidth: 320 }).addTo(invLayer);
-          line.on('click', () => invVisaIRuta(p));
-          line.on('popupopen', vidOppning);
+        for (const [partIndex, part] of parts.entries()) {
+          const color = invArbFarg(part.type), segments = invOffsetSegments(R, part.a, part.b, part.side, 5, lanes[partIndex]);
+          for (const seg of segments) {
+            L.polyline(seg, { color: '#fff', weight: 11, opacity: 0.95, lineCap: 'round', interactive: false }).addTo(invLayer);
+            const line = L.polyline(seg, { color, weight: 7, lineCap: 'round' }).bindPopup(pop, { ...popPan(), minWidth: 250, maxWidth: 320 }).addTo(invLayer);
+            line.on('click', () => invVisaIRuta(p));
+            line.on('popupopen', vidOppning);
+          }
+          if (segments.length) invAddWorkLabel(map, invLayer, segments[0], part.type, color);
         }
       } else if (q) {
         L.circleMarker(Sweref.toWgs(q.E, q.N), { radius: 5, color: '#fff', weight: 2, fillColor: f, fillOpacity: 1, interactive: false }).addTo(invLayer);
@@ -3070,9 +3096,9 @@
     invNrRakna(rows);
     const saved = rows.filter(p => Status.inventering(p.status) && String(p.vag || '').split('/')[0] === invRoad && p.id)
       .map(p => ({ key: `p:${p.id}`, kind: 'point', p, med: medOf(p.med) ?? 0, end: medOf(p.till) ?? medOf(p.med) ?? 0,
-        ts: Date.parse(String(p.andrad || p.inlagd || '')) || +p.created || 0, label: `ID ${invNr.get(p) || p.id} · ${fmtM(medOf(p.med))}–${fmtM(medOf(p.till) ?? medOf(p.med))} · sparad` }));
+        ts: Date.parse(String(p.andrad || p.inlagd || '')) || +p.created || 0, label: `ID ${invNr.get(p) || p.id} · ${fmtM(medOf(p.med))}–${fmtM(medOf(p.till) ?? medOf(p.med))}` }));
     const pending = state.groups.map(g => ({ key: `g:${g.uid}`, kind: 'group', g, med: g.a, end: g.b, ts: +g.created || 0,
-      label: `ID ${invGruppNr(g)} · ${fmtM(g.a)}–${fmtM(g.b)} · sparas vid avslut` }));
+      label: `ID ${invGruppNr(g)} · ${fmtM(g.a)}–${fmtM(g.b)}` }));
     const alla = [...saved, ...pending].sort((a, b) => b.ts - a.ts || b.med - a.med), items = alla.slice(0, 15);
     // Ett ID som valts på kartan ska synas i listan även om det inte är bland de 15 senaste
     const vald = invRecentSel && !items.some(x => x.key === invRecentSel) && alla.find(x => x.key === invRecentSel);
@@ -3091,7 +3117,7 @@
       const nr = item.kind === 'group' ? invGruppNr(item.g) : (invNr.get(item.p) || item.p.id);
       const kindText = item.kind === 'group' ? 'Sparas vid avslut' : 'Sparad inventering';
       details.innerHTML = `<div class="inv-recent-title"><span>ID ${escI(nr)} · Väg ${escI(invRoad)}</span><small>${kindText}</small></div>`
-        + (works.length ? works.map((work, j) => `<section class="inv-recent-work"><div class="inv-recent-work-head"><i style="background:${invArbFarg(work.type)}"></i><b>${escI(work.type)}</b><small>${escI(invSidaTxt(work.side))}</small></div>`
+        + (works.length ? works.map((work, j) => `<section class="inv-recent-work"><div class="inv-recent-work-head"><i style="background:${invArbFarg(work.type)}"></i><b style="color:${invArbFarg(work.type)}">${escI(work.type)}</b><small>${escI(invSidaTxt(work.side))}</small></div>`
           + `<div class="inv-recent-range"><label>Start MED<input data-range-a="${j}" inputmode="numeric" aria-label="Startsektion för ${escI(work.type)}" value="${Math.round(work.a)}"></label>`
           + `<label>Slut MED<input data-range-b="${j}" inputmode="numeric" aria-label="Slutsektion för ${escI(work.type)}" value="${Math.round(work.b)}"></label></div></section>`).join('')
           : '<div class="inv-recent-empty">Inga arbeten har registrerats på ID:t.</div>');
@@ -3313,7 +3339,7 @@
   // Googles bild är till för att titta och hitta stället. Start och stopp sätts i Trafikverkets egna foton (PMSv4,
   // vägytemätningen, ett foto per 20 m), så sektionen är vägbildens löpande längd (= appens MED). Var man står i
   // Googles bild används bara för att öppna vägbilden på samma ställe. −5/−1/+1/+5 m finjusterar punkten.
-  let vb = null, vbMap = null, vbLager = null, vbNr = 0;
+  let vb = null, vbMap = null, vbLager = null, vbNr = 0, vbFitKey = '';
   const vagTxt = n => /^E/i.test(n) ? n : 'väg ' + n, VagTxt = n => /^E/i.test(n) ? n : 'Väg ' + n;
   const IKON_PLAY = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><polygon points="7,4 20,12 7,20" fill="currentColor"/></svg>';
   const IKON_STOPP = '<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2" fill="currentColor"/></svg>';
@@ -3372,7 +3398,7 @@
     else { if (vb && vb.start != null) toast(`Mätningen på ${vagTxt(vb.R.name)} släpptes – du är på ${vagTxt(R.name)} nu`, 3500); vb = { R, ll, start: null, stopp: null }; }
     gvKalla(true); vbKartaInit(); vbRita();
   }
-  function vbStang() { vb = null; vbNr++; gvKalla(false); if (vbMap) { vbMap.remove(); vbMap = null; vbLager = null; } }
+  function vbStang() { vb = null; vbNr++; vbFitKey = ''; gvKalla(false); if (vbMap) { vbMap.remove(); vbMap = null; vbLager = null; } }
   function vbRita() {
     if (!vb) return;
     const R = vb.R, ll = vb.ll, nr = ++vbNr, klar = vb.stopp != null;
@@ -3413,27 +3439,58 @@
     vbKartaRita();
   }
   function vbKartaInit() {
-    if (vbMap) { setTimeout(() => vbMap && vbMap.invalidateSize(), 60); return; }
+    if (vbMap) { setTimeout(() => { if (vbMap) { vbMap.invalidateSize(); vbKartaRita(); } }, 60); return; }
     vbMap = L.map('vbKarta', { zoomControl: false, scrollWheelZoom: 'center', doubleClickZoom: false, boxZoom: false, keyboard: false, attributionControl: true });
     vbMap.attributionControl.setPrefix(false);
-    L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { subdomains: 'abc', maxNativeZoom: 17, maxZoom: 19, attribution: '© OpenTopoMap · vägdata Trafikverket' }).addTo(vbMap);
+    sattBakgrund(vbMap);
     vbLager = L.layerGroup().addTo(vbMap);
     setTimeout(() => { if (vbMap) { vbMap.invalidateSize(); vbKartaRita(); } }, 80);
   }
   const vbPos = (R, m) => { const q = Engine.pointAt(R, Math.max(0, Math.min(m, R.lm)), 'med'); return q ? Sweref.toWgs(q.E, q.N) : null; };
+  function vbInventeringsArbeten(R) {
+    if (!invLage || !R || !invRecentSel) return [];
+    const [kind, id] = invRecentSel.split(':');
+    if (kind === 'g') {
+      const group = invRoadState(R.name).groups.find(x => String(x.uid) === id);
+      return group && Array.isArray(group.ranges) ? group.ranges : [];
+    }
+    if (kind === 'p') {
+      const p = invLista().find(x => String(x.id) === id && String(x.vag || '').split('/')[0].trim() === R.name);
+      return p ? invPunktArbeten(p) : [];
+    }
+    return [];
+  }
   function vbKartaRita() {
     if (!vbMap || !vb || !vbLager) return;
     vbLager.clearLayers();
     const R = vb.R, klar = vb.stopp != null, b = klar ? vb.stopp : vb.ll, nu = vbPos(R, b); if (!nu) return;
+    const workRanges = vbInventeringsArbeten(R).filter(x => x && Number.isFinite(x.a) && Number.isFinite(x.b));
+    const workLanes = invRangeLanes(workRanges), boundsPoints = [];
+    workRanges.forEach((work, i) => {
+      const color = invArbFarg(work.type), segments = invOffsetSegments(R, work.a, work.b, work.side, 5, workLanes[i]);
+      segments.forEach((seg, sideIndex) => {
+        if (seg.length < 2) return;
+        L.polyline(seg, { color: '#fff', weight: 11, opacity: .95, lineCap: 'round', interactive: false }).addTo(vbLager);
+        L.polyline(seg, { color, weight: 7, lineCap: 'round', interactive: false }).addTo(vbLager);
+        boundsPoints.push(...seg);
+        if (sideIndex === 0) invAddWorkLabel(vbMap, vbLager, seg, work.type, color);
+      });
+    });
     if (vb.start != null && Math.abs(b - vb.start) >= 1) {
       const seg = Engine.segment(R, Math.min(vb.start, b), Math.max(vb.start, b));
       L.polyline(seg, { color: '#fff', weight: 11, opacity: 1, lineCap: 'round', interactive: false }).addTo(vbLager);
       L.polyline(seg, { color: '#2e9e44', weight: 7, lineCap: 'round', interactive: false }).addTo(vbLager);
-      if (klar) vbMap.fitBounds(L.latLngBounds(seg), { padding: [34, 34], maxZoom: 17, animate: false });
+      if (klar && !boundsPoints.length) vbMap.fitBounds(L.latLngBounds(seg), { padding: [30, 30], maxZoom: 17, animate: false });
     }
     if (vb.start != null) { const sp = vbPos(R, vb.start); if (sp) L.circleMarker(sp, { radius: 8, color: '#fff', weight: 3, fillColor: '#2e9e44', fillOpacity: 1, interactive: false }).addTo(vbLager); }
     L.circleMarker(nu, { radius: 8, color: '#fff', weight: 3, fillColor: klar ? '#d7261e' : '#1d5fb4', fillOpacity: 1, interactive: false }).addTo(vbLager);
-    if (!klar || vb.start == null) vbMap.setView(nu, vbMap._loaded ? Math.max(vbMap.getZoom(), 15) : 16, { animate: false });
+    if (boundsPoints.length) {
+      const fitKey = invRecentSel + '|' + workRanges.map(x => String(x.type) + ':' + x.a + ':' + x.b + ':' + x.side).join('|');
+      if (fitKey !== vbFitKey) { vbMap.fitBounds(L.latLngBounds(boundsPoints), { padding: [28, 28], maxZoom: 16, animate: false }); vbFitKey = fitKey; }
+    } else if (!klar) {
+      vbFitKey = '';
+      vbMap.setView(nu, vbMap._loaded ? Math.max(vbMap.getZoom(), 15) : 16, { animate: false });
+    }
   }
   function vbSteg(d) {
     if (!vb || vb.stopp != null) return;
