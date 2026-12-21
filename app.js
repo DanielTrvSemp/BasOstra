@@ -1141,7 +1141,7 @@
       if (!isNaN(till) && till !== med) {
         L.polyline(Engine.segment(r, med, till), { color: farg, weight: 6, dashArray: '2 10', lineCap: 'round', interactive: false }).addTo(pointsLayer);
       }
-      const i = mapPoints.push(p) - 1;
+      const i = mapPoints.push(p) - 1, nr = shown + 1;
       L.marker([lat, lon], { icon: L.divIcon({ className: '', iconSize: [30, 40], iconAnchor: [15, 38], popupAnchor: [0, -34], html: pinSvg(farg, nr) }) })
         .bindPopup(() => {   // byggs när den öppnas, så att redan hämtade bilder syns direkt
           const b1 = String(p.bilder || '').split(/[,\s]+/).filter(Boolean)[0];
