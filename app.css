@@ -917,6 +917,56 @@ body.map-pan .bar { opacity: 0; transform: translateY(14px); pointer-events: non
 .route-return small { color: #667085; font-size: 12px; line-height: 1.35; }
 .route-summary { margin: 10px 0 2px; padding: 12px 14px; border-radius: 15px; background: #eef4fa; color: #243951; font-size: 13px; line-height: 1.4; font-weight: 600; }
 .route-pick-cancel { position: fixed; z-index: 1200; top: auto; bottom: calc(84px + var(--sb)); left: 50%; transform: translateX(-50%); border: 0; border-radius: 999px; padding: 11px 17px; color: #fff; background: #17653a; box-shadow: 0 4px 16px rgba(0,0,0,.24); font-size: 14px; font-weight: 700; }
+/* Inventeringsflöde: väg väljs från Pegman-positionen, kontroller ligger ovanpå Gatuvy. */
+.inv-lage .hud { width: min(330px, calc(100vw - 72px)); }
+.inv-bar { grid-template-columns: minmax(0, 1fr) auto; padding: 7px 8px 7px 10px; }
+.inv-bar .inv-t { min-width: 0; display: flex; flex-direction: column; }
+.inv-bar .inv-t small { color: #534ab7; font-size: 11px; }
+.inv-bar #invBarAv { min-height: 34px; padding: 0 12px; border-radius: 999px; background: #17653a; color: #fff; font-size: 12px; font-weight: 750; }
+.inv-recent { display: grid; gap: 5px; margin: 7px -3px -2px; padding: 8px; border: 1px solid #e3e6e3; border-radius: 12px; background: rgba(255,255,255,.92); }
+.inv-recent > label { color: #5d6860; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.inv-recent select { width: 100%; min-width: 0; height: 34px; border: 1px solid #dfe5e0; border-radius: 9px; background: #fff; color: #142238; padding: 0 8px; font-size: 12px; font-weight: 700; }
+.inv-recent-edit { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 5px; align-items: end; }
+.inv-recent-edit label { display: grid; gap: 3px; color: #68736b; font-size: 10px; font-weight: 700; }
+.inv-recent-edit input { width: 100%; height: 32px; border: 1px solid #dfe5e0; border-radius: 8px; padding: 0 7px; color: #142238; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.inv-recent-edit button { height: 32px; border: 0; border-radius: 8px; padding: 0 9px; background: #17653a; color: #fff; font-size: 11px; font-weight: 750; }
+.gv-sheet { position: relative; overflow: hidden; }
+.gv-inv-work { position: absolute; z-index: 8; top: calc(98px + var(--st)); right: 10px; bottom: 10px; width: min(320px, calc(100vw - 20px)); max-height: calc(100% - 118px - var(--st)); min-height: 0; display: flex; flex: none; flex-direction: column; gap: 8px; overflow: hidden; padding: 10px; border: 1px solid rgba(255,255,255,.78); border-radius: 18px; background: rgba(250,252,250,.91); color: #17243a; box-shadow: 0 8px 30px rgba(0,0,0,.24); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+.gv-inv-work.source-hidden { display: none !important; }
+.gvi-head { align-items: flex-start; flex-direction: column; gap: 2px; }
+.gvi-head > span { width: 100%; }
+.gvi-head small { width: 100%; color: #5d6860; font-variant-numeric: tabular-nums; }
+.gvi-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.gvi-actions button { min-height: 34px; border: 1px solid #cfd8d1; border-radius: 999px; padding: 5px 10px; background: rgba(255,255,255,.9); color: #24352b; font-size: 11px; line-height: 1.15; font-weight: 750; box-shadow: 0 1px 3px rgba(20,35,27,.08); }
+.gvi-actions button.sel { border-color: #17653a; background: #17653a; color: #fff; box-shadow: 0 2px 8px rgba(23,101,58,.28); }
+.gvi-actions button.sel::before { content: '✓ '; }
+.gvi-side { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 7px; color: #5d6860; }
+.gvi-side .seg3 { gap: 4px; }
+.gvi-side .seg3 button { min-height: 31px; padding: 4px 8px; border-radius: 999px; font-size: 11px; }
+.gvi-side .seg3 button.sel { background: #172f57; border-color: #172f57; }
+.gvi-start { min-height: 40px; flex: none; border-radius: 12px; font-size: 14px; }
+.gvi-start:disabled { opacity: .48; }
+.gvi-start.stopp { background: #b4232a; }
+.gvi-queue-head { display: flex; flex-direction: column; gap: 1px; border-top: 1px solid #e1e7e2; padding-top: 7px; }
+.gvi-queue-head b { font-size: 12px; }
+.gvi-queue-head small { color: #66736b; font-size: 10px; }
+.gvi-queue { flex: 1; min-height: 42px; max-height: none; overflow-y: auto; overscroll-behavior: contain; }
+.gvi-empty { padding: 7px 2px; font-size: 11px; line-height: 1.35; }
+.gvi-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 5px 8px; padding: 7px; }
+.gvi-row > span { grid-column: 1 / -1; }
+.gvi-row b { font-size: 11px; }
+.gvi-row > span small { font-size: 10px; }
+.gvi-range-edit { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.gvi-range-edit label { display: grid; gap: 2px; color: #66736b; font-size: 9px; font-weight: 700; }
+.gvi-range-edit input { width: 100%; min-width: 0; height: 29px; border: 1px solid #dce4de; border-radius: 7px; padding: 0 5px; background: #fff; color: #17243a; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.gvi-row button { align-self: end; min-height: 29px; padding: 0 9px; background: #17653a; font-size: 10px; }
+.gvi-row button.save-row { background: #172f57; }
+.gv-sheet.vb-pa .gv-inv-work { display: none !important; }
+@media (max-width: 440px) {
+  .inv-lage .hud { width: min(330px, calc(100vw - 72px)); }
+  .gv-inv-work { top: calc(96px + var(--st)); right: 8px; bottom: 8px; width: min(318px, calc(100vw - 16px)); max-height: calc(100% - 112px - var(--st)); padding: 9px; gap: 7px; }
+  .gvi-side { grid-template-columns: 1fr; gap: 3px; }
+}
 /* Shared BAS surface language across sheets, forms and primary actions. */
 .sheet { background: #f5f7f5; }
 .sheet.small { border-radius: 24px 24px 0 0; box-shadow: 0 -8px 30px rgba(21,35,27,.16); }
@@ -1031,4 +1081,18 @@ body.route-active .route-pick-cancel { bottom: calc(194px + var(--sb)); }
   .bar-rad { min-height: 64px; padding: 5px; }
   .bar-btn, .bar-cam { height: 52px; min-height: 52px; gap: 6px; padding: 0 8px; }
   .bar-btn b, .bar-cam b { font-size: 14px; }
+}
+
+/* Låt gatuvyn vara fri i mitten: valen flyter uppe till höger, ID-listan nere till vänster. */
+.gv-inv-work { inset: 0; top: 0; right: 0; bottom: auto; width: auto; max-height: none; display: block; overflow: visible; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; pointer-events: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.gvi-tools, .gvi-queue-card { position: absolute; z-index: 1; pointer-events: auto; border: 1px solid rgba(255,255,255,.82); border-radius: 17px; background: rgba(250,252,250,.91); color: #17243a; box-shadow: 0 5px 22px rgba(0,0,0,.2); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+.gvi-tools { top: calc(96px + var(--st)); right: 10px; width: min(292px, calc(100vw - 20px)); display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.gvi-queue-card { left: 10px; bottom: 10px; width: min(330px, calc(100vw - 20px)); max-height: min(34vh, 300px); display: flex; flex-direction: column; gap: 5px; padding: 9px; }
+.gvi-queue { flex: 1; min-height: 38px; max-height: none; overflow-y: auto; }
+.gvi-queue-head { flex: none; }
+.gv-sheet.vb-pa .gv-inv-work { display: none !important; }
+@media (max-width: 440px) {
+  .gvi-tools { top: calc(94px + var(--st)); right: 8px; width: min(276px, calc(100vw - 16px)); gap: 7px; padding: 9px; }
+  .gvi-queue-card { left: 8px; bottom: 8px; width: min(310px, calc(100vw - 16px)); max-height: 31vh; padding: 8px; }
+  .gvi-side { grid-template-columns: 1fr; gap: 3px; }
 }
