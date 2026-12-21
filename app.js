@@ -186,6 +186,7 @@
     const forsta = INV_ARBETEN.find(x => t.toLocaleLowerCase('sv').includes(x.toLocaleLowerCase('sv')));
     return INV_ARB_FARG[forsta || 'Annat'];
   };
+  const invArbTextFarg = a => invArbFarg(a) === '#f2b705' ? '#916300' : invArbFarg(a);
   const INV_WORK_KEY = 'invWork';
   let invWork = Ark.LS.get(INV_WORK_KEY, null);
   if (!invWork || typeof invWork !== 'object' || !invWork.roads || typeof invWork.roads !== 'object') invWork = { road: '', roads: {} };
@@ -832,7 +833,7 @@
         invVisaIRuta(p);
       };
       const pop = () => `<div class="inv-map-popup"><b>ID ${nr} · Väg ${escI(p.vag)}${pr ? ` · <span style="color:${pr.f}">${pr.n}</span>` : ''}</b>`
-        + parts.map((d, j) => `<div class="inv-map-range"><b style="color:${invArbFarg(d.type)}">${escI(d.type)}</b><small>${escI(invSidaTxt(d.side))}</small><label>Start MED<input data-range-a="${j}" inputmode="numeric" value="${d.a}"></label><label>Slut MED<input data-range-b="${j}" inputmode="numeric" value="${d.b}"></label></div>`).join('')
+        + parts.map((d, j) => `<div class="inv-map-range"><b style="color:${invArbTextFarg(d.type)}">${escI(d.type)}</b><small>${escI(invSidaTxt(d.side))}</small><label>Start MED<input data-range-a="${j}" inputmode="numeric" value="${d.a}"></label><label>Slut MED<input data-range-b="${j}" inputmode="numeric" value="${d.b}"></label></div>`).join('')
         + `<button type="button" class="inv-map-save" data-save-id="${i}" data-save-label="Spara sektioner">Spara sektioner</button><button type="button" class="link inv-map-open" data-open-id="${i}">Öppna hela inventeringen ›</button></div>`;
       const q = Engine.pointAt(R, Math.min(m, R.lm), 'med');
       if (q) {
@@ -3117,7 +3118,7 @@
       const nr = item.kind === 'group' ? invGruppNr(item.g) : (invNr.get(item.p) || item.p.id);
       const kindText = item.kind === 'group' ? 'Sparas vid avslut' : 'Sparad inventering';
       details.innerHTML = `<div class="inv-recent-title"><span>ID ${escI(nr)} · Väg ${escI(invRoad)}</span><small>${kindText}</small></div>`
-        + (works.length ? works.map((work, j) => `<section class="inv-recent-work"><div class="inv-recent-work-head"><i style="background:${invArbFarg(work.type)}"></i><b style="color:${invArbFarg(work.type)}">${escI(work.type)}</b><small>${escI(invSidaTxt(work.side))}</small></div>`
+        + (works.length ? works.map((work, j) => `<section class="inv-recent-work"><div class="inv-recent-work-head"><i style="background:${invArbFarg(work.type)}"></i><b style="color:${invArbTextFarg(work.type)}">${escI(work.type)}</b><small>${escI(invSidaTxt(work.side))}</small></div>`
           + `<div class="inv-recent-range"><label>Start MED<input data-range-a="${j}" inputmode="numeric" aria-label="Startsektion för ${escI(work.type)}" value="${Math.round(work.a)}"></label>`
           + `<label>Slut MED<input data-range-b="${j}" inputmode="numeric" aria-label="Slutsektion för ${escI(work.type)}" value="${Math.round(work.b)}"></label></div></section>`).join('')
           : '<div class="inv-recent-empty">Inga arbeten har registrerats på ID:t.</div>');
