@@ -624,7 +624,7 @@
   let labelFrame = 0;
   map.on('moveend zoomend', () => {
     if (labelFrame) cancelAnimationFrame(labelFrame);
-    labelFrame = requestAnimationFrame(() => { labelFrame = 0; placeLabels(); });
+    labelFrame = requestAnimationFrame(() => { labelFrame = 0; placeLabels(); invUpdateWorkText(map); });
   });
   zoomKlass();
   const LEGEND = {
@@ -659,30 +659,49 @@
   // Tänds i Kartlager. Varje arbete kan släckas för sig. Färgen är den kritiska nivån.
   const invAvArb = new Set(Ark.LS.get('lgInvAv', []) || []);
   const escI = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  function invLabelPosition(m, seg) {
-    if (!m || !Array.isArray(seg) || seg.length < 2) return { point: seg && seg[0], angle: 0 };
-    const px = seg.map(ll => m.latLngToContainerPoint(ll));
-    const lens = []; let total = 0;
-    for (let i = 1; i < px.length; i++) { const d = Math.hypot(px[i].x - px[i - 1].x, px[i].y - px[i - 1].y); lens.push(d); total += d; }
-    if (!total) return { point: m.containerPointToLatLng([px[0].x, px[0].y]), angle: 0 };
-    let left = total / 2;
-    for (let i = 0; i < lens.length; i++) {
-      if (left <= lens[i] || i === lens.length - 1) {
-        const f = lens[i] ? left / lens[i] : 0, dx = px[i + 1].x - px[i].x, dy = px[i + 1].y - px[i].y;
-        let angle = Math.atan2(dy, dx) * 180 / Math.PI;
-        if (angle > 90) angle -= 180; else if (angle < -90) angle += 180;
-        return { point: m.containerPointToLatLng([px[i].x + dx * f, px[i].y + dy * f]), angle };
-      }
-      left -= lens[i];
-    }
-    return { point: seg[Math.floor(seg.length / 2)], angle: 0 };
+  const invTextRendererMap = new WeakMap(), invWorkTextByLayer = new WeakMap(), invWorkTextItems = new Set();
+  let invWorkTextId = 0;
+  function invTextRenderer(m) {
+    if (m === map) return klassSvg;
+    let pane = m.getPane('invWorkText');
+    if (!pane) { pane = m.createPane('invWorkText'); pane.style.zIndex = 640; }
+    let renderer = invTextRendererMap.get(m);
+    if (!renderer) { renderer = L.svg({ pane: 'invWorkText', padding: 0.5 }); invTextRendererMap.set(m, renderer); }
+    return renderer;
   }
-  function invAddWorkLabel(m, layer, seg, type, color) {
-    const loc = invLabelPosition(m, seg);
-    if (!loc || !loc.point) return;
-    const icon = L.divIcon({ className: 'inv-map-work-label', iconSize: [0, 0], iconAnchor: [0, 0],
-      html: '<span style="--inv-work-color:' + color + ';--inv-work-angle:' + loc.angle + 'deg">' + escI(type) + '</span>' });
-    return L.marker(loc.point, { icon, keyboard: false, interactive: false, zIndexOffset: 850 }).addTo(layer);
+  function invClearWorkText(layer) {
+    const items = invWorkTextByLayer.get(layer) || [];
+    for (const item of items) { item.text.remove(); invWorkTextItems.delete(item); }
+    invWorkTextByLayer.delete(layer);
+  }
+  function invUpdateWorkText(m) {
+    for (const item of invWorkTextItems) {
+      if (m && item.map !== m) continue;
+      if (!item.text.isConnected || !item.path.isConnected) continue;
+      let length = 0; try { length = item.path.getTotalLength(); } catch (e) {}
+      const natural = Math.max(24, item.value.length * 6.6 + 8), available = Math.max(0, length - 8);
+      if (available < natural * 0.72) { item.text.style.display = 'none'; continue; }
+      item.text.style.display = '';
+      if (available < natural) { item.textPath.setAttribute('textLength', String(available)); item.textPath.setAttribute('lengthAdjust', 'spacingAndGlyphs'); }
+      else { item.textPath.removeAttribute('textLength'); item.textPath.removeAttribute('lengthAdjust'); }
+    }
+  }
+  function invAddWorkLabel(m, layer, seg, type) {
+    if (!m || !Array.isArray(seg) || seg.length < 2) return;
+    let points = seg;
+    const p0 = m.latLngToLayerPoint(points[0]), p1 = m.latLngToLayerPoint(points[points.length - 1]);
+    if (p1.x < p0.x || (Math.abs(p1.x - p0.x) < 0.5 && p1.y < p0.y)) points = seg.slice().reverse();
+    const line = L.polyline(points, { renderer: invTextRenderer(m), stroke: true, opacity: 0, weight: 1, interactive: false }).addTo(layer);
+    if (!line._path || !line._path.parentNode) return;
+    const path = line._path, id = 'invWorkText' + (++invWorkTextId); path.setAttribute('id', id);
+    const NS = 'http://www.w3.org/2000/svg', text = document.createElementNS(NS, 'text'), textPath = document.createElementNS(NS, 'textPath');
+    text.setAttribute('class', 'inv-work-text'); textPath.setAttribute('href', '#' + id);
+    textPath.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', '#' + id);
+    textPath.setAttribute('startOffset', '50%'); textPath.setAttribute('text-anchor', 'middle'); textPath.textContent = String(type || '');
+    text.appendChild(textPath); path.parentNode.appendChild(text);
+    const item = { map: m, layer, path, text, textPath, value: String(type || '') };
+    const items = invWorkTextByLayer.get(layer) || []; items.push(item); invWorkTextByLayer.set(layer, items); invWorkTextItems.add(item);
+    invUpdateWorkText(m);
   }
   const invPunkter = () => (pfLista || []).filter(p => Status.inventering(p.status) && (PF.do === 'alla' || doAv(p) === PF.do)
     && (!invLage || !pfVag(p).some(k => PF.av[k])));
@@ -806,7 +825,7 @@
   }
   async function applyInvLager() {
     const kor = ++invKorning;
-    invLayer.clearLayers(); invPts = [];
+    invClearWorkText(invLayer); invLayer.clearLayers(); invPts = [];
     if (LAGER.inv !== 'pa') { map.removeLayer(invLayer); return; }
     if (!pfLista || pfGammal) {
       if (!Ark.conn() || !navigator.onLine) { if (!pfLista) return; }
@@ -846,7 +865,7 @@
             const line = L.polyline(seg, { color, weight: 7, lineCap: 'round' }).addTo(invLayer);
             line.on('click', () => invVisaIRuta(p));
           }
-          if (segments.length) invAddWorkLabel(map, invLayer, segments[0], part.type, color);
+          if (segments.length) invAddWorkLabel(map, invLayer, segments[0], part.type);
         }
       } else if (q) {
         L.circleMarker(Sweref.toWgs(q.E, q.N), { radius: 5, color: '#fff', weight: 2, fillColor: f, fillOpacity: 1, interactive: false }).addTo(invLayer);
@@ -3428,6 +3447,7 @@
   function vbKartaInit() {
     if (vbMap) { setTimeout(() => { if (vbMap) { vbMap.invalidateSize(); vbKartaRita(); } }, 60); return; }
     vbMap = L.map('vbKarta', { zoomControl: false, scrollWheelZoom: 'center', doubleClickZoom: false, boxZoom: false, keyboard: false, attributionControl: true }).setView(map.getCenter(), map.getZoom());
+    vbMap.on('moveend zoomend', () => invUpdateWorkText(vbMap));
     vbMap.attributionControl.setPrefix(false);
     sattBakgrund(vbMap);
     vbLager = L.layerGroup().addTo(vbMap);
@@ -3449,7 +3469,7 @@
   }
   function vbKartaRita() {
     if (!vbMap || !vb || !vbLager) return;
-    vbLager.clearLayers();
+    invClearWorkText(vbLager); vbLager.clearLayers();
     const R = vb.R, klar = vb.stopp != null, b = klar ? vb.stopp : vb.ll, nu = vbPos(R, b); if (!nu) return;
     const workRanges = vbInventeringsArbeten(R).filter(x => x && Number.isFinite(x.a) && Number.isFinite(x.b));
     const workLanes = invRangeLanes(workRanges), boundsPoints = [];
@@ -3460,7 +3480,7 @@
         L.polyline(seg, { color: '#fff', weight: 11, opacity: .95, lineCap: 'round', interactive: false }).addTo(vbLager);
         L.polyline(seg, { color, weight: 7, lineCap: 'round', interactive: false }).addTo(vbLager);
         boundsPoints.push(...seg);
-        if (sideIndex === 0) invAddWorkLabel(vbMap, vbLager, seg, work.type, color);
+        if (sideIndex === 0) invAddWorkLabel(vbMap, vbLager, seg, work.type);
       });
     });
     if (vb.start != null && Math.abs(b - vb.start) >= 1) {
