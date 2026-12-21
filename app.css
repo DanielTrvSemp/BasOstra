@@ -668,7 +668,7 @@ body.vk-oppen .bar, body.vk-oppen .mat-panel { visibility: hidden; }
 .set-grupp { padding: 12px 14px; gap: 10px; }
 .set-grupp .hint { margin: 0; }
 .set-stil .rast-ny .kpill { height: 48px; }
-/* Telefonen: rutan "Gör BAS Värmland till en app" */
+/* Installationshint för BAS-appen på telefonen */
 .app-kort { position: fixed; inset: 0; z-index: 3000; background: rgba(17,24,39,.38); display: flex; align-items: flex-end; padding: 0 10px calc(12px + var(--sb)); }
 .ak-ruta { width: 100%; background: #fff; border-radius: 24px; box-shadow: 0 -2px 20px rgba(0,0,0,.25); padding: 22px 18px 12px; display: flex; flex-direction: column; gap: 14px; }
 .ak-topp { display: flex; align-items: center; gap: 14px; }
@@ -812,11 +812,184 @@ html, body { overscroll-behavior: none; }
 .sk.open .center-pin { display: none; }
 
 /* BAS och kartans källor */
-.hud-brand { font-size: 13px; line-height: 1.2; color: var(--blue); margin-bottom: 3px; }
-.hud-brand b { font-size: 15px; font-weight: 850; }
-.hud-brand span { display: block; font-size: 11px; color: var(--muted); }
 .kartkallor { position: fixed; left: 6px; bottom: var(--nedre, 132px); z-index: 800; display: flex; align-items: flex-end; gap: 5px; font-size: 10px; color: #444; }
 .kartkallor > span, .kartkallor summary { background: rgba(255,255,255,.94); border-radius: 6px; padding: 3px 6px; }
 .kartkallor summary { cursor: pointer; list-style: none; }
 .kartkallor details > div { position: absolute; bottom: 26px; left: 0; width: max-content; max-width: 85vw; background: white; border: 1px solid #ccc; padding: 10px; border-radius: 9px; font-size: 12px; line-height: 1.7; }
 #ptRemove { margin-top: 12px; }
+
+/* Fältlista och lugnare mobilkontroller */
+.route-body { gap: 12px; background: #f4f5f7; }
+.route-add { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.route-add .sec-btn, .route-actions .sec-btn { min-height: 46px; border-radius: 12px; border: 1px solid #dfe3e9; background: #fff; color: #233247; font-size: 14px; font-weight: 650; }
+.route-stop { display: flex; align-items: center; gap: 6px; min-height: 50px; margin: 7px 0; padding: 6px; border: 1px solid #e1e5eb; border-radius: 14px; background: #fff; }
+.route-stop.current { border-color: #1d5fb4; box-shadow: 0 0 0 2px #1d5fb41a; }
+.route-n { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; color: #fff; background: #1d5fb4; font-weight: 750; font-size: 13px; }
+.route-stop input { min-width: 0; flex: 1; border: 0; outline: 0; padding: 8px 4px; background: transparent; color: var(--ink); font-size: 15px; }
+.route-move, .route-remove { flex: none; width: 34px; height: 34px; border: 0; border-radius: 10px; background: #f1f3f6; color: #364152; font-size: 18px; }
+.route-move:disabled { opacity: .3; }
+.route-remove { color: #a33; background: #fbefef; }
+.route-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.route-actions #routeStart { grid-column: 1 / -1; }
+.route-actions #routeStop { grid-column: 1 / -1; }
+.route-nav { display: inline-flex; margin-top: 8px; color: var(--blue); font-weight: 650; }
+.route-pin { display: grid; place-items: center; border: 3px solid #fff; border-radius: 50%; background: #1769d2; box-shadow: 0 2px 8px #0004; }
+.route-pin.current { background: #d7261e; transform: scale(1.12); }
+.route-pin span { color: #fff; font: 750 13px/1 -apple-system, BlinkMacSystemFont, sans-serif; }
+.hud, .fab, .bar { box-shadow: 0 4px 18px rgba(17, 24, 39, .14); }
+.hud { border: 1px solid rgba(255,255,255,.7); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+.fab { border: 1px solid rgba(20,30,45,.06); }
+.fab:active, .bar-btn:active, .bar-cam:active { transform: scale(.97); }
+.bar { background: rgba(255,255,255,.92); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+.bar-btn { border-radius: 16px; }
+.bar-cam { border-radius: 18px; }
+.sheet.small { border-radius: 22px 22px 0 0; }
+.sheet-head { border-radius: 22px 22px 0 0; padding-top: 16px; }
+@media (max-width: 390px) { .route-add { grid-template-columns: 1fr; } }
+/* Kompakt vägkort: lämnar fri kartyta till höger och under HUD:en. */
+.hud { right: auto; width: min(232px, calc(100vw - 78px)); padding: 7px 40px 7px 9px; border-radius: 13px; }
+.hud-main { gap: 8px; }
+.hud #hudShield { min-width: 47px; height: 35px; padding: 0 6px; border-radius: 6px; font-size: 20px; }
+/* BAS field layout: compact map HUD and floating, frosted primary actions. */
+.hud { width: min(236px, calc(100vw - 78px)); }
+.hud-med { font-size: 20px; white-space: nowrap; letter-spacing: -.4px; }
+.hud-med .lbl { font-size: 11px; }
+.hud-sub { font-size: 11px; white-space: nowrap; }
+.bar { left: 10px; right: 10px; bottom: calc(10px + var(--sb)); padding: 0; gap: 8px; background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; pointer-events: none; }
+.bar > * { pointer-events: none; }
+.bar button, .bar label, .bar a { pointer-events: auto; }
+.bar-rad { gap: 8px; }
+.bar-btn, .bar-cam { height: 58px; min-height: 58px; flex-direction: row; gap: 9px; padding: 0 15px; border-radius: 19px; text-align: left; box-shadow: 0 5px 18px rgba(17,24,39,.2); }
+.bar-btn { border: 1px solid rgba(255,255,255,.82); background: rgba(255,255,255,.88); color: #17243a; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+.bar-cam { background: #17653a; color: #fff; }
+.bar-btn svg, .bar-cam svg { width: 23px; height: 23px; }
+.bar-btn b, .bar-cam b { font-size: 15px; font-weight: 720; }
+.bar-btn small, .bar-cam small { display: none; }
+.bar-btn:active, .bar-cam:active { transform: scale(.97); }
+body.map-pan .bar { opacity: 0; transform: translateY(14px); pointer-events: none; }
+.bar { transition: opacity .16s ease, transform .16s ease; }
+.route-add { grid-template-columns: 1fr 1fr; }
+.route-pick { grid-column: 1 / -1; color: #205d3b !important; background: #fff !important; border-color: #dce5df !important; }
+.route-stop.home { border-color: #d6e8dc; background: #f3f8f4; }
+.route-stop.home input { font-weight: 650; color: #21553a; }
+.route-home-tag { flex: 0 0 auto; color: #286343; background: #e1f0e5; border-radius: 999px; padding: 5px 8px; font-size: 11px; font-weight: 700; }
+.route-return { display: flex; align-items: flex-start; gap: 10px; margin: 12px 0 8px; padding: 13px; border: 1px solid #dfe9e2; border-radius: 16px; background: #f5f9f6; color: #17243a; }
+.route-return input { width: 19px; height: 19px; margin: 2px 0 0; accent-color: #17653a; }
+.route-return span { display: grid; gap: 3px; }
+.route-return b { font-size: 14px; }
+.route-return small { color: #667085; font-size: 12px; line-height: 1.35; }
+.route-summary { margin: 10px 0 2px; padding: 12px 14px; border-radius: 15px; background: #eef4fa; color: #243951; font-size: 13px; line-height: 1.4; font-weight: 600; }
+.route-pick-cancel { position: fixed; z-index: 1200; top: auto; bottom: calc(84px + var(--sb)); left: 50%; transform: translateX(-50%); border: 0; border-radius: 999px; padding: 11px 17px; color: #fff; background: #17653a; box-shadow: 0 4px 16px rgba(0,0,0,.24); font-size: 14px; font-weight: 700; }
+/* Shared BAS surface language across sheets, forms and primary actions. */
+.sheet { background: #f5f7f5; }
+.sheet.small { border-radius: 24px 24px 0 0; box-shadow: 0 -8px 30px rgba(21,35,27,.16); }
+.sheet-head { background: rgba(255,255,255,.94); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-bottom-color: #e8ece8; }
+.sheet-head > b { font-weight: 700; letter-spacing: -.2px; }
+.primary { background: #17653a; border-radius: 16px; font-size: 16px; box-shadow: 0 3px 9px rgba(23,101,58,.16); }
+.primary:active { transform: scale(.985); }
+.sec-btn { border-color: #dce5df; color: #205d3b; border-radius: 14px; background: rgba(255,255,255,.9); }
+.fld input, .fld textarea, .row input, .row select { border-color: #e1e6e2; border-radius: 14px; }
+.fld input:focus, .fld textarea:focus, .row input:focus, .row select:focus { outline: 3px solid rgba(23,101,58,.12); border-color: #7aa68a; }
+.rep-item, .entry-road, .empty { border: 1px solid #edf0ed; border-radius: 16px; }
+@media (max-width: 390px) { .bar-btn, .bar-cam { padding: 0 10px; gap: 7px; } .bar-btn b, .bar-cam b { font-size: 14px; } }
+.hud-med { font-size: 22px; line-height: 1.05; letter-spacing: -.3px; }
+.hud-med .lbl { font-size: 11px; }
+.hud-sub { gap: 7px; font-size: 11px; line-height: 1.2; }
+.hud-info { max-width: 100%; margin-top: 3px; font-size: 11px; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
+
+/* Fältlistans sammanfattning och körläge. */
+.route-metrics { display: grid; grid-template-columns: .7fr 1.25fr 1fr; gap: 8px; padding: 12px 13px; border: 1px solid #e6ebe7; border-radius: 16px; background: #fff; }
+.route-metrics > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.route-metrics > div + div { border-left: 1px solid #e5e9e6; padding-left: 10px; }
+.route-metrics small { color: #78827b; font-size: 10px; font-weight: 750; letter-spacing: .06em; }
+.route-metrics b { color: #17243a; font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.route-drive { position: fixed; inset: 0; z-index: 900; pointer-events: none; }
+.drive-next { position: absolute; top: calc(12px + var(--st)); left: 12px; right: 12px; min-height: 84px; padding: 13px 52px 13px 16px; border: 1px solid rgba(255,255,255,.86); border-radius: 20px; background: rgba(255,255,255,.94); box-shadow: 0 7px 25px rgba(20,35,27,.16); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); pointer-events: auto; }
+.drive-kicker { color: #536057; font-size: 13px; margin-bottom: 5px; }
+.drive-target { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.drive-pin { flex: none; width: 26px; height: 30px; display: grid; place-items: center; border-radius: 15px 15px 15px 3px; transform: rotate(-45deg); color: #fff; background: #17653a; font-size: 12px; }
+.drive-pin::first-letter { transform: rotate(45deg); }
+.drive-target strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #142238; font-size: clamp(20px, 5vw, 26px); letter-spacing: -.5px; }
+.drive-distance { flex: none; margin-left: auto; padding-left: 12px; border-left: 1px solid #d5dad6; color: #142238; font-size: 17px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.drive-more { position: absolute; top: 50%; right: 11px; transform: translateY(-30%); width: 36px; height: 36px; border: 0; border-radius: 50%; background: #f0f2f0; color: #1d2b24; font-size: 16px; font-weight: 800; letter-spacing: 1px; }
+.drive-arrow { position: absolute; right: 18px; bottom: calc(164px + var(--sb)); width: 84px; height: 84px; display: grid; place-items: center; border: 3px solid rgba(255,255,255,.94); border-radius: 50%; background: #17653a; color: #fff; box-shadow: 0 5px 22px rgba(0,0,0,.24); pointer-events: auto; }
+.drive-arrow svg { width: 40px; height: 40px; transition: transform .18s ease; }
+.drive-bottom { position: absolute; left: 10px; right: 10px; bottom: calc(8px + var(--sb)); display: grid; gap: 9px; pointer-events: auto; }
+.drive-road { display: flex; align-items: center; gap: 11px; min-height: 66px; padding: 9px 13px; border: 1px solid rgba(255,255,255,.88); border-radius: 18px; background: rgba(255,255,255,.96); box-shadow: 0 5px 20px rgba(20,35,27,.16); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.drive-road .shield { min-width: 44px; height: 32px; padding: 0 6px; border-radius: 6px; font-size: 18px; }
+.drive-road-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.drive-road-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #17243a; font-size: 16px; }
+.drive-road-text small { color: #59645d; font-size: 12px; }
+.drive-info { flex: none; width: 32px; height: 32px; border: 2px solid #819087; border-radius: 50%; background: transparent; color: #66746b; font-size: 20px; font-style: italic; line-height: 1; }
+.drive-actions { display: flex; gap: 8px; align-items: center; }
+.drive-actions #routeDriveNext { flex: 1; min-height: 56px; border-radius: 16px; font-size: 18px; font-weight: 750; background: #17653a; box-shadow: 0 4px 14px rgba(23,101,58,.23); }
+.drive-stop { min-height: 48px; padding: 0 13px; border: 1px solid rgba(255,255,255,.85); border-radius: 14px; background: rgba(255,255,255,.92); color: #536057; font-size: 13px; font-weight: 650; }
+body.route-active #hud { display: none; }
+body.route-active .fabs { display: none; }
+body.route-active .bar { opacity: 0; pointer-events: none; }
+.route-drive.hidden { display: none !important; }
+#sheetRoute.sheet.small { max-height: min(88vh, 760px); max-height: min(88dvh, 760px); }
+#sheetRoute .route-body { min-height: 0; flex: 1 1 auto; padding-bottom: 12px; }
+.route-footer { flex: none; padding: 10px 14px calc(11px + var(--sb)); border-top: 1px solid #e6ebe7; background: rgba(255,255,255,.97); }
+.route-footer .route-actions { display: block; }
+.route-footer .route-actions > button { width: 100%; min-height: 56px; border-radius: 16px; font-size: 17px; font-weight: 750; }
+.route-footer #routeStop { background: #f0f3f1; color: #506056; border: 1px solid #dfe6e1; }
+.route-footer .hint { margin: 8px 0 0; font-size: 12px; }
+.route-origin { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 4px 0 8px; padding: 8px 11px; border: 1px dashed #cbd9ce; border-radius: 14px; color: #386149; background: #f5f9f6; font-size: 14px; font-weight: 650; }
+.route-origin::before { content: 'P'; display: grid; place-items: center; flex: none; width: 25px; height: 25px; border-radius: 50%; color: #fff; background: #17653a; font-size: 12px; font-weight: 800; }
+.drive-distance { font-size: clamp(18px, 5vw, 23px); }
+.fab-in-more { display: none !important; }
+#btnMore span { font-size: 16px; letter-spacing: 1px; line-height: 1; }
+.more-body { gap: 10px; }
+.more-action { width: 100%; padding: 15px 16px; border: 1px solid #e1e7e2; border-radius: 16px; background: #fff; color: #17243a; text-align: left; font-size: 17px; font-weight: 700; }
+.more-action small { display: block; margin-top: 4px; color: #69756d; font-size: 13px; font-weight: 450; }
+@media (max-width: 360px) {
+  .drive-next { left: 8px; right: 8px; padding-left: 12px; }
+  .drive-target { gap: 7px; }
+  .drive-target strong { font-size: 20px; }
+  .drive-distance { font-size: 15px; padding-left: 8px; }
+  .drive-arrow { right: 13px; width: 74px; height: 74px; }
+  .route-metrics { padding: 10px; gap: 4px; }
+  .route-metrics > div + div { padding-left: 6px; }
+  .route-metrics b { font-size: 14px; }
+}
+
+/* Referensens kompakta karta: vit dock med Ny punkt först och Lista sist. */
+.hud { width: min(248px, calc(100vw - 72px)); padding-right: 42px; }
+.hud-med { font-size: clamp(17px, 5vw, 19px); letter-spacing: -.35px; white-space: nowrap; }
+.hud-med .lbl { font-size: 10px; }
+.bar { left: 10px; right: 10px; bottom: calc(10px + var(--sb)); padding: 0; gap: 8px; background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; pointer-events: none; }
+.bar-rad { width: min(100%, 430px); min-height: 70px; margin: 0 auto; padding: 6px; display: flex; align-items: center; gap: 0; border: 1px solid rgba(255,255,255,.9); border-radius: 24px; background: rgba(255,255,255,.94); box-shadow: 0 5px 22px rgba(17,24,39,.2); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+.bar-divider { flex: 0 0 1px; width: 1px; height: 28px; margin: 0 4px; background: #d3d8d4; pointer-events: none; }
+.bar-btn, .bar-cam { height: 56px; min-height: 56px; flex-direction: row; justify-content: center; gap: 8px; padding: 0 11px; border-radius: 18px; text-align: center; box-shadow: none; font-size: 15px; }
+.bar-cam { flex: 1.15; border: 0; background: #17653a; color: #fff; }
+.bar-btn { flex: .85; border: 0; background: transparent; color: #17243a; }
+.bar-cam b, .bar-btn b { font-size: 15px; font-weight: 720; }
+.bar-cam svg, .bar-btn svg { width: 22px; height: 22px; flex: none; }
+.bar-cam small, .bar-btn small { display: none; }
+.bar-btn .badge { top: 3px; right: 3px; }
+.bar-rad > * { pointer-events: none; }
+.bar-rad button, .bar-rad label { pointer-events: auto; }
+body.map-pan .bar, body.route-active .bar { display: none; }
+body.route-active .fabs { display: none; }
+.route-drive { z-index: 1100; }
+.drive-arrow { appearance: none; padding: 0; font-size: 0; cursor: pointer; }
+.route-footer #routeStart { background: #143967; box-shadow: 0 4px 14px rgba(20,57,103,.22); }
+.route-stop { min-height: 58px; margin: 0; padding: 6px 2px; border: 0; border-bottom: 1px solid #e4e9e5; border-radius: 0; background: transparent; gap: 9px; }
+.route-stop.current { border-color: #dbe8de; border-radius: 14px; background: #f0f7f1; box-shadow: inset 3px 0 #17653a; }
+.route-n { width: 36px; height: 36px; background: #17653a; font-size: 14px; }
+.route-stop input { padding: 8px 2px; font-weight: 700; font-size: 16px; }
+.route-stop.home input { font-size: 14px; }
+.route-leg-km { flex: 0 0 auto; min-width: 54px; color: #3d4540; font-size: 14px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.route-move, .route-remove { width: 40px; height: 40px; border-radius: 12px; background: transparent; }
+.route-move { color: #77827a; }
+.route-remove { color: #929a94; }
+.route-pick-cancel { z-index: 1200; }
+body.route-active .route-pick-cancel { bottom: calc(194px + var(--sb)); }
+@media (max-width: 390px) {
+  .route-add { grid-template-columns: 1fr; }
+  .route-add .route-pick { grid-column: auto; }
+  .bar-rad { min-height: 64px; padding: 5px; }
+  .bar-btn, .bar-cam { height: 52px; min-height: 52px; gap: 6px; padding: 0 8px; }
+  .bar-btn b, .bar-cam b { font-size: 14px; }
+}

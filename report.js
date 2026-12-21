@@ -454,7 +454,7 @@ const e = it.seg[it.seg.length - 1], q = px(e[0], e[1]);
     let y = 18;
     const rubrik = () => {
       doc.setFont('helvetica', 'bold'); doc.setFontSize(14);
-      doc.text('BAS Värmland - förenklad rapport', 14, y); y += 8;
+      doc.text('BAS - förenklad rapport', 14, y); y += 8;
       doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
       doc.text('Karta och bilder kunde inte inkluderas.', 14, y); y += 9;
     };

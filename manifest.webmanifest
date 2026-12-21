@@ -1,14 +1,17 @@
 {
-  "name": "BAS Värmland",
+  "name": "BAS",
   "short_name": "BAS",
+  "id": "./",
+  "description": "Karta och fältlista för vägarbetet i Värmland",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#1d5fb4",
-  "theme_color": "#1d5fb4",
+  "background_color": "#12365b",
+  "theme_color": "#12365b",
   "lang": "sv",
   "icons": [
+    { "src": "bas-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }

@@ -14,7 +14,10 @@
   function toast(msg, ms) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), ms || 2800); }
   function busy(on, text) { $('busy').classList.toggle('hidden', !on); if (text) $('busyText').textContent = text; }
   function setShield(el, hit) { el.className = 'shield ' + (hit ? hit.cls : 'none'); el.textContent = hit ? hit.name : '–'; }
-  document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('.sheet').classList.add('hidden'));
+  document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => {
+    const sheet = b.closest('.sheet'); sheet.classList.add('hidden');
+    if (sheet.id === 'sheetRoute') { routePickMode = false; $('routePickCancel').classList.add('hidden'); routeRender(); }
+  });
   const pinSvg = (c, nr) => `<svg width="30" height="40" viewBox="0 0 30 40"><path d="M15 39 C15 39 3 22 3 14 A12 12 0 0 1 27 14 C27 22 15 39 15 39Z" fill="${c}" stroke="#fff" stroke-width="2.5"/>`
     + (nr ? `<circle cx="15" cy="14" r="9" fill="#fff"/><text x="15" y="18" text-anchor="middle" font-size="${nr > 99 ? 9 : 11}" font-weight="800" fill="${c}" font-family="Inter,Arial">${nr}</text>` : '<circle cx="15" cy="14" r="4.5" fill="#fff"/>') + '</svg>';
   const PIN = L.divIcon({ className: '', iconSize: [30, 40], iconAnchor: [15, 38], popupAnchor: [0, -34], html: pinSvg('#d7261e') });
@@ -164,23 +167,32 @@
     return { weight: w, opacity: w ? op : 0 };
   }
   const vag = (ll, o) => L.polyline(ll, Object.assign({ renderer: canvasR, interactive: false }, o, vagStil(o, map.getZoom()))).addTo(roadLayer);
-  let byggdVagar = null;
+  let byggdVagar = null, roadBuildToken = 0;
   function buildRoads() {
     const nyckel = LAGER.vagar + '|' + LAGER.mitt;
     if (byggdVagar === nyckel) return;
     roadLayer.clearLayers(); byggdVagar = nyckel;
-    for (const r of Engine.roads) {
-      const k = r.cls === 'l' ? 'l' : 'p';
-      if (LAGER.vagar === 'klass' || LAGER.vagar === 'slitlager') {
-        const kk = LAGER.vagar === 'klass' ? 'k' : 's', runs = runsOf(r, kk);
-        if (!runs.length) vag(Engine.latlngs(r), { color: '#9ca3af', _k: k, _mode: 'data', _saknas: true });
-        for (const [a, b, v] of runs) vag(Engine.segment(r, a, b), { color: (kk === 'k' ? VK_COLOR : SL_COLOR)[v] || '#9ca3af', _k: k, _mode: 'data', dashArray: kk === 's' && v === 2 ? '7 5' : null });
-      } else if (LAGER.mitt !== 'av' && window.ROAD_DO) {
-        const runs = (ROAD_DO.roads[vdKey(r)] || []).map(([m0, i], j, a) => [m0, j + 1 < a.length ? a[j + 1][0] : r.lm, ROAD_DO.do[i]]);
-        if (!runs.length) vag(Engine.latlngs(r), { color: COLORS[r.cls], _k: k, _in: false });
-        for (const [a, b, d] of runs) vag(Engine.segment(r, a, Math.min(b, r.lm)), { color: COLORS[r.cls], _k: k, _in: d === LAGER.mitt });
-      } else vag(Engine.latlngs(r), { color: COLORS[r.cls], _k: k });
-    }
+    const token = ++roadBuildToken, roads = Engine.roads, mode = LAGER.vagar, mitt = LAGER.mitt;
+    let i = 0;
+    const chunk = () => {
+      if (token !== roadBuildToken) return;
+      const end = Math.min(i + 48, roads.length);
+      const start = i, began = performance.now();
+      for (; i < end && (i === start || performance.now() - began < 8); i++) {
+        const r = roads[i], k = r.cls === 'l' ? 'l' : 'p';
+        if (mode === 'klass' || mode === 'slitlager') {
+          const kk = mode === 'klass' ? 'k' : 's', runs = runsOf(r, kk);
+          if (!runs.length) vag(Engine.latlngs(r), { color: '#9ca3af', _k: k, _mode: 'data', _saknas: true });
+          for (const [a, b, v] of runs) vag(Engine.segment(r, a, b), { color: (kk === 'k' ? VK_COLOR : SL_COLOR)[v] || '#9ca3af', _k: k, _mode: 'data', dashArray: kk === 's' && v === 2 ? '7 5' : null });
+        } else if (mitt !== 'av' && window.ROAD_DO) {
+          const runs = (ROAD_DO.roads[vdKey(r)] || []).map(([m0, j], x, a) => [m0, x + 1 < a.length ? a[x + 1][0] : r.lm, ROAD_DO.do[j]]);
+          if (!runs.length) vag(Engine.latlngs(r), { color: COLORS[r.cls], _k: k, _in: false });
+          for (const [a, b, d] of runs) vag(Engine.segment(r, a, Math.min(b, r.lm)), { color: COLORS[r.cls], _k: k, _in: d === mitt });
+        } else vag(Engine.latlngs(r), { color: COLORS[r.cls], _k: k });
+      }
+      if (i < roads.length) requestAnimationFrame(chunk);
+    };
+    requestAnimationFrame(chunk);
   }
   function styleRoads() { const z = map.getZoom(); roadLayer.eachLayer(l => l.setStyle(vagStil(l.options, z))); }
   const showRoadsOn = () => LAGER.vagar !== 'av';
@@ -513,7 +525,11 @@
   const updateLabels = placeLabels, updateOrter = placeLabels;
   function zoomKlass() { map.getContainer().classList.toggle('z-oversikt', map.getZoom() <= 10); }
   map.on('zoomend', () => { styleRoads(); granserLayer.eachLayer(l => l.setStyle(gransStil(map.getZoom()))); zoomKlass(); });
-  map.on('moveend zoomend', placeLabels);
+  let labelFrame = 0;
+  map.on('moveend zoomend', () => {
+    if (labelFrame) cancelAnimationFrame(labelFrame);
+    labelFrame = requestAnimationFrame(() => { labelFrame = 0; placeLabels(); });
+  });
   zoomKlass();
   const LEGEND = {
     nummer: [['#1a7f3c', 'Europaväg'], ['#1d5fb4', 'Väg 1–499'], ['#c2410c', 'Väg 500 och uppåt']],
@@ -808,6 +824,171 @@
 
   // ---------- GPS ----------
   let fix = null, follow = true, curName = null, lastMed = null, dirText = '', dirHist = [];
+  const routeLayer = L.layerGroup().addTo(map);
+  const routePickHome = { name: 'P-hus Duvan · hemresa', lat: 59.378547, lon: 13.50085, home: true };
+  let routePickMode = false, routeEstimateToken = 0, routeDragTimer = null, routeRoadGeometry = null, routeLegs = [];
+  let routeEstimateKey = '', routeEstimateMessage = '', routeEstimatePending = false, routeEstimateTimer = null, routeEstimateController = null;
+  let fieldRoute = Ark.LS.get('fieldRoute', { name: '', stops: [], active: false, index: 0 });
+  if (!fieldRoute || !Array.isArray(fieldRoute.stops)) fieldRoute = { name: '', stops: [], active: false, index: 0 };
+  fieldRoute.stops = fieldRoute.stops.filter(s => s && Number.isFinite(s.lat) && Number.isFinite(s.lon) && Math.abs(s.lat) <= 90 && Math.abs(s.lon) <= 180);
+  fieldRoute.index = Number.isInteger(fieldRoute.index) ? Math.max(0, Math.min(fieldRoute.index, Math.max(0, fieldRoute.stops.length - 1))) : 0;
+  fieldRoute.active = !!fieldRoute.active && fieldRoute.stops.length > 0;
+  fieldRoute.returnHome = fieldRoute.returnHome !== false;
+  const routePersist = () => Ark.LS.set('fieldRoute', fieldRoute);
+  function routeDraw() {
+    routeLayer.clearLayers();
+    if (!fieldRoute.stops.length) return;
+    const pts = routeRoadGeometry || [routePickHome, ...fieldRoute.stops].map(s => [s.lat, s.lon]);
+    if (pts.length > 1) L.polyline(pts, { color: '#1769d2', weight: 5, opacity: .8, dashArray: routeRoadGeometry ? null : '7 7', lineCap: 'round', interactive: false }).addTo(routeLayer);
+    fieldRoute.stops.forEach((s, i) => L.marker([s.lat, s.lon], { icon: L.divIcon({ className: 'route-pin' + (i === fieldRoute.index && fieldRoute.active ? ' current' : ''), html: `<span>${i + 1}</span>`, iconSize: [32, 32], iconAnchor: [16, 16] }), interactive: false }).addTo(routeLayer));
+  }
+  function routeDistance() {
+    const s = fieldRoute.stops[fieldRoute.index];
+    if (!fieldRoute.active || !s || !fix) return null;
+    const d = avstM(fix.lat, fix.lon, s.lat, s.lon), a = Math.atan2(Math.sin((s.lon - fix.lon) * Math.PI / 180) * Math.cos(s.lat * Math.PI / 180), Math.cos(fix.lat * Math.PI / 180) * Math.sin(s.lat * Math.PI / 180) - Math.sin(fix.lat * Math.PI / 180) * Math.cos(s.lat * Math.PI / 180) * Math.cos((s.lon - fix.lon) * Math.PI / 180)) * 180 / Math.PI;
+    return { stop: s, distance: d, bearing: (a + 360) % 360 };
+  }
+  function routeRender() {
+    $('routeName').value = fieldRoute.name || '';
+    $('routeReturnHome').checked = fieldRoute.returnHome;
+    $('routeStopCount').textContent = String(fieldRoute.stops.filter(s => !s.home).length);
+    document.body.classList.toggle('route-active', fieldRoute.active);
+    $('routeDrive').classList.toggle('hidden', !fieldRoute.active || !$('sheetRoute').classList.contains('hidden'));
+    $('routeStops').innerHTML = '<div class="route-origin">Start · P-hus Duvan</div>' + (fieldRoute.stops.length ? fieldRoute.stops.map((s, i) => `<div class="route-stop${fieldRoute.active && i === fieldRoute.index ? ' current' : ''}${s.home ? ' home' : ''}"><span class="route-n">${s.home ? '↩' : i + 1}</span><input data-route-name="${i}" aria-label="Namn på stopp ${i + 1}" value="${esc(s.name)}"${s.home ? ' readonly' : ''}><span class="route-leg-km">${routeLegs[i] == null ? '' : `${(routeLegs[i] / 1000).toFixed(1).replace('.', ',')} km`}</span>${s.home ? '<span class="route-home-tag">Hemresa</span>' : `<button type="button" class="route-move" data-route-up="${i}" aria-label="Flytta stopp upp"${i ? '' : ' disabled'}>↑</button><button type="button" class="route-move" data-route-down="${i}" aria-label="Flytta stopp ned"${i === fieldRoute.stops.length - 1 || fieldRoute.stops[i + 1]?.home ? ' disabled' : ''}>↓</button><button type="button" class="route-remove" data-route-del="${i}" aria-label="Ta bort stopp ${i + 1}">×</button>`}</div>`).join('') : '<div class="empty">Lägg till platser från kartan eller din position.</div>');
+    $('routeStart').classList.toggle('hidden', fieldRoute.active);
+    $('routeNext').classList.toggle('hidden', !fieldRoute.active);
+    $('routeStop').classList.toggle('hidden', !fieldRoute.active);
+    $('routeNext').textContent = fieldRoute.index >= fieldRoute.stops.length - 1 ? (fieldRoute.stops[fieldRoute.index]?.home ? 'Avsluta hemresa' : 'Avsluta sista stoppet') : 'Klart, nästa stopp';
+    updateRouteHint();
+    routeDraw();
+    routeUpdateEstimate();
+    justeraFabs();
+  }
+  function routeUpdateEstimate() {
+    const box = $('routeSummary');
+    const stops = fieldRoute.stops.filter(s => !s.home);
+    if (!stops.length) { $('routeDistanceValue').textContent = '– km'; $('routeTimeValue').textContent = '–'; ++routeEstimateToken; routeEstimateKey = ''; routeEstimateMessage = ''; routeEstimatePending = false; routeRoadGeometry = null; routeLegs = []; clearTimeout(routeEstimateTimer); routeEstimateController?.abort(); box.textContent = 'Körtid och sträcka räknas när du lägger till stopp.'; return; }
+    const straightLegs = () => { const legs = []; let prev = routePickHome; for (const stop of stops) { legs.push(avstM(prev.lat, prev.lon, stop.lat, stop.lon)); prev = stop; } if (fieldRoute.returnHome) legs.push(avstM(prev.lat, prev.lon, routePickHome.lat, routePickHome.lon)); return legs; };
+    const straightKm = () => {
+      return (straightLegs().reduce((sum, distance) => sum + distance, 0) / 1000).toFixed(1).replace('.', ',');
+    };
+    if (!navigator.onLine) { routeLegs = straightLegs(); $('routeStops').querySelectorAll('.route-leg-km').forEach((el, i) => { el.textContent = routeLegs[i] == null ? '' : `${(routeLegs[i] / 1000).toFixed(1).replace('.', ',')} km`; }); $('routeDistanceValue').textContent = `${straightKm()} km*`; $('routeTimeValue').textContent = '–'; box.textContent = '* Fågelväg från P-hus Duvan, inkl. hemresa om vald. Körtid kräver uppkoppling.'; return; }
+    const coords = [routePickHome, ...stops, ...(fieldRoute.returnHome ? [routePickHome] : [])].map(s => `${s.lon.toFixed(6)},${s.lat.toFixed(6)}`).join(';');
+    if (coords === routeEstimateKey && routeEstimateMessage) { box.textContent = routeEstimateMessage; return; }
+    if (coords === routeEstimateKey && routeEstimatePending) return;
+    const token = ++routeEstimateToken;
+    routeEstimateKey = coords; routeEstimateMessage = ''; routeRoadGeometry = null; routeLegs = []; routeEstimatePending = true;
+    $('routeStops').querySelectorAll('.route-leg-km').forEach(el => { el.textContent = ''; });
+    clearTimeout(routeEstimateTimer); routeEstimateController?.abort(); routeDraw();
+    box.textContent = 'Räknar uppskattad körtid från P-hus Duvan …';
+    $('routeDistanceValue').textContent = 'Räknar …'; $('routeTimeValue').textContent = 'Räknar …';
+    routeEstimateTimer = setTimeout(() => {
+      const controller = typeof AbortController === 'function' ? new AbortController() : null;
+      routeEstimateController = controller;
+      const timeout = controller ? setTimeout(() => controller.abort(), 9000) : null;
+      const routeServer = String(window.BAS_ROUTER_URL || 'https://router.project-osrm.org').replace(/\/+$/, '');
+      fetch(`${routeServer}/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=false`, controller ? { signal: controller.signal } : undefined)
+      .then(r => { if (!r.ok) throw new Error('routing'); return r.json(); })
+      .then(data => {
+        if (token !== routeEstimateToken) return;
+        const route = data.routes?.[0];
+        if (!route) throw new Error('routing');
+        routeRoadGeometry = route.geometry?.coordinates?.map(([lon, lat]) => [lat, lon]) || null;
+        routeLegs = route.legs?.map(leg => leg.distance) || [];
+        $('routeStops').querySelectorAll('.route-leg-km').forEach((el, i) => { el.textContent = routeLegs[i] == null ? '' : `${(routeLegs[i] / 1000).toFixed(1).replace('.', ',')} km`; });
+        routeDraw();
+        const min = Math.max(1, Math.round(route.duration / 60)), h = Math.floor(min / 60), m = min % 60;
+        const tid = h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`;
+        $('routeDistanceValue').textContent = `${(route.distance / 1000).toFixed(1).replace('.', ',')} km`;
+        $('routeTimeValue').textContent = tid;
+        routeEstimateMessage = `Ca ${tid} körtid · ${(route.distance / 1000).toFixed(1).replace('.', ',')} km från P-hus Duvan${fieldRoute.returnHome ? ', inkl. hemresa' : ''} · utan trafikdata · OpenStreetMap`;
+        routeEstimatePending = false; box.textContent = routeEstimateMessage;
+      })
+      .catch(() => { if (token === routeEstimateToken) { routeEstimatePending = false; routeLegs = straightLegs(); $('routeStops').querySelectorAll('.route-leg-km').forEach((el, i) => { el.textContent = routeLegs[i] == null ? '' : `${(routeLegs[i] / 1000).toFixed(1).replace('.', ',')} km`; }); $('routeDistanceValue').textContent = `${straightKm()} km*`; $('routeTimeValue').textContent = '–'; box.textContent = '* Fågelväg; OSRM-körtid kunde inte hämtas. Stoppen är sparade och kan användas offline.'; } })
+      .finally(() => { if (timeout) clearTimeout(timeout); });
+    }, 1200);
+  }
+  function updateRouteHint() {
+    const target = routeDistance();
+    const dist = target ? (target.distance < 1000 ? Math.round(target.distance) + ' m' : (target.distance / 1000).toFixed(1).replace('.', ',') + ' km') : '';
+    $('routeHint').innerHTML = fieldRoute.active && target ? `<b>Nästa:</b> ${esc(target.stop.name)} · ${dist} · riktning ${Math.round(target.bearing)}° <a class="route-nav" href="https://www.google.com/maps/dir/?api=1&destination=${target.stop.lat.toFixed(6)},${target.stop.lon.toFixed(6)}" target="_blank" rel="noopener">Öppna vägbeskrivning</a>` : fieldRoute.active ? 'Väntar på GPS-position …' : fieldRoute.done ? 'Rutten är klar.' : `${fieldRoute.stops.length} stopp sparade på telefonen.`;
+    updateRouteDrive();
+  }
+  function updateRouteDrive() {
+    const target = routeDistance();
+    const userStopCount = fieldRoute.stops.filter(s => !s.home).length;
+    $('routeDriveStep').textContent = target?.stop.home ? 'Hemresa · sista sträckan' : `Nästa stopp · ${Math.min(fieldRoute.index + 1, userStopCount)} av ${userStopCount}`;
+    $('routeDriveName').textContent = target?.stop.name || (fieldRoute.active ? 'Väntar på GPS …' : '–');
+    $('routeDriveDistance').textContent = target ? (target.distance < 1000 ? `${Math.round(target.distance)} m` : `${(target.distance / 1000).toFixed(1).replace('.', ',')} km`) : 'Väntar på GPS';
+    $('routeDriveArrow').querySelector('svg').style.transform = `rotate(${target ? Math.round(target.bearing - (fix?.heading || 0)) : 0}deg)`;
+    const hit = fix?.res?.hit || null;
+    setShield($('routeDriveShield'), hit);
+    $('routeDriveRoad').textContent = hit ? `Väg ${hit.name} · MED ${fmtM(hit.med)}` : 'Ingen statlig väg inom 75 m';
+    $('routeDriveGps').textContent = fix ? `GPS: ${Math.round(fix.acc)} m noggrannhet` : 'GPS väntar …';
+    $('routeDriveNext').textContent = fieldRoute.index >= fieldRoute.stops.length - 1 ? (fieldRoute.stops[fieldRoute.index]?.home ? '✓  Avsluta hemresa' : '✓  Avsluta sista stoppet') : '✓  Klart, nästa';
+  }
+  function routeAdd(lat, lon, name) {
+    fieldRoute.stops = fieldRoute.stops.filter(s => !s.home);
+    fieldRoute.stops.push({ name: name || `Stopp ${fieldRoute.stops.length + 1}`, lat, lon });
+    if (fieldRoute.active && fieldRoute.returnHome) { fieldRoute.stops.push({ ...routePickHome }); fieldRoute.index = Math.min(fieldRoute.index, fieldRoute.stops.length - 2); }
+    fieldRoute.done = false; routePersist(); routeRender(); toast('Platsen lades till i fältlistan');
+  }
+  $('btnRoute').onclick = () => { routePickMode = false; $('routePickCancel').classList.add('hidden'); $('sheetRoute').classList.remove('hidden'); routeRender(); };
+  $('btnMore').onclick = () => $('sheetMore').classList.remove('hidden');
+  $('moreRoute').onclick = () => { $('sheetMore').classList.add('hidden'); $('btnRoute').click(); };
+  $('moreSearch').onclick = () => { $('sheetMore').classList.add('hidden'); $('btnSearch').click(); };
+  $('moreGatuvy').onclick = () => { $('sheetMore').classList.add('hidden'); $('btnGubbe').click(); };
+  $('moreSettings').onclick = () => { $('sheetMore').classList.add('hidden'); $('btnSettings').click(); };
+  $('routeDriveList').onclick = () => { $('sheetRoute').classList.remove('hidden'); routeRender(); };
+  $('routeDriveArrow').onclick = () => { follow = true; $('btnFollow').classList.add('on'); if (fix) map.setView([fix.lat, fix.lon], Math.max(map.getZoom(), 14)); };
+  $('routeDriveNext').onclick = () => $('routeNext').click();
+  $('routeDriveStop').onclick = () => $('routeStop').click();
+  $('routeDriveInfo').onclick = () => { const hit = fix?.res?.hit; if (hit) visaVagkort(hit); else toast('Väntar på en vägträff från GPS'); };
+  $('routeName').oninput = () => { fieldRoute.name = $('routeName').value.trim(); routePersist(); };
+  $('routeAddGps').onclick = () => fix ? routeAdd(fix.lat, fix.lon, `GPS ${fieldRoute.stops.length + 1}`) : toast('Väntar på GPS-position …');
+  $('routeAddMap').onclick = () => { const c = map.getCenter(); routeAdd(c.lat, c.lng, `Kartplats ${fieldRoute.stops.length + 1}`); };
+  $('routePickMap').onclick = () => { routePickMode = true; follow = false; $('btnFollow').classList.remove('on'); $('routePickCancel').classList.remove('hidden'); $('sheetRoute').classList.add('hidden'); routeRender(); toast('Tryck på kartan där du vill lägga till ett stopp'); };
+  $('routePickCancel').onclick = () => { routePickMode = false; $('routePickCancel').classList.add('hidden'); };
+  $('routeReturnHome').onchange = ev => {
+    fieldRoute.returnHome = ev.target.checked;
+    fieldRoute.stops = fieldRoute.stops.filter(s => !s.home);
+    if (fieldRoute.active && fieldRoute.returnHome) fieldRoute.stops.push({ ...routePickHome });
+    if (fieldRoute.index >= fieldRoute.stops.length) fieldRoute.index = Math.max(0, fieldRoute.stops.length - 1);
+    routePersist(); routeRender();
+  };
+  $('routeStops').addEventListener('change', ev => { const i = ev.target.dataset.routeName; if (i != null) { fieldRoute.stops[+i].name = ev.target.value.trim() || `Stopp ${+i + 1}`; routePersist(); routeUpdateEstimate(); } });
+  $('routeStops').addEventListener('click', ev => {
+    const del = ev.target.dataset.routeDel, up = ev.target.dataset.routeUp, down = ev.target.dataset.routeDown;
+    if ((del != null && fieldRoute.stops[+del]?.home) || (up != null && fieldRoute.stops[+up]?.home) || (down != null && fieldRoute.stops[+down]?.home)) return;
+    let activeStop = fieldRoute.active ? fieldRoute.stops[fieldRoute.index] : null, fallbackIndex = fieldRoute.index;
+    if (del != null) { fallbackIndex = +del; if (fieldRoute.stops[+del] === activeStop) activeStop = null; fieldRoute.stops.splice(+del, 1); }
+    else if (up != null && +up > 0) [fieldRoute.stops[+up - 1], fieldRoute.stops[+up]] = [fieldRoute.stops[+up], fieldRoute.stops[+up - 1]];
+    else if (down != null && +down < fieldRoute.stops.length - 1) [fieldRoute.stops[+down], fieldRoute.stops[+down + 1]] = [fieldRoute.stops[+down + 1], fieldRoute.stops[+down]];
+    else return;
+    if (!fieldRoute.stops.length) { fieldRoute.active = false; fieldRoute.index = 0; }
+    else if (fieldRoute.active) { const i = activeStop ? fieldRoute.stops.indexOf(activeStop) : -1; fieldRoute.index = i >= 0 ? i : Math.min(fallbackIndex, fieldRoute.stops.length - 1); }
+    fieldRoute.done = false;
+    routePersist(); routeRender();
+  });
+  $('routeSave').onclick = () => { fieldRoute.name = $('routeName').value.trim(); routePersist(); $('sheetRoute').classList.add('hidden'); routeRender(); toast('Fältlistan sparad på telefonen'); };
+  $('routeStart').onclick = () => {
+    fieldRoute.name = $('routeName').value.trim();
+    fieldRoute.stops = fieldRoute.stops.filter(s => !s.home);
+    if (!fieldRoute.stops.length) return toast('Lägg till minst ett stopp först');
+    if (fieldRoute.returnHome) fieldRoute.stops.push({ ...routePickHome });
+    fieldRoute.active = true; fieldRoute.done = false; fieldRoute.index = 0; follow = true; $('btnFollow').classList.add('on'); routePersist(); $('sheetRoute').classList.add('hidden'); routeRender();
+    if (fix) map.setView([fix.lat, fix.lon], Math.max(map.getZoom(), 14));
+    else map.fitBounds(L.latLngBounds([routePickHome, ...fieldRoute.stops].map(s => [s.lat, s.lon])), { padding: [70, 90], maxZoom: 14 });
+  };
+  $('routeNext').onclick = () => {
+    if (fieldRoute.index >= fieldRoute.stops.length - 1) { fieldRoute.active = false; fieldRoute.done = true; toast('Rutten är klar'); }
+    else fieldRoute.index++;
+    routePersist(); routeRender();
+  };
+  $('routeStop').onclick = () => { fieldRoute.active = false; fieldRoute.done = false; fieldRoute.index = 0; fieldRoute.stops = fieldRoute.stops.filter(s => !s.home); routePersist(); routeRender(); };
+  routeRender();
+  window.addEventListener('online', routeUpdateEstimate);
+  window.addEventListener('offline', routeUpdateEstimate);
   const meIcon = deg => L.divIcon({ className: 'me', iconSize: [26, 26], iconAnchor: [13, 13], html:
     deg == null ? '<svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="8" fill="#1d5fb4" stroke="#fff" stroke-width="3"/></svg>'
       : `<svg viewBox="0 0 26 26" style="transform:rotate(${deg}deg)"><path d="M13 2 L22 23 L13 18 L4 23 Z" fill="#1d5fb4" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/></svg>` });
@@ -827,6 +1008,7 @@
     if (follow) { if (firstFix) map.setView(ll, 15); else map.panTo(ll, { animate: true, duration: 0.5 }); }
     firstFix = false;
     updateHud(res);
+    updateRouteHint();
     if (typeof updateLive === 'function') updateLive();
     try { matUppdatera(); } catch (e) {}
   }
@@ -849,6 +1031,7 @@
       { const vt = vdText(Engine.findRoad(hit.name), hit.med); if (vt) parts.unshift(vt); }
       if (hit.also && hit.also.length) parts.unshift('Även väg ' + hit.also.join(', '));
       { const ra = rastVid(fix.lat, fix.lon); if (ra) parts.unshift('🅿 ' + ra.namn); }
+      const rt = routeDistance(); if (rt) parts.unshift(`Rutt ${fieldRoute.index + 1}/${fieldRoute.stops.length} · ${Math.round(rt.distance)} m till ${rt.stop.name}`);
       $('hudInfo').textContent = parts.join(' · ');
       highlight(hit.road);
     } else {
@@ -856,7 +1039,8 @@
       $('hudMed').textContent = '–'; $('hudMot').textContent = 'MOT –'; $('hudDir').textContent = '';
       const n = Engine.nearestAny(fix.E, fix.N);
       const ra = rastVid(fix.lat, fix.lon);
-      $('hudInfo').textContent = (ra ? '🅿 ' + ra.namn + ' · ' : '') + 'Ingen statlig väg inom 75 m' + (n ? ` · närmast väg ${n.name} (${n.d < 1000 ? Math.round(n.d) + ' m' : (n.d / 1000).toFixed(1) + ' km'})` : '');
+      const rt = routeDistance();
+      $('hudInfo').textContent = (rt ? `Rutt ${fieldRoute.index + 1}/${fieldRoute.stops.length} · ${Math.round(rt.distance)} m till ${rt.stop.name} · ` : '') + (ra ? '🅿 ' + ra.namn + ' · ' : '') + 'Ingen statlig väg inom 75 m' + (n ? ` · närmast väg ${n.name} (${n.d < 1000 ? Math.round(n.d) + ' m' : (n.d / 1000).toFixed(1) + ' km'})` : '');
       highlight(null);
     }
   }
@@ -869,12 +1053,13 @@
   if ('geolocation' in navigator) navigator.geolocation.watchPosition(onFix, onErr, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
   else $('hudInfo').textContent = 'GPS saknas i den här webbläsaren';
 
-  map.on('dragstart', () => { follow = false; $('btnFollow').classList.remove('on'); });
+  map.on('dragstart', () => { follow = false; $('btnFollow').classList.remove('on'); document.body.classList.add('map-pan'); clearTimeout(routeDragTimer); routeDragTimer = setTimeout(() => document.body.classList.remove('map-pan'), 4000); });
+  map.on('dragend', () => { clearTimeout(routeDragTimer); routeDragTimer = setTimeout(() => document.body.classList.remove('map-pan'), 850); });
   $('btnFollow').onclick = () => { follow = true; $('btnFollow').classList.add('on'); if (fix) map.setView([fix.lat, fix.lon], Math.max(map.getZoom(), 14)); };
 
   let wake = null;
   async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wake = await navigator.wakeLock.request('screen'); } catch {} }
-  document.addEventListener('visibilitychange', () => { keepAwake(); if (document.visibilityState === 'visible') trySync(); });
+  document.addEventListener('visibilitychange', () => { keepAwake(); if (document.visibilityState === 'visible') { document.body.classList.remove('map-pan'); clearTimeout(routeDragTimer); trySync(); } });
   keepAwake();
 
   // ---------- Rastplatser ----------
@@ -2698,6 +2883,16 @@
     if (aktiv) { gubbe(true); toast('Telefonen avbröt dragningen. Tryck på vägen där du vill se gatuvyn.', 4500); }
   });
   map.on('click', ev => {
+    if (routePickMode) {
+      routePickMode = false;
+      $('routePickCancel').classList.add('hidden');
+      const { lat, lng } = ev.latlng, [E, N] = Sweref.toSweref(lat, lng), hit = Engine.locate(E, N, { maxD: 250 }).hit;
+      const roadPoint = hit ? Sweref.toWgs(hit.E, hit.N) : [lat, lng];
+      const name = hit ? `Väg ${hit.name} · MED ${fmtM(hit.med)}` : `Kartplats ${fieldRoute.stops.filter(s => !s.home).length + 1}`;
+      routeAdd(roadPoint[0], roadPoint[1], name);
+      $('sheetRoute').classList.remove('hidden');
+      return;
+    }
     if (!gubbeLage) return vkKlick(ev);
     gubbe(false);
     const [E, N] = Sweref.toSweref(ev.latlng.lat, ev.latlng.lng);
@@ -2883,7 +3078,7 @@
 
   // Knapparna till höger ligger alltid ovanför det som syns längst ner (raden, vägkortet eller mätningen)
   function justeraFabs() {
-    const el = !$('vagkort').classList.contains('hidden') ? $('vagkort') : mat ? (mat.stopp ? $('matKlar') : $('matPanel')) : document.querySelector('.bar');
+    const el = !$('vagkort').classList.contains('hidden') ? $('vagkort') : mat ? (mat.stopp ? $('matKlar') : $('matPanel')) : document.body.classList.contains('route-active') && !$('routeDrive').classList.contains('hidden') ? $('routeDrive').querySelector('.drive-bottom') : document.querySelector('.bar');
     const r = el.getBoundingClientRect();
     if (r.height) document.documentElement.style.setProperty('--nedre', Math.max(0, Math.round(window.innerHeight - r.top)) + 'px');
   }
@@ -2891,7 +3086,7 @@
   renderMat();
 
   // ---------- Telefonen: som en app (version 34) ----------
-  // Bara telefoner, datorn är som förut. Android: rutan "Gör BAS Värmland till en app" med Installera (webbläsarens egen
+  // Bara telefoner, datorn är som förut. Android: rutan "Gör BAS till en app" med Installera (webbläsarens egen
   // installation), och tills appen är installerad går den i helskärm vid första trycket. iPhone: rutan visar hur man
   // lägger appen på hemskärmen (Safari kan inte helskärm). Öppnad från hemskärmen syns ingen ruta.
   {
@@ -2909,15 +3104,15 @@
         if (erbjud) { steg.classList.add('hidden'); $('akLista').classList.remove('hidden'); $('akInstallera').textContent = 'Installera'; }
         else {
           $('akLista').classList.add('hidden'); steg.classList.remove('hidden');
-          steg.innerHTML = iOS ? '<li>Tryck på <b>Dela</b> (rutan med pilen) längst ner i Safari.</li><li>Välj <b>Lägg till på hemskärmen</b> → <b>Lägg till</b>.</li><li>Öppna <b>BAS Värmland</b> från hemskärmen. Första gången: ⚙ → klistra in kopplingslänken.</li>'
-            : '<li>Tryck på menyn <b>⋮</b> uppe till höger i webbläsaren.</li><li>Välj <b>Installera app</b> eller <b>Lägg till på startskärmen</b>.</li><li>Öppna <b>BAS Värmland</b> från hemskärmen.</li>';
+          steg.innerHTML = iOS ? '<li>Tryck på <b>Dela</b> (rutan med pilen) längst ner i Safari.</li><li>Välj <b>Lägg till på hemskärmen</b> → <b>Lägg till</b>.</li><li>Öppna <b>BAS</b> från hemskärmen. Första gången: ⚙ → klistra in kopplingslänken.</li>'
+            : '<li>Tryck på menyn <b>⋮</b> uppe till höger i webbläsaren.</li><li>Välj <b>Installera app</b> eller <b>Lägg till på startskärmen</b>.</li><li>Öppna <b>BAS</b> från hemskärmen.</li>';
           $('akInstallera').textContent = 'Jag förstår';
         }
         $('akSub').textContent = iOS ? 'iPhone: lägg den på hemskärmen' : 'Bara på telefonen';
         kort.classList.remove('hidden');
       };
       window.addEventListener('beforeinstallprompt', ev => { ev.preventDefault(); erbjud = ev; if (!kort.classList.contains('hidden')) visaKort(); });
-      window.addEventListener('appinstalled', () => { kort.classList.add('hidden'); erbjud = null; toast('Klart – öppna BAS Värmland från hemskärmen', 5000); });
+      window.addEventListener('appinstalled', () => { kort.classList.add('hidden'); erbjud = null; toast('Klart – öppna BAS från hemskärmen', 5000); });
       $('akInstallera').onclick = async () => {
         if (!erbjud) { kort.classList.add('hidden'); sessionStorage.setItem('appKortSenare', '1'); return; }
         try { await erbjud.prompt(); const val = await erbjud.userChoice; if (val && val.outcome === 'accepted') kort.classList.add('hidden'); } catch (e) {}
@@ -2994,6 +3189,8 @@
     $('nyVersionBtn').onclick = () => location.reload();
     $('nyVersionX').onclick = () => $('nyVersion').classList.add('hidden');
     if (location.protocol === 'https:') navigator.serviceWorker.register('sw.js').then(reg => {
+      // Leta direkt efter en publicerad version när appen öppnas, även om den stått öppen kortare än 10 minuter.
+      reg.update().catch(() => {});
       // en hemskärmsapp startas sällan om – leta efter ny version när den kommer fram igen (högst var 10:e minut)
       let senast = Date.now();
       document.addEventListener('visibilitychange', () => {
