@@ -3289,8 +3289,8 @@
   }
   // Ett kort tryck på gubben: tryck sedan på vägen. Håll in (eller dra) för att lyfta ut gubben över kartan.
   const gbKnapp = $('btnGubbe');
-  let gd = null, gbDrog = false, gbFigur = null, gbBubbla = null, gbLjus = null;
-  gbKnapp.onclick = () => { if (gbDrog) return; gubbe(!gubbeLage); };   // klicket som kommer direkt efter en dragning räknas inte
+  let gd = null, gbDrogTill = 0, gbFigur = null, gbBubbla = null, gbLjus = null;
+  gbKnapp.onclick = () => { if (Date.now() < gbDrogTill) return; gubbe(!gubbeLage); };   // hindra klick efter touch-/musdrag från att slå av läget igen
   gbKnapp.oncontextmenu = ev => ev.preventDefault();
   document.addEventListener('keydown', ev => {
     if (ev.key !== 'Escape') return;
@@ -3358,7 +3358,7 @@
   function gbStopp() {
     if (!gd) return;
     clearTimeout(gd.t); cancelAnimationFrame(gd.raf);
-    if (gd.aktiv) { gbDrog = true; setTimeout(() => { gbDrog = false; }, 0); }
+    if (gd.aktiv) gbDrogTill = Date.now() + 500;
     gd = null;
     document.body.classList.remove('gubbe-drar');
     [gbFigur, gbBubbla].forEach(e => e && e.remove()); gbFigur = gbBubbla = null;
@@ -3376,7 +3376,7 @@
   }
   function gbSlapp() {
     let q = gd.q; const ute = gd.ute;
-    if (!q && ute) q = gbVagVid(gd.x, gd.y - gd.lyft, 90) || (gd.lyft ? gbVagVid(gd.x, gd.y, 90) : null);
+    if (!q) q = gbVagVid(gd.x, gd.y - gd.lyft, 90) || (gd.lyft ? gbVagVid(gd.x, gd.y, 90) : null);
     gbStopp();
     if (!q) return toast(ute ? 'Ingen statlig väg där. Dra gubben till en väg – vägen lyser gult när gubben sitter fast.'
       : 'Håll in gubben och dra ut den till en väg – eller tryck kort och sedan på vägen.', 4500);
@@ -3392,6 +3392,7 @@
   gbKnapp.addEventListener('pointerup', ev => {
     if (!gd || ev.pointerId !== gd.id) return;
     if (!gd.aktiv) { clearTimeout(gd.t); gd = null; return; }   // kort klick: click sköter det
+    gbDra(ev.clientX, ev.clientY);   // använd pekarens slutposition även om sista pointermove uteblev
     gbSlapp();
   });
   gbKnapp.addEventListener('pointercancel', ev => { if (gd && ev.pointerId === gd.id) gbStopp(); });
@@ -3409,7 +3410,9 @@
   gbKnapp.addEventListener('touchend', ev => {
     if (!gd || gd.id !== 'touch') return;
     ev.preventDefault();
-    if (!gd.aktiv) { clearTimeout(gd.t); gd = null; gubbe(!gubbeLage); return; }   // kort tryck: tryck sedan på vägen
+    const t = ev.changedTouches && ev.changedTouches[0];
+    if (gd.aktiv && t) gbDra(t.clientX, t.clientY);   // touchend kan vara sista positionshändelsen
+    if (!gd.aktiv) { clearTimeout(gd.t); gd = null; gbDrogTill = Date.now() + 500; gubbe(!gubbeLage); return; }   // kort tryck: tryck sedan på vägen
     gbSlapp();
   }, { passive: false });
   gbKnapp.addEventListener('touchcancel', () => {
