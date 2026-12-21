@@ -214,17 +214,30 @@
       const p0 = Sweref.toSweref(base[Math.max(0, i - 1)][0], base[Math.max(0, i - 1)][1]);
       const p1 = Sweref.toSweref(base[Math.min(base.length - 1, i + 1)][0], base[Math.min(base.length - 1, i + 1)][1]);
       const dx = p1[0] - p0[0], dy = p1[1] - p0[1], len = Math.hypot(dx, dy) || 1, k = s === 'Vä' ? 1 : -1;
-      const distance = offset * (1 + Math.max(0, lane));
+      const laneForSide = lane && typeof lane === 'object' ? (lane[s] ?? 0) : lane;
+      const distance = offset * (1 + Math.max(0, Number(laneForSide) || 0));
       return Sweref.toWgs(cur[0] - dy / len * distance * k, cur[1] + dx / len * distance * k);
     }));
   }
   function invRangeLanes(parts) {
-    const used = { Vä: 0, Hö: 0 };
-    return parts.map(part => {
+    const used = { Vä: [], Hö: [] };
+    const conflicts = (rows, lane, a, b) => rows.some(x => x.lane === lane
+      && ((a < x.b && b > x.a) || (a === b && a >= x.a && a <= x.b)));
+    return (parts || []).map(part => {
       const side = invSideNorm(part && part.side), sides = side === 'Båda' ? ['Vä', 'Hö'] : side ? [side] : [];
-      const lane = sides.length ? Math.max(...sides.map(x => used[x])) : 0;
-      sides.forEach(x => { used[x] = lane + 1; });
-      return lane;
+      const rawA = Number(part && part.a), rawB = Number(part && part.b);
+      const a = Number.isFinite(rawA) ? Math.min(rawA, Number.isFinite(rawB) ? rawB : rawA) : 0;
+      const b = Number.isFinite(rawB) ? Math.max(rawB, Number.isFinite(rawA) ? rawA : rawB) : a;
+      const assigned = {};
+      for (const s of sides) {
+        let lane = 0;
+        while (conflicts(used[s], lane, a, b)) lane++;
+        assigned[s] = lane;
+        used[s].push({ a, b, lane });
+      }
+      if (sides.length === 1) return assigned[sides[0]];
+      if (sides.length === 2 && assigned.Vä === assigned.Hö) return assigned.Vä;
+      return assigned;
     });
   }
   const sparaPF = () => Ark.LS.set('lgP', PF);
@@ -830,10 +843,10 @@
     if (!pfLista || pfGammal) {
       if (!Ark.conn() || !navigator.onLine) { if (!pfLista) return; }
       else try { pfLista = await Ark.lista(); pfGammal = false; } catch (e) { if (!pfLista) return; }
-      if (kor !== invKorning) return;   // en nyare ritning har startat
+      if (kor !== invKorning) return;
       if (pfOppen()) renderInvLager();
     }
-    invNrRakna(pfLista || []);   // alltid samma objekt som ritas, annars visar märkena "–"
+    invNrRakna(pfLista || []);
     for (const p of invPunkter()) {
       if (arbeteLista(p).some(a => invAvArb.has(a))) continue;
       const R = p.vag && Engine.findRoad(String(p.vag).split('/')[0].trim()), m = numM(p.med);
@@ -841,23 +854,38 @@
       const t = numM(p.till), pr = prioAv(p.prio), i = invPts.push(p) - 1, details = invDetaljer(p), nr = invNr.get(p) || '–';
       const parts = details.length ? details : (arbeteLista(p).length ? arbeteLista(p) : ['Utan arbete'])
         .map(type => ({ type, a: Math.min(m, t ?? m), b: Math.max(m, t ?? m), side: invSideNorm(p.sida) || 'Båda' }));
+      const lanes = invRangeLanes(parts);
       const f = invArbFarg(parts[0] && parts[0].type);
       const q = Engine.pointAt(R, Math.min(m, R.lm), 'med');
       if (q) {
-        const labelSide = invSideNorm((details[0] && details[0].side) || p.sida) || 'Vä';
-        const from = Math.max(0, m - 8), to = Math.min(R.lm, m + 8);
-        const labelLine = invOffsetSegments(R, from, to, labelSide, 8, 0)[0] || [];
-        const ratio = to > from ? (m - from) / (to - from) : .5;
-        const labelPos = labelLine[Math.round(Math.max(0, Math.min(1, ratio)) * Math.max(0, labelLine.length - 1))] || Sweref.toWgs(q.E, q.N);
+        const sideCounts = { Vä: 0, Hö: 0 }, sideLanes = { Vä: -1, Hö: -1 };
+        for (const [j, part] of parts.entries()) {
+          const side = invSideNorm(part && part.side), sides = side === 'Båda' ? ['Vä', 'Hö'] : side ? [side] : [];
+          for (const s of sides) {
+            const lane = lanes[j] && typeof lanes[j] === 'object' ? (lanes[j][s] ?? 0) : (Number(lanes[j]) || 0);
+            sideCounts[s]++;
+            sideLanes[s] = Math.max(sideLanes[s], lane);
+          }
+        }
+        const labelSide = sideCounts.Hö > sideCounts.Vä || (sideCounts.Hö === sideCounts.Vä && sideLanes.Hö > sideLanes.Vä) ? 'Hö' : 'Vä';
+        const ranges = parts.map(part => ({ a: Number(part.a), b: Number(part.b) }))
+          .filter(x => Number.isFinite(x.a) && Number.isFinite(x.b));
+        const firstMed = ranges.length ? Math.min(...ranges.map(x => Math.min(x.a, x.b))) : m;
+        const lastMed = ranges.length ? Math.max(...ranges.map(x => Math.max(x.a, x.b))) : (t ?? m);
+        const idMed = Math.max(0, Math.min(R.lm, (firstMed + lastMed) / 2));
+        const from = Math.max(0, idMed - 12), to = Math.min(R.lm, idMed + 12);
+        const labelLine = invOffsetSegments(R, from, to, labelSide, 5, Math.max(0, sideLanes[labelSide]) + 3)[0] || [];
+        const ratio = to > from ? (idMed - from) / (to - from) : .5;
+        const labelPos = labelLine[Math.round(Math.max(0, Math.min(1, ratio)) * Math.max(0, labelLine.length - 1))] || (() => {
+          const at = Engine.pointAt(R, idMed, 'med');
+          return at ? Sweref.toWgs(at.E, at.N) : Sweref.toWgs(q.E, q.N);
+        })();
         const ring = pr ? ` style="border-color:${pr.f}"` : '';
         const icon = L.divIcon({ className: 'inv-map-id-icon', iconSize: [36, 36], iconAnchor: [18, 18], popupAnchor: [0, -20], html: `<span${ring} aria-label="Inventerings-ID ${nr}${pr ? ', ' + pr.n : ''}">${nr}</span>` });
         const marker = L.marker(labelPos, { icon, zIndexOffset: 800 }).addTo(invLayer);
         marker.on('click', () => invVisaIRuta(p));
       }
       if (t != null && Math.abs(t - m) >= 1) {
-      const parts = details.length ? details : (arbeteLista(p).length ? arbeteLista(p) : ['Utan arbete'])
-        .map(type => ({ a: Math.min(m, t), b: Math.max(m, t), side: p.sida, type }));
-        const lanes = invRangeLanes(parts);
         for (const [partIndex, part] of parts.entries()) {
           const color = invArbFarg(part.type), segments = invOffsetSegments(R, part.a, part.b, part.side, 5, lanes[partIndex]);
           for (const seg of segments) {
@@ -991,19 +1019,12 @@
     const leaving = !on && invLage;
     if (leaving) invAvslutar = true;
     try {
-      if (leaving) {
-        if (invRetrying && invRetryPromise) try { await invRetryPromise; } catch (e) { console.warn('Inventeringssynk väntar', e); }
-        if (invRoad && invRoadState(invRoad).active) invStopAtCurrent(false, true);
-        const pending = Object.entries(invWork.roads).flatMap(([road, state]) => (state.groups || []).map(group => ({ road, uid: group.uid })));
-        if (Ark.conn() && navigator.onLine) {
-          for (const x of pending) {
-            try { await invSparaGrupp(x.uid, { auto: true, road: x.road }); }
-            catch (e) { console.warn('Inventerings-ID ligger kvar lokalt', e); }
-          }
-          try { await trySync(true, null, null, true); } catch (e) { console.warn('Inventeringssynk väntar', e); }
-        }
-      }
       if (on && !invRoad && curName) invSetRoad(curName);
+      let pending = [];
+      if (leaving) {
+        if (invRoad && invRoadState(invRoad).active) invStopAtCurrent(false, true);
+        pending = Object.entries(invWork.roads).flatMap(([road, state]) => (state.groups || []).map(group => ({ road, uid: group.uid })));
+      }
       invLage = on; Ark.LS.set('invLage', on);
       if (on) { Ark.LS.set('lgPunkterBeforeInv', LAGER.punkter); setPunkter('av'); }
       else if (leaving) setPunkter(Ark.LS.get('lgPunkterBeforeInv', 'av') === 'pa' ? 'pa' : 'av');
@@ -1012,7 +1033,7 @@
       $('invBar').classList.toggle('hidden', !on);
       invBarRita(); invMenuRita(); renderGvInvWork();
       nyKnappText();
-      if (on) $('sheetPunkter').classList.add('hidden');   // man går in i läget: tillbaka till kartan
+      if (on) $('sheetPunkter').classList.add('hidden');
       const localCount = Object.values(invWork.roads).reduce((n, state) => n + (state.groups || []).length, 0);
       toast(on ? 'Inventering på – släpp gubben på vägen du ska inventera.' : localCount
         ? `Inventeringen avslutades · ${localCount} ID ligger kvar lokalt och försöker sparas när anslutningen finns.`
@@ -1020,8 +1041,20 @@
       invSum();
       renderLayers(); if (pfOppen()) renderPunktfilter();
       if (listCache && !$('sheetList').classList.contains('hidden')) { listDo = myDo(); renderDoChips(); renderRoads(); showStep(1); }
-      if (Ark.conn()) await applyPoints(true);
-      applyInvLager();
+      if (Ark.conn()) void applyPoints(true).catch(e => console.warn('Punkterna uppdateras i bakgrunden', e));
+      void applyInvLager().catch(e => console.warn('Inventeringslagret uppdateras i bakgrunden', e));
+      if (leaving && pending.length) {
+        void (async () => {
+          if (invRetrying && invRetryPromise) try { await invRetryPromise; } catch (e) { console.warn('Inventeringssynk väntar', e); }
+          if (!Ark.conn() || !navigator.onLine) return;
+          for (const x of pending) {
+            if (!invRoadState(x.road).groups.some(group => group.uid === x.uid)) continue;
+            try { await invSparaGrupp(x.uid, { auto: true, road: x.road }); }
+            catch (e) { console.warn('Inventerings-ID ligger kvar lokalt', e); }
+          }
+          try { await trySync(true, null, null, true); } catch (e) { console.warn('Inventeringssynk väntar', e); }
+        })().catch(e => console.warn('Inventeringen avslutades; synk fortsätter vid nästa anslutning', e));
+      }
     } finally {
       if (leaving) invAvslutar = false;
     }
