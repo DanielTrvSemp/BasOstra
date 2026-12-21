@@ -441,6 +441,7 @@
     </div>
     <div class="gvi-queue-card"><div class="gvi-queue-head"><b>Inventerings-ID</b><small>Redigera start och stopp här</small></div><div id="gvInvQueue" class="gvi-queue"></div></div>
   </div>
+  <div id="gvInvToast" class="gv-inv-toast hidden" aria-live="polite"></div>
   <div class="gv-bar" id="gvBar">
     <button id="gvMat" class="gv-mat"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="8" width="19" height="8" rx="1.5"/><line x1="6.5" y1="8" x2="6.5" y2="11.5"/><line x1="10.5" y1="8" x2="10.5" y2="12.5"/><line x1="14.5" y1="8" x2="14.5" y2="11.5"/><line x1="18.5" y1="8" x2="18.5" y2="12.5"/></svg><span><b>Start sträcka</b><small id="gvMatTxt">Mät direkt i Google-fliken</small></span></button>
     <span id="gvInfo"></span>
@@ -453,7 +454,7 @@
   <!-- Mätningen klar i vägbilden -->
   <div class="gv-bar vb-klar hidden" id="vbKlar">
     <div class="mk-sum"><span id="vbKShield" class="shield none">–</span><span class="mk-t"><b id="vbKSek">–</b><small>Mätt i Trafikverkets vägbild</small></span><b id="vbKLangd" class="mk-l">–</b></div>
-    <span class="mk-fraga">Vad vill du spara?</span>
+    <span id="vbKInfo" class="mk-fraga">Mätningen visas tills du stänger gatuvyn.</span>
     <div class="mk-val">
       <button id="vbKPunkt" class="mk-bubbla bla"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><b>Ny punkt</b><small>Observation eller åtgärd</small></button>
       <button id="vbKInv" class="mk-bubbla lila"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M8.5 10l1.5 1.5 3-3"/><path d="M8.5 16h7"/></svg><b>Inventering</b><small>Till fliken Inventering</small></button>
