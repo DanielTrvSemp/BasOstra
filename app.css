@@ -980,6 +980,8 @@ body.route-active .bar { opacity: 0; pointer-events: none; }
 .more-body { gap: 10px; }
 .more-action { width: 100%; padding: 15px 16px; border: 1px solid #e1e7e2; border-radius: 16px; background: #fff; color: #17243a; text-align: left; font-size: 17px; font-weight: 700; }
 .more-action small { display: block; margin-top: 4px; color: #69756d; font-size: 13px; font-weight: 450; }
+.more-action.more-inventory { border-color: #ded2f5; color: #522b8e; }
+.more-action.more-inventory.on { border-color: #7442b5; background: #f7f2ff; }
 @media (max-width: 360px) {
   .drive-next { left: 8px; right: 8px; padding-left: 12px; }
   .drive-target { gap: 7px; }
