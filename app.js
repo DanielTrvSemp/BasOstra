@@ -127,6 +127,9 @@
   const PF = Object.assign({ do: gammalPunkt === 'mitt' && LAGER.mitt !== 'av' ? LAGER.mitt : 'alla',
     status: { 'Observation': true, 'Planerad åtgärd': true, 'Beställd': true }, av: {} }, Ark.LS.get('lgP', null) || {});
   let invLage = !!Ark.LS.get('invLage', false);
+  let invAvslutar = false;
+  let invRetrying = false;
+  let invRetryPromise = null;
   // Inventering (version 36): en enkel uppsättning arbeten (sparas i Förslag till åtgärd) och en kritisk skala (sparas i Prioritet)
   const INV_ARBETEN = ['Nysättning räcke', 'Rivning räcke', 'Utbyte räcke', 'Hylla', 'Annat'];
   const PRIO = [{ v: '1 Akut', n: 'Akut', f: '#d7261e' }, { v: '2 Hög', n: 'Hög', f: '#ef7d00' }, { v: '3 Medel', n: 'Medel', f: '#e3b100' }, { v: '4 Låg', n: 'Låg', f: '#2e9e44' }];
@@ -154,6 +157,24 @@
     }
     return rows;
   }
+  function invVadForRange(p, a, b) {
+    const text = String(p && p.vad || ''), lines = text.split(/\r?\n/);
+    const re = /^(.+?)\s+·\s+([\d\s]+)\s*m\s*→\s*([\d\s]+)\s*m\s*·\s*(Vänster|Höger|Båda)$/i;
+    const lo = Math.min(a, b), hi = Math.max(a, b); let found = false;
+    const updated = [];
+    for (const line of lines) {
+      const m = re.exec(line.trim());
+      if (!m) { updated.push(line); continue; }
+      found = true;
+      const from = numM(m[2]), to = numM(m[3]);
+      if (from == null || to == null) { updated.push(line); continue; }
+      const x = Math.max(lo, Math.min(from, to)), y = Math.min(hi, Math.max(from, to));
+      if (y < x) continue;
+      const start = from <= to ? x : y, end = from <= to ? y : x;
+      updated.push(`${m[1].trim()} · ${fmtM(start)} → ${fmtM(end)} · ${m[4]}`);
+    }
+    return found ? updated.join('\n') : text;
+  }
   const invOverlapsPoint = (a, b, p) => {
     const m = numM(p && p.med), t = numM(p && p.till);
     return m != null && Math.max(a, Math.min(m, t ?? m)) <= Math.min(b, Math.max(m, t ?? m));
@@ -166,6 +187,7 @@
   invWork.actions = invWork.actions.filter(a => INV_ARBETEN.includes(a)); delete invWork.action;
   let invRoad = String(Ark.LS.get('invRoad', invWork.road || '') || '');
   let invRecentSel = '';
+  let invRecentEdit = { key: '', start: '', end: '' };
   const invSaveWork = () => { invWork.road = invRoad; Ark.LS.set(INV_WORK_KEY, invWork); Ark.LS.set('invRoad', invRoad); };
   function invRoadState(road) {
     const key = String(road || '').trim();
@@ -174,7 +196,7 @@
     if (!Array.isArray(s.groups)) s.groups = [];
     return s;
   }
-  function invOffsetSegments(R, a, b, side, offset = 5) {
+  function invOffsetSegments(R, a, b, side, offset = 5, lane = 0) {
     const lo = Math.max(0, Math.min(R.lm, Math.min(a, b))), hi = Math.max(lo, Math.max(0, Math.min(R.lm, Math.max(a, b))));
     const base = Engine.segment(R, lo, hi);
     if (base.length < 2) return [base];
@@ -185,8 +207,18 @@
       const p0 = Sweref.toSweref(base[Math.max(0, i - 1)][0], base[Math.max(0, i - 1)][1]);
       const p1 = Sweref.toSweref(base[Math.min(base.length - 1, i + 1)][0], base[Math.min(base.length - 1, i + 1)][1]);
       const dx = p1[0] - p0[0], dy = p1[1] - p0[1], len = Math.hypot(dx, dy) || 1, k = s === 'Vä' ? 1 : -1;
-      return Sweref.toWgs(cur[0] - dy / len * offset * k, cur[1] + dx / len * offset * k);
+      const distance = offset * (1 + Math.max(0, lane));
+      return Sweref.toWgs(cur[0] - dy / len * distance * k, cur[1] + dx / len * distance * k);
     }));
+  }
+  function invRangeLanes(parts) {
+    const used = { Vä: 0, Hö: 0 };
+    return parts.map(part => {
+      const side = invSideNorm(part && part.side), sides = side === 'Båda' ? ['Vä', 'Hö'] : side ? [side] : [];
+      const lane = sides.length ? Math.max(...sides.map(x => used[x])) : 0;
+      sides.forEach(x => { used[x] = lane + 1; });
+      return lane;
+    });
   }
   const sparaPF = () => Ark.LS.set('lgP', PF);
   // Version 34: ETT val av driftområde (överst i rutan Karta och i Listan) styr vägarna som framhävs,
@@ -655,7 +687,8 @@
         + `<div class="pop-act"><button class="link pop-inv" data-i="${i}">Öppna inventeringen ›</button></div>`;
       if (t != null && Math.abs(t - m) >= 1) {
       const parts = details.length ? details : [{ a: Math.min(m, t), b: Math.max(m, t), side: p.sida, type: arbeteNamn(p) }];
-        for (const part of parts) for (const seg of invOffsetSegments(R, part.a, part.b, part.side)) {
+        const lanes = invRangeLanes(parts);
+        for (const [partIndex, part] of parts.entries()) for (const seg of invOffsetSegments(R, part.a, part.b, part.side, 5, lanes[partIndex])) {
           const color = pr ? pr.f : invArbFarg(part.type);
           L.polyline(seg, { color: '#fff', weight: 11, opacity: 0.95, lineCap: 'round', interactive: false }).addTo(invLayer);
           L.polyline(seg, { color, weight: 7, lineCap: 'round' }).bindPopup(pop, { ...popPan(), minWidth: 220 }).addTo(invLayer);
@@ -779,34 +812,43 @@
   $('lgArbInga').onclick = () => { pfTrad((pfLista || listCache || []).filter(p => pfVisa(p, true))).barn.forEach(n => PF.av[n.k] = true); sparaPF(); pfUppdatera(); };
   // Inventeringsläge: på och av i Kartlager, och med krysset i den lila raden överst
   async function satInvLage(on) {
-    if (on === invLage) return;
-    if (!on && invLage) {
-      if (invRoad && invRoadState(invRoad).active) invStopAtCurrent(false, true);
-      const pending = Object.entries(invWork.roads).flatMap(([road, state]) => (state.groups || []).map(group => ({ road, uid: group.uid })));
-      for (const x of pending) {
-        await invSparaGrupp(x.uid, { auto: true, road: x.road });
-        if (invRoadState(x.road).groups.some(group => group.uid === x.uid)) {
-          toast(`ID ${invGruppNr(invRoadState(x.road).groups.find(group => group.uid === x.uid))} är kvar i listan. Kontrollera anslutningen och avsluta igen för att försöka spara.`, 5000);
-          return;
+    if (on === invLage || invAvslutar) return;
+    const leaving = !on && invLage;
+    if (leaving) invAvslutar = true;
+    try {
+      if (leaving) {
+        if (invRetrying && invRetryPromise) try { await invRetryPromise; } catch (e) { console.warn('Inventeringssynk väntar', e); }
+        if (invRoad && invRoadState(invRoad).active) invStopAtCurrent(false, true);
+        const pending = Object.entries(invWork.roads).flatMap(([road, state]) => (state.groups || []).map(group => ({ road, uid: group.uid })));
+        if (Ark.conn() && navigator.onLine) {
+          for (const x of pending) {
+            try { await invSparaGrupp(x.uid, { auto: true, road: x.road }); }
+            catch (e) { console.warn('Inventerings-ID ligger kvar lokalt', e); }
+          }
+          try { await trySync(true, null, null, true); } catch (e) { console.warn('Inventeringssynk väntar', e); }
         }
       }
-      await trySync(true, null, null, true);
+      if (on && !invRoad && curName) invSetRoad(curName);
+      invLage = on; Ark.LS.set('invLage', on);
+      document.body.classList.toggle('inv-lage', on);
+      gubbe(on);
+      $('invBar').classList.toggle('hidden', !on);
+      invBarRita(); invMenuRita(); renderGvInvWork();
+      nyKnappText();
+      if (on) $('sheetPunkter').classList.add('hidden');   // man går in i läget: tillbaka till kartan
+      const localCount = Object.values(invWork.roads).reduce((n, state) => n + (state.groups || []).length, 0);
+      toast(on ? 'Inventering på – släpp gubben på vägen du ska inventera.' : localCount
+        ? `Inventeringen avslutades · ${localCount} ID ligger kvar lokalt och försöker sparas när anslutningen finns.`
+        : 'Inventeringen sparades och avslutades', 4500);
+      invSum();
+      if (on && LAGER.punkter === 'av') setPunkter('pa');
+      renderLayers(); if (pfOppen()) renderPunktfilter();
+      if (listCache && !$('sheetList').classList.contains('hidden')) { listDo = myDo(); renderDoChips(); renderRoads(); showStep(1); }
+      if (Ark.conn()) await applyPoints(true);
+      applyInvLager();
+    } finally {
+      if (leaving) invAvslutar = false;
     }
-    if (on && !invRoad && curName) invSetRoad(curName);
-    invLage = on; Ark.LS.set('invLage', on);
-    document.body.classList.toggle('inv-lage', on);
-    gubbe(on);
-    $('invBar').classList.toggle('hidden', !on);
-    invBarRita(); invMenuRita(); renderGvInvWork();
-    nyKnappText();
-    if (on) $('sheetPunkter').classList.add('hidden');   // man går in i läget: tillbaka till kartan
-    toast(on ? 'Inventering på – släpp gubben på vägen du ska inventera.' : 'Inventeringen sparades och avslutades', 3000);
-    invSum();
-    if (on && LAGER.punkter === 'av') setPunkter('pa');
-    renderLayers(); if (pfOppen()) renderPunktfilter();
-    if (listCache && !$('sheetList').classList.contains('hidden')) { listDo = myDo(); renderDoChips(); renderRoads(); showStep(1); }
-    if (Ark.conn()) await applyPoints(true);
-    applyInvLager();
   }
   // Raden överst i inventeringsläget: antal ID och meter på vägen man är på
   function invSum() {
@@ -890,7 +932,8 @@
       if (!isNaN(till) && till !== med) {
         if (Status.inventering(st)) {
           const parts = invDetaljer(p).length ? invDetaljer(p) : [{ a: Math.min(med, till), b: Math.max(med, till), side: p.sida, type: arbeteNamn(p) }];
-          for (const part of parts) for (const seg of invOffsetSegments(r, part.a, part.b, part.side)) {
+          const lanes = invRangeLanes(parts);
+          for (const [partIndex, part] of parts.entries()) for (const seg of invOffsetSegments(r, part.a, part.b, part.side, 5, lanes[partIndex])) {
             L.polyline(seg, { color: '#fff', weight: 11, opacity: .96, lineCap: 'round', interactive: false }).addTo(pointsLayer);
             L.polyline(seg, { color: invArbFarg(part.type), weight: 7, lineCap: 'round', interactive: false }).addTo(pointsLayer);
           }
@@ -1269,9 +1312,10 @@
       const pts = [{ lat: l0[0], lon: l0[1], label: '' }];
       if (b !== a) pts.push({ lat: l1[0], lon: l1[1], label: '' });
       const invRanges = Array.isArray(e.invRanges) ? e.invRanges : [];
-      const routes = invRanges.map(x => {
+      const lanes = invRangeLanes(invRanges);
+      const routes = invRanges.map((x, i) => {
         const x0 = Math.max(0, Math.min(R.lm, Math.min(x.a, x.b))), x1 = Math.max(x0, Math.min(R.lm, Math.max(x.a, x.b)));
-        return { path: Engine.segment(R, x0, x1), side: x.side, color: invArbFarg(x.type) };
+        return { path: Engine.segment(R, x0, x1), side: x.side, color: invArbFarg(x.type), lane: lanes[i] };
       }).filter(x => x.path.length > 1);
       const cv = await Render.mapCanvas(pts, 1600, 1200, { scale: 2, pinScale: 1.4, side: e.sida, route: b !== a ? Engine.segment(R, a, b) : null, routes });
       const ph = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85));
@@ -1888,6 +1932,20 @@
     }
   }
   window.addEventListener('online', () => trySync());
+  window.addEventListener('online', async () => {
+    if (invRetrying || invLage || invAvslutar || !Ark.conn() || draft || pt) return;
+    const pending = Object.entries(invWork.roads).flatMap(([road, state]) => (state.groups || []).map(group => ({ road, uid: group.uid })));
+    if (!pending.length) return;
+    invRetrying = true;
+    invRetryPromise = (async () => {
+      for (const x of pending) {
+        if (invRoadState(x.road).groups.some(group => group.uid === x.uid)) await invSparaGrupp(x.uid, { auto: true, road: x.road });
+      }
+    })();
+    try { await invRetryPromise; }
+    catch (e) { console.warn('Inventerings-ID kunde inte skickas ännu', e); }
+    finally { invRetrying = false; invRetryPromise = null; }
+  });
   setInterval(() => trySync(), 60000);
   updateBadge().then(n => n && setTimeout(() => trySync(), 2500));
 
@@ -2711,9 +2769,18 @@
       state.active = null; invSaveWork(); renderGvInvWork(); return true;
     }
     state.active = null;
-    const ranges = (active.actions || [active.type]).filter(x => INV_ARBETEN.includes(x)).map(type => ({ type, side: active.side,
+    let actions = Array.isArray(active.actions) ? active.actions.filter(x => INV_ARBETEN.includes(x)) : [];
+    if (!actions.length) actions = String(active.type || '').split(/\s*(?:\+|·|;)\s*/).filter(x => INV_ARBETEN.includes(x));
+    actions = [...new Set(actions)];
+    if (!actions.length) {
+      invSaveWork(); renderGvInvWork();
+      if (!quiet) toast('Mätningen saknade en giltig arbetstyp och har avslutats utan att skapa ID.');
+      return false;
+    }
+    const ranges = actions.map(type => ({ type, side: active.side,
       a: Math.min(active.start, end), b: Math.max(active.start, end), from: active.start, to: end }));
     const group = ranges.reduce((g, range) => invAddRange(road, range) || g, null);
+    if (!group) { invSaveWork(); renderGvInvWork(); if (!quiet) toast('Mätningen saknade giltiga sektioner och har avslutats.'); return false; }
     invSaveWork(); invSum(); invBarRita(); renderGvInvWork();
     if (!quiet) toast(`ID ${invGruppNr(group)} · ${ranges.map(x => x.type).join(' + ')} · ${fmtM(ranges[0].a)}–${fmtM(ranges[0].b)} · ${invSidaTxt(active.side)}`, 3500);
     return true;
@@ -2755,10 +2822,13 @@
     if (state.active) invStopAtCurrent(false, true);
     const group = invRoadState(road).groups.find(x => x.uid === uid);
     if (!group) return toast('Det här ID:t har redan sparats');
-    let rows = listCache || pfLista || [];
-    if (Ark.conn() && navigator.onLine) {
-      try { rows = await Ark.lista(); listCache = rows; pfLista = rows; pfGammal = false; } catch (e) {}
+    if (!Ark.conn() || !navigator.onLine) {
+      if (!options.auto) toast('ID:t ligger kvar lokalt och försöker sparas när listan är tillgänglig.', 4500);
+      return false;
     }
+    let rows;
+    try { rows = await Ark.lista(); listCache = rows; pfLista = rows; pfGammal = false; }
+    catch (e) { if (!options.auto) toast('Listan gick inte att läsa. ID:t ligger kvar lokalt.', 4500); return false; }
     const overlaps = rows.filter(p => Status.inventering(p.status) && String(p.vag || '').split('/')[0] === group.road && invOverlapsPoint(group.a, group.b, p));
     if (overlaps.some(p => !p.id)) return toast('En överlappande inventeringspunkt saknar ID. Synka listan innan du sparar den här sträckan.', 5000);
     if (overlaps.length) {
@@ -2787,22 +2857,28 @@
       if (!q || !ll) return toast('Hittar inte sektionen för det överlappande ID:t');
       const vad = `Åtgärder från Gatuvy:\n${uniqueRanges.map(x => `${x.type} · ${fmtM(x.a)} → ${fmtM(x.b)} · ${invSidaTxt(x.side)}`).join('\n')}`
         + (notes.length ? `\n\nTidigare anteckningar:\n${[...new Set(notes)].join('\n')}` : '');
+      const prio = overlaps.map(p => prioAv(p.prio)).filter(Boolean).sort((a, b) => PRIO.indexOf(a) - PRIO.indexOf(b))[0];
       openPoint(old, { values: { vag: group.road, status: 'Inventering', med: a, till: b > a ? b : null, sida: sides.length === 1 ? sides[0] : 'Båda',
-        forslag: types.join(' · '), vad, prio: old.prio || '', gatuvy: old.gatuvy || panoLank({ lat: ll[0], lon: ll[1], heading: vagRiktning(Engine.findRoad(group.road), a) }) },
+        forslag: types.join(' · '), vad, prio: prio ? prio.v : old.prio || '', gatuvy: old.gatuvy || panoLank({ lat: ll[0], lon: ll[1], heading: vagRiktning(Engine.findRoad(group.road), a) }) },
         invSessionUid: group.uid, invSessionRoad: group.road, invNextMed: invRoadState(group.road).lastEnd, invAuto: !!options.auto,
         invMergeIds: overlaps.filter(p => p !== old).map(p => p.id) });
       invNrRakna(rows);
       toast(`Överlapp med ID ${invNr.get(old) || 'befintligt'} · sammanfogar ${overlaps.length} sparade ID`, 3500);
-      if (options.auto) await ptSave();
-      return;
+      if (options.auto) {
+        await ptSave();
+        return !invRoadState(road).groups.some(x => x.uid === uid);
+      }
+      return false;
     }
     const draftInfo = invFormForGroup(group);
     if (!draftInfo) return toast('Vägen eller sektionen finns inte i vägdatan');
     newDraft(draftInfo);
     if (options.auto) {
       draft.prio = '3 Medel'; draft.invAuto = true;
-      await sparaDraft(true);
+      const saved = await sparaDraft(true);
+      return !!saved && !invRoadState(road).groups.some(x => x.uid === uid);
     } else toast(`ID ${invGruppNr(group)} är förifyllt · välj kritisk nivå och spara`, 3500);
+    return false;
   }
   async function invQueueMergeDuplicates(primaryId, ids) {
     const unique = [...new Set((ids || []).filter(id => id && id !== primaryId))], rows = pfLista || listCache || [];
@@ -2838,32 +2914,41 @@
     const sync = () => {
       const item = items.find(x => x.key === pick.value);
       invRecentSel = item ? item.key : '';
-      $('invRecentStart').value = item ? item.med : '';
-      $('invRecentEnd').value = item && item.end !== item.med ? item.end : '';
+      if (!item) invRecentEdit = { key: '', start: '', end: '' };
+      else if (invRecentEdit.key !== item.key) invRecentEdit = { key: item.key, start: item.med, end: item.end !== item.med ? item.end : '' };
+      $('invRecentStart').value = invRecentEdit.start;
+      $('invRecentEnd').value = invRecentEdit.end;
       $('invRecentApply').disabled = !item;
       $('invRecentApply').textContent = item && item.kind === 'group' ? 'Justera' : 'Öppna';
     };
-    pick.onchange = sync; sync();
+    pick.onchange = () => { invRecentSel = pick.value; invRecentEdit = { key: '', start: '', end: '' }; sync(); };
+    $('invRecentStart').oninput = () => { invRecentEdit = { key: invRecentSel, start: $('invRecentStart').value, end: $('invRecentEnd').value }; };
+    $('invRecentEnd').oninput = () => { invRecentEdit = { key: invRecentSel, start: $('invRecentStart').value, end: $('invRecentEnd').value }; };
+    sync();
     $('invRecentApply').onclick = () => {
       const item = items.find(x => x.key === pick.value); if (!item) return;
       const start = numM($('invRecentStart').value), stop = numM($('invRecentEnd').value), R = Engine.findRoad(invRoad);
       if (start == null || !R) return toast('Ange en giltig startsektion');
       const a = Math.max(0, Math.min(R.lm, Math.min(start, stop ?? start))), b = Math.max(a, Math.min(R.lm, Math.max(start, stop ?? start)));
       if (item.kind === 'group') invJusteraGrupp(item.g.uid, a, b);
-      else openPoint(item.p, { values: { med: a, till: b > a ? b : null } });
+      else openPoint(item.p, { values: { med: a, till: b > a ? b : null, vad: invVadForRange(item.p, a, b) } });
     };
   }
   function invJusteraGrupp(uid, a, b, road) {
     const state = invRoadState(road || invRoad), group = state.groups.find(x => x.uid === uid);
     if (!group || !group.ranges.length) return toast('ID:t hittades inte i den lokala listan');
-    const oldA = Math.min(...group.ranges.map(x => Math.min(x.a, x.b))), oldB = Math.max(...group.ranges.map(x => Math.max(x.a, x.b)));
+    const lo = Math.min(a, b), hi = Math.max(a, b), ranges = [];
     for (const range of group.ranges) {
-      const wasMin = Math.min(range.a, range.b) === oldA, wasMax = Math.max(range.a, range.b) === oldB;
-      const ascending = range.a <= range.b;
-      if (wasMin) range.a = ascending ? a : b;
-      if (wasMax) range.b = ascending ? b : a;
-      range.from = range.a; range.to = range.b;
+      const oldLo = Math.min(range.a, range.b), oldHi = Math.max(range.a, range.b);
+      const x = Math.max(lo, oldLo), y = Math.min(hi, oldHi);
+      if (y < x) continue;
+      const from = Number.isFinite(range.from) ? range.from : range.a;
+      const to = Number.isFinite(range.to) ? range.to : range.b;
+      const forward = from <= to;
+      ranges.push({ ...range, a: x, b: y, from: forward ? x : y, to: forward ? y : x });
     }
+    if (!ranges.length) return toast('De nya sektionerna täcker inga arbeten i ID:t');
+    group.ranges = ranges;
     group.a = a; group.b = b;
     let merged = true;
     while (merged) {
@@ -2884,6 +2969,10 @@
     $('gvBar').classList.toggle('hidden', invLage || $('sheetGv').classList.contains('vb-pa'));
     normal.classList.toggle('hidden', invLage);
     if (!invLage) return;
+    const queue = $('gvInvQueue'), queueDrafts = new Map([...queue.querySelectorAll('.gvi-row')].map(row => {
+      const key = row.dataset.u ? `g:${row.dataset.u}` : row.dataset.p ? `p:${row.dataset.p}` : '';
+      return [key, { a: row.querySelector('[data-edge="a"]')?.value, b: row.querySelector('[data-edge="b"]')?.value }];
+    }));
     $('gvInvActions').innerHTML = INV_ARBETEN.map(a => `<button type="button" data-a="${escI(a)}" class="${invWork.actions.includes(a) ? 'sel' : ''}" aria-pressed="${invWork.actions.includes(a)}">${escI(a)}</button>`).join('');
     $('gvInvActions').querySelectorAll('button[data-a]').forEach(b => b.onclick = () => {
       const state = invRoad && invRoadState(invRoad);
@@ -2915,6 +3004,13 @@
       const a = medOf(p.med) ?? 0, b = medOf(p.till) ?? a;
       return `<div class="gvi-row" data-p="${escI(p.id)}"><span><b>ID ${invNr.get(p) || escI(p.id)} · ${fmtM(a)}–${fmtM(b)}</b><small>${escI(arbeteNamn(p))} · sparad inventering</small></span><div class="gvi-range-edit"><label>Start<input data-edge="a" inputmode="numeric" value="${a}"></label><label>Slut<input data-edge="b" inputmode="numeric" value="${b}"></label></div><button type="button" data-open="${escI(p.id)}">Ändra</button></div>`;
     }).join('') + (!groups.length && !saved.length ? '<p class="gvi-empty">När du trycker Start och sedan Stopp visas ditt ID här med sektionerna. Överlappande arbeten blir ett ID.</p>' : '');
+    $('gvInvQueue').querySelectorAll('.gvi-row').forEach(row => {
+      const key = row.dataset.u ? `g:${row.dataset.u}` : `p:${row.dataset.p}`, value = queueDrafts.get(key);
+      if (!value) return;
+      const a = row.querySelector('[data-edge="a"]'), b = row.querySelector('[data-edge="b"]');
+      if (a && value.a !== undefined) a.value = value.a;
+      if (b && value.b !== undefined) b.value = value.b;
+    });
     $('gvInvQueue').querySelectorAll('button[data-save]').forEach(button => button.onclick = async () => {
       const row = button.closest('.gvi-row');
       if (row.dataset.u) {
@@ -2931,7 +3027,7 @@
       if (a == null || b == null) return toast('Ange giltiga start- och slutsektioner');
       const R = Engine.findRoad(invRoad); if (!R) return;
       const lo = Math.min(R.lm, Math.max(0, Math.min(a, b))), hi = Math.min(R.lm, Math.max(0, Math.max(a, b)));
-      openPoint(p, { values: { med: lo, till: hi > lo ? hi : null } });
+      openPoint(p, { values: { med: lo, till: hi > lo ? hi : null, vad: invVadForRange(p, lo, hi) } });
     });
   }
   $('gvInvSide').querySelectorAll('button').forEach(b => b.onclick = () => {
@@ -2954,7 +3050,6 @@
       if (notis) $('gvInfo').textContent = notis;
       else if (i) $('gvInfo').textContent = (i.hopp ? `Ingen gatubild just där – det här är närmaste, ${fmtM(i.hopp)} bort. ` : '')
         + (i.hit ? 'Punkten hamnar där bilden är tagen.' : 'Ingen statlig väg här – gå närmare vägen.');
-      if (invLage && i && i.hit && i.hit.name) invSetRoad(i.hit.name);
       if (invRoad) {
         const s = invRoadState(invRoad);
         if (s.active && i && i.hit && i.hit.name === invRoad && Number.isFinite(i.hit.med)) {
