@@ -936,8 +936,6 @@
   $('btnRoute').onclick = () => { routePickMode = false; $('routePickCancel').classList.add('hidden'); $('sheetRoute').classList.remove('hidden'); routeRender(); };
   $('btnMore').onclick = () => $('sheetMore').classList.remove('hidden');
   $('moreRoute').onclick = () => { $('sheetMore').classList.add('hidden'); $('btnRoute').click(); };
-  $('moreSearch').onclick = () => { $('sheetMore').classList.add('hidden'); $('btnSearch').click(); };
-  $('moreGatuvy').onclick = () => { $('sheetMore').classList.add('hidden'); $('btnGubbe').click(); };
   $('moreSettings').onclick = () => { $('sheetMore').classList.add('hidden'); $('btnSettings').click(); };
   $('routeDriveList').onclick = () => { $('sheetRoute').classList.remove('hidden'); routeRender(); };
   $('routeDriveArrow').onclick = () => { follow = true; $('btnFollow').classList.add('on'); if (fix) map.setView([fix.lat, fix.lon], Math.max(map.getZoom(), 14)); };
@@ -2980,11 +2978,11 @@
   // Väg och MED tas från GPS:en, som när man trycker Ny punkt. Mätningen sparas i telefonen, så den överlever en omstart.
   if (mat && !(Date.now() - mat.t < 12 * 3600e3)) mat = null;   // en glömd mätning från igår gäller inte
   const matLager = L.layerGroup().addTo(map);
-  const IKON_KAMERA = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+  const IKON_PLUS = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
   function nyKnappText() {
     const b = $('btnNew'); b.classList.toggle('mat', !!matPa);
     b.innerHTML = matPa ? '<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><polygon points="7,4 20,12 7,20" fill="currentColor"/></svg><b>Start här</b><small>Vid början av sträckan</small>'
-      : IKON_KAMERA + (invLage ? '<b>Ny inventering</b><small>Ta bild och spara</small>' : '<b>Ny punkt</b><small>Ta bild och spara</small>');
+      : IKON_PLUS + (invLage ? '<b>Ny inventering</b><small>Välj plats och spara</small>' : '<b>Ny punkt</b><small>Välj plats och spara</small>');
   }
   function renderMat() {
     const v = $('matVaxel'); v.classList.toggle('pa', matPa); v.setAttribute('aria-checked', String(matPa));
