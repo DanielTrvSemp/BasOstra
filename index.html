@@ -438,9 +438,21 @@
       <div class="gvi-head"><span><i class="inv-live-dot"></i> Inventering · <b id="gvInvRoad">Lägg gubben på vägen</b></span><small id="gvInvStatus">Välj arbete och sida</small></div>
       <div id="gvInvActions" class="gvi-actions" aria-label="Typer av arbete"></div>
       <div class="gvi-side"><span>Sida i MED-riktning</span><div id="gvInvSide" class="seg3"><button type="button" data-v="Vä">Vänster</button><button type="button" data-v="Hö">Höger</button><button type="button" data-v="Båda">Båda</button></div></div>
+      <button id="gvInvExtra" class="gvi-extra hidden" type="button" aria-pressed="false">Tillåt extra delsträcka</button>
       <button id="gvInvStartStop" class="gvi-start" type="button">Start här</button>
     </div>
-    <div class="gvi-queue-card"><div class="gvi-queue-head"><b>Inventerings-ID</b><small>Redigera start och stopp här</small></div><div id="gvInvQueue" class="gvi-queue"></div></div>
+    <div class="gvi-queue-card"><div class="gvi-queue-head"><b>Inventerings-ID</b><small>Redigera start och stopp här</small></div>
+      <div id="gvInvNotice" class="gvi-notice hidden" role="status" aria-live="polite"></div>
+      <div id="gvInvQueue" class="gvi-queue"></div>
+      <details class="gvi-sources">
+        <summary>Vägunderlag från Trafikverket</summary>
+        <div class="gvi-sources-body">
+          <section><b>NVDB · vägens egenskaper</b><p>Öppna data kan ge hastighetsgräns, vägbredd, körfält, bärighet, vägklass och väghållare. Vägräcken är en separat dataprodukt och kräver beställning/licens.</p><a href="https://bransch.trafikverket.se/tjanster/data-kartor-och-geodatatjanster/nyheter-om-trafikverkets-data/2025/nvdb-vagdata-tillgangliga-i-trafikverkets-datautbytesportal-for-anvandning-i-oppet-api/" target="_blank" rel="noopener">Om NVDB:s öppna API</a></section>
+          <section><b>PMSv4 · vägytans skick</b><p>Senaste vägytemätning och beläggningshistorik kan ge IRI, spårdjup och kantdjup. Det beskriver vägytan, inte räckesskick eller räckesbehov.</p><a href="https://bransch.trafikverket.se/for-dig-i-branschen/vag/information-om-statliga-vagar-verktyget-pmsv4/" target="_blank" rel="noopener">Om PMSv4 och dess data</a></section>
+          <small>BAS visar här vad källorna kan bidra med. Inga NVDB- eller PMS-mätvärden hämtas till ID:t ännu.</small>
+        </div>
+      </details>
+    </div>
   </div>
   <div id="gvInvToast" class="gv-inv-toast hidden" aria-live="polite"></div>
   <div class="gv-bar" id="gvBar">

@@ -134,7 +134,7 @@
   const INV_ARBETEN = ['Nysättning räcke', 'Rivning räcke', 'Utbyte räcke', 'Hylla', 'Annat'];
   const PRIO = [{ v: '1 Akut', n: 'Akut', f: '#d7261e' }, { v: '2 Hög', n: 'Hög', f: '#ef7d00' }, { v: '3 Medel', n: 'Medel', f: '#e3b100' }, { v: '4 Låg', n: 'Låg', f: '#2e9e44' }];
   const INV_FARG = '#64748b';   // neutralt för ID utan arbetstyp
-  const invSideNorm = s => /^v/i.test(String(s || '')) ? 'Vä' : /^h/i.test(String(s || '')) ? 'Hö' : /båda|vä\s*\+\s*hö/i.test(String(s || '')) ? 'Båda' : null;
+  const invSideNorm = s => /båda|vä\s*\+\s*hö/i.test(String(s || '')) ? 'Båda' : /^v/i.test(String(s || '')) ? 'Vä' : /^h/i.test(String(s || '')) ? 'Hö' : null;
   const prioAv = s => { const m = /^\s*([1-4])\b/.exec(String(s || '')); return m ? PRIO[+m[1] - 1] : null; };
   const arbeteAv = p => { const f = String((p && p.forslag) || '').trim().toLowerCase(); return INV_ARBETEN.find(a => f === a.toLowerCase() || f.startsWith(a.toLowerCase() + ' ') || f.startsWith(a.toLowerCase() + ',') || f.startsWith(a.toLowerCase() + ' ·')) || null; };
   const arbeteLista = p => {
@@ -1141,7 +1141,7 @@
       if (!isNaN(till) && till !== med) {
         L.polyline(Engine.segment(r, med, till), { color: farg, weight: 6, dashArray: '2 10', lineCap: 'round', interactive: false }).addTo(pointsLayer);
       }
-      const i = mapPoints.push(p) - 1;
+      const i = mapPoints.push(p) - 1, nr = shown + 1;
       L.marker([lat, lon], { icon: L.divIcon({ className: '', iconSize: [30, 40], iconAnchor: [15, 38], popupAnchor: [0, -34], html: pinSvg(farg, nr) }) })
         .bindPopup(() => {   // byggs när den öppnas, så att redan hämtade bilder syns direkt
           const b1 = String(p.bilder || '').split(/[,\s]+/).filter(Boolean)[0];
@@ -2962,6 +2962,40 @@
     gvInvToastTimer = setTimeout(() => { el.classList.add('fade'); gvInvToastTimer = setTimeout(() => el.classList.add('hidden'), 380); }, 9620);
     return true;
   }
+  const invRangeWorkKey = range => String(range && range.type || '').trim().toLocaleLowerCase('sv-SE');
+  const invRangeKey = range => `${invRangeWorkKey(range)}|${invSideNorm(range && range.side) || 'Båda'}`;
+  const invRangeTouches = (a, b) => Math.min(a.a, a.b) <= Math.max(b.a, b.b) && Math.min(b.a, b.b) <= Math.max(a.a, a.b);
+  function invSlaIhopArbeten(ranges) {
+    const sorted = (ranges || []).filter(r => r && r.type && Number.isFinite(+r.a) && Number.isFinite(+r.b))
+      .map(r => ({ ...r, a: Math.min(+r.a, +r.b), b: Math.max(+r.a, +r.b) }))
+      .sort((x, y) => invRangeKey(x).localeCompare(invRangeKey(y), 'sv') || x.a - y.a || x.b - y.b);
+    const out = [];
+    for (const range of sorted) {
+      const last = out[out.length - 1];
+      if (!last || invRangeKey(last) !== invRangeKey(range) || range.a > last.b) { out.push({ ...range }); continue; }
+      const forward = Number.isFinite(last.from) && Number.isFinite(last.to) ? last.from <= last.to : true;
+      const a = Math.min(last.a, range.a), b = Math.max(last.b, range.b);
+      last.a = a; last.b = b; last.from = forward ? a : b; last.to = forward ? b : a;
+    }
+    return out;
+  }
+  function invKonfliktDelstracka(groups, ranges) {
+    if (!groups || !ranges || !ranges.length) return null;
+    let a = Math.min(...ranges.map(r => Math.min(r.a, r.b))), b = Math.max(...ranges.map(r => Math.max(r.a, r.b)));
+    const related = new Set(); let grew = true;
+    while (grew) {
+      grew = false;
+      for (const group of groups) {
+        if (related.has(group) || a > group.b || group.a > b) continue;
+        related.add(group); a = Math.min(a, group.a); b = Math.max(b, group.b); grew = true;
+      }
+    }
+    const existing = [...related].flatMap(group => group.ranges || []);
+    return ranges.find(range => {
+      const sameType = existing.filter(old => invRangeWorkKey(old) === invRangeWorkKey(range));
+      return sameType.length && !sameType.some(old => invRangeTouches(old, range));
+    }) || null;
+  }
   function invAddRange(road, range) {
     const state = invRoadState(road), groups = state.groups;
     let group = { uid: crypto.randomUUID(), road, a: range.a, b: range.b, ranges: [], created: Date.now() };
@@ -2979,6 +3013,7 @@
       }
     }
     group.ranges.push({ type: range.type, side: range.side, a: range.a, b: range.b, from: range.from, to: range.to });
+    group.ranges = invSlaIhopArbeten(group.ranges);
     groups.push(group); groups.sort((a, b) => a.a - b.a || a.b - b.b);
     state.lastEnd = range.to; invSaveWork();
     return group;
@@ -2999,20 +3034,31 @@
       if (strict) { toast('Flytta minst en meter innan du stoppar'); return false; }
       state.active = null; invSaveWork(); renderGvInvWork(); return true;
     }
-    state.active = null;
     let actions = Array.isArray(active.actions) ? active.actions.filter(x => INV_ARBETEN.includes(x)) : [];
     if (!actions.length) actions = String(active.type || '').split(/\s*(?:\+|·|;)\s*/).filter(x => INV_ARBETEN.includes(x));
     actions = [...new Set(actions)];
     if (!actions.length) {
-      invSaveWork(); renderGvInvWork();
+      state.active = null; invSaveWork(); renderGvInvWork();
       if (!quiet) toast('Mätningen saknade en giltig arbetstyp och har avslutats utan att skapa ID.');
       return false;
     }
     const ranges = actions.map(type => ({ type, side: active.side,
       a: Math.min(active.start, end), b: Math.max(active.start, end), from: active.start, to: end }));
+    const conflict = invKonfliktDelstracka(state.groups, ranges);
+    if (conflict && !active.extra && !quiet) {
+      const existing = invGruppLista(road).find(g => (g.ranges || []).some(r => invRangeWorkKey(r) === invRangeWorkKey(conflict) && !invRangeTouches(r, conflict)));
+      toast(`ID ${existing ? invGruppNr(existing) : ''} har redan ${conflict.type} registrerat. Aktivera ”Tillåt extra delsträcka” och tryck Stopp igen.`, 5000);
+      return false;
+    }
+    state.active = null;
     const group = ranges.reduce((g, range) => invAddRange(road, range) || g, null);
     if (!group) { invSaveWork(); renderGvInvWork(); if (!quiet) toast('Mätningen saknade giltiga sektioner och har avslutats.'); return false; }
+    if (conflict && quiet && !active.extra) {
+      state.extraNotices = [...(Array.isArray(state.extraNotices) ? state.extraNotices : []),
+        { type: conflict.type, side: active.side, a: conflict.a, b: conflict.b, at: Date.now() }].slice(-10);
+    }
     invSaveWork(); invSum(); invBarRita(); renderGvInvWork();
+    if (conflict && quiet && !active.extra) toast(`Extra delsträcka sparades automatiskt för ${conflict.type} · ${fmtM(conflict.a)}–${fmtM(conflict.b)}. Granska den i panelen.`, 4500);
     if (!quiet && !invGatuvyBekrafta(group, ranges)) toast(`ID ${String(invGruppNr(group)).padStart(2, '0')} · ${ranges.map(x => x.type).join(' + ')} · ${fmtM(ranges[0].a)}–${fmtM(ranges[0].b)} · ${invSidaTxt(active.side)}`, 3500);
     return true;
   }
@@ -3026,7 +3072,7 @@
     if (!side) return toast('Välj vänster eller höger sida i MED-riktningen');
     invWork.side = side;
     const state = invRoadState(invRoad);
-    state.active = { road: invRoad, actions, type: actions.join(' + '), side, start: at.med, current: at.med, started: Date.now() };
+    state.active = { road: invRoad, actions, type: actions.join(' + '), side, start: at.med, current: at.med, started: Date.now(), extra: false };
     invSaveWork(); renderGvInvWork();
     toast(`Start · ${actions.join(' + ')} · väg ${invRoad} · ${fmtM(at.med)}`, 2500);
   }
@@ -3079,8 +3125,8 @@
         notes.push(...extra);
       }
       ranges.push(...(group.ranges || []));
-      const uniqueRanges = [...new Map(ranges.filter(x => Number.isFinite(x.a) && Number.isFinite(x.b) && x.type)
-        .map(x => [`${x.type}|${x.side}|${Math.min(x.a, x.b)}|${Math.max(x.a, x.b)}`, { ...x, a: Math.min(x.a, x.b), b: Math.max(x.a, x.b) }])).values()];
+      const uniqueRanges = invSlaIhopArbeten([...new Map(ranges.filter(x => Number.isFinite(x.a) && Number.isFinite(x.b) && x.type)
+        .map(x => [`${x.type}|${x.side}|${Math.min(x.a, x.b)}|${Math.max(x.a, x.b)}`, { ...x, a: Math.min(x.a, x.b), b: Math.max(x.a, x.b) }])).values()]);
       if (!uniqueRanges.length) return toast('Överlappande ID saknar giltiga sektioner');
       const a = Math.min(...uniqueRanges.map(x => x.a)), b = Math.max(...uniqueRanges.map(x => x.b));
       const types = [...new Set(uniqueRanges.flatMap(x => String(x.type).split(/\s*(?:\+|·|;)\s*/)))], sides = [...new Set(uniqueRanges.map(x => x.side || 'Båda'))];
@@ -3187,7 +3233,7 @@
     });
     if (rows.some(x => !x)) return toast(`Ange giltiga sektioner mellan 0 och ${fmtM(R.lm)}`);
     const state = invRoadState(invRoad);
-    group.ranges = rows; group.a = Math.min(...rows.map(x => x.a)); group.b = Math.max(...rows.map(x => x.b));
+    group.ranges = invSlaIhopArbeten(rows); group.a = Math.min(...rows.map(x => x.a)); group.b = Math.max(...rows.map(x => x.b));
     let merged = true;
     while (merged) {
       merged = false;
@@ -3198,6 +3244,7 @@
         group.ranges.push(...(other.ranges || [])); state.groups.splice(i, 1); merged = true;
       }
     }
+    group.ranges = invSlaIhopArbeten(group.ranges);
     state.groups.sort((a, b) => a.a - b.a || a.b - b.b);
     invSaveWork(); invForhandsvisa(null); invBarRita(); renderGvInvWork(); invRecentRita();
     toast(`ID ${invGruppNr(group)} sparat lokalt · ${rows.length} arbeten`, 3000);
@@ -3222,7 +3269,7 @@
       ranges.push({ ...range, a: x, b: y, from: forward ? x : y, to: forward ? y : x });
     }
     if (!ranges.length) return toast('De nya sektionerna täcker inga arbeten i ID:t');
-    group.ranges = ranges;
+    group.ranges = invSlaIhopArbeten(ranges);
     group.a = a; group.b = b;
     let merged = true;
     while (merged) {
@@ -3232,6 +3279,7 @@
         group.a = Math.min(group.a, other.a); group.b = Math.max(group.b, other.b); group.ranges.push(...other.ranges); state.groups.splice(i, 1); merged = true;
       }
     }
+    group.ranges = invSlaIhopArbeten(group.ranges);
     state.groups.sort((x, y) => x.a - y.a || x.b - y.b);
     invSaveWork(); invBarRita(); renderGvInvWork();
     toast(`ID ${invGruppNr(group)} justerat · ${fmtM(a)}–${fmtM(b)}`, 2500);
@@ -3261,13 +3309,23 @@
     const side = invWork.side || (at && (at.info.sida === 'Vä' || at.info.sida === 'Hö') ? at.info.sida : '');
     $('gvInvSide').querySelectorAll('button').forEach(b => { b.classList.toggle('sel', b.dataset.v === side); b.setAttribute('aria-pressed', String(b.dataset.v === side)); });
     const med = at ? at.med : active && Number.isFinite(active.current) ? active.current : null;
-    $('gvInvStatus').textContent = active ? `PÅGÅR · ${active.actions.join(' + ')} · ${fmtM(active.start)} → ${med == null ? 'väg saknas' : fmtM(med)}`
+    $('gvInvStatus').textContent = active ? `PÅGÅR · ${active.actions.join(' + ')} · ${fmtM(active.start)} → ${med == null ? 'väg saknas' : fmtM(med)}${active.extra ? ' · extra delsträcka tillåten' : ''}`
       : at ? `${fmtM(at.med)} · sektionen läses från vägnätet${state && state.lastEnd != null ? ` · senaste stopp ${fmtM(state.lastEnd)}` : ''}` : 'Släpp gubben på en väg för att börja';
     const start = $('gvInvStartStop');
     start.classList.toggle('stopp', !!active);
     start.textContent = active ? `Stopp här${med == null ? '' : ' · ' + fmtM(med)}` : `Start här${med == null ? '' : ' · ' + fmtM(med)}`;
     start.disabled = !active && !at;
     start.onclick = () => active ? invStopAtCurrent(true, false) : invStartAtCurrent();
+    const extra = $('gvInvExtra');
+    extra.classList.toggle('hidden', !active);
+    extra.classList.toggle('sel', !!(active && active.extra));
+    extra.setAttribute('aria-pressed', String(!!(active && active.extra)));
+    extra.textContent = active && active.extra ? 'Extra delsträcka tillåten' : 'Tillåt extra delsträcka';
+    extra.onclick = () => { if (!active) return; active.extra = !active.extra; invSaveWork(); renderGvInvWork(); };
+    const notice = $('gvInvNotice'), extraNotices = state && Array.isArray(state.extraNotices) ? state.extraNotices : [];
+    notice.classList.toggle('hidden', !extraNotices.length);
+    notice.innerHTML = extraNotices.length ? `<b>Granska automatiskt sparad delsträcka</b><ul>${extraNotices.map(x => `<li>${escI(x.type)} · ${invSidaTxt(x.side)} · ${fmtM(x.a)}–${fmtM(x.b)}</li>`).join('')}</ul><button type="button" class="gvi-notice-clear">Markera granskade</button>` : '';
+    notice.querySelector('.gvi-notice-clear')?.addEventListener('click', () => { state.extraNotices = []; invSaveWork(); renderGvInvWork(); });
     const groups = state ? invGruppLista(invRoad) : [];
     const saved = (listCache || pfLista || []).filter(p => Status.inventering(p.status) && p.id && String(p.vag || '').split('/')[0] === invRoad)
       .sort((a, b) => (Date.parse(String(b.andrad || b.inlagd || '')) || 0) - (Date.parse(String(a.andrad || a.inlagd || '')) || 0)).slice(0, 15);
