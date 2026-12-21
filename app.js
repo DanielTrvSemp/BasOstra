@@ -831,7 +831,7 @@
     if (!invLage && LAGER.punkter === 'av') setPunkter('pa');
     renderPunktfilter(); clearTimeout(pfTimer); pfTimer = setTimeout(() => { applyPoints(true); if (invLage) applyInvLager(); }, 250);
   };
-  let pfVisade = null;  let pfVisade = null;   // antal punkter som syns just nu
+  let pfVisade = null;   // antal punkter som syns just nu
   function renderPunktfilter() {
     const box = $('lgPf'); if (!box) return;
     const pa = LAGER.punkter !== 'av';
