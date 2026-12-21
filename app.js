@@ -18,6 +18,18 @@
     const sheet = b.closest('.sheet'); sheet.classList.add('hidden');
     if (sheet.id === 'sheetRoute') { routePickMode = false; $('routePickCancel').classList.add('hidden'); routeRender(); }
   });
+  // Temporary panels and disclosure menus close when the user taps outside them.
+  document.addEventListener('pointerdown', ev => {
+    const openMenus = [...document.querySelectorAll('.sheet[data-dismiss-outside]:not(.hidden)')];
+    const menu = openMenus[openMenus.length - 1];
+    if (menu && !menu.contains(ev.target)) {
+      const close = menu.querySelector('[data-close]');
+      if (close) close.click(); else menu.classList.add('hidden');
+    }
+    document.querySelectorAll('details[open]').forEach(details => {
+      if (!details.contains(ev.target)) details.open = false;
+    });
+  }, true);
   const pinSvg = (c, nr) => `<svg width="30" height="40" viewBox="0 0 30 40"><path d="M15 39 C15 39 3 22 3 14 A12 12 0 0 1 27 14 C27 22 15 39 15 39Z" fill="${c}" stroke="#fff" stroke-width="2.5"/>`
     + (nr ? `<circle cx="15" cy="14" r="9" fill="#fff"/><text x="15" y="18" text-anchor="middle" font-size="${nr > 99 ? 9 : 11}" font-weight="800" fill="${c}" font-family="Inter,Arial">${nr}</text>` : '<circle cx="15" cy="14" r="4.5" fill="#fff"/>') + '</svg>';
   const PIN = L.divIcon({ className: '', iconSize: [30, 40], iconAnchor: [15, 38], popupAnchor: [0, -34], html: pinSvg('#d7261e') });
