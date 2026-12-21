@@ -817,11 +817,11 @@ html, body { overscroll-behavior: none; }
 .inv-map-id-icon:active > span { transform: scale(.93); }
 .inv-map-popup { min-width: 235px; color: #17243a; }
 .inv-map-popup > b { display: block; margin-bottom: 6px; font-size: 13px; }
-.inv-map-range { display: grid; grid-template-columns: minmax(74px,1fr) 64px 64px; align-items: center; gap: 5px; padding: 5px 0; border-top: 1px solid #e8ebee; }
+.inv-map-range { display: grid; grid-template-columns: minmax(74px,1fr) minmax(0,1fr); align-items: center; gap: 5px; padding: 5px 0; border-top: 1px solid #e8ebee; }
 .inv-map-range > b { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .inv-map-range > small { grid-column: 1 / -1; margin-top: -3px; color: #687386; font-size: 10px; }
 .inv-map-range label { display: grid; gap: 2px; color: #687386; font-size: 9px; font-weight: 700; }
-.inv-map-range input { width: 100%; height: 30px; border: 1px solid #d5dce4; border-radius: 7px; padding: 0 5px; color: #17243a; font-size: 11px; font-variant-numeric: tabular-nums; }
+.inv-map-range input { width: 100%; height: 36px; border: 1px solid #d5dce4; border-radius: 7px; padding: 0 5px; color: #17243a; font-size: 14px; font-variant-numeric: tabular-nums; }
 .inv-map-popup .inv-map-save { width: 100%; margin-top: 7px; border: 0; border-radius: 9px; padding: 8px; background: #17653a; color: #fff; font-size: 11px; font-weight: 750; }
 .inv-map-popup .inv-map-open { display: block; margin: 7px auto 0; font-size: 11px; }
 /* Inventeringsrapporten: välj vägar och ID */
