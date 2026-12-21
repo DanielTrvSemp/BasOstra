@@ -781,7 +781,7 @@
     invLage = on; Ark.LS.set('invLage', on);
     document.body.classList.toggle('inv-lage', on);
     $('invBar').classList.toggle('hidden', !on);
-    invBarRita(); renderGvInvWork();
+    invBarRita(); invMenuRita(); renderGvInvWork();
     nyKnappText();
     if (on) $('sheetPunkter').classList.add('hidden');   // man går in i läget: tillbaka till kartan
     toast(on ? 'Inventering – bara inventeringar syns. Avsluta uppe till höger.' : 'Inventeringen avslutad', 3000);
@@ -809,13 +809,21 @@
     sel.value = invRoad;
     invSum();
   }
+  function invMenuRita() {
+    const b = $('moreInventory'); if (!b) return;
+    b.classList.toggle('on', invLage);
+    b.setAttribute('aria-pressed', String(invLage));
+    b.innerHTML = invLage
+      ? `<b>Avsluta inventering</b><small>Aktivt${invRoad ? ` · väg ${escI(invRoad)}` : ' · välj väg ovanför kartan'}</small>`
+      : '<b>Inventeringsläge</b><small>Starta fokuserad inventering i Gatuvy</small>';
+  }
   function invBytVag(name) {
     const R = Engine.findRoad(String(name || '').trim().replace(/^väg\s*/i, ''));
     const next = R ? R.name : '';
     if (next === invRoad) return;
     if (invRoad && invRoadState(invRoad).active) invStopAtCurrent(false, true);
     const current = gvStor && !$('sheetGv').classList.contains('hidden') ? gvStor.info() : null;
-    invRoad = next; invSaveWork(); invBarRita(); renderGvInvWork();
+    invRoad = next; invSaveWork(); invBarRita(); invMenuRita(); renderGvInvWork();
     if (current && next) {
       stangGv();
       oppnaGv({ lat: current.lat, lon: current.lon, heading: current.heading, vag: next });
@@ -827,7 +835,7 @@
   document.body.classList.toggle('inv-lage', invLage); $('invBar').classList.toggle('hidden', !invLage);
   // listCache and IKON_PLUS are declared further down. Wait until the script has
   // finished its declarations before rendering these initial inventory controls.
-  setTimeout(() => { invBarRita(); if (invLage) nyKnappText(); }, 0);
+  setTimeout(() => { invBarRita(); invMenuRita(); if (invLage) nyKnappText(); }, 0);
   applyRoads(); applyGranser(); renderLayers();
 
   // Punkter från listan på kartan (position räknas fram från väg + MED), filtrerade på driftområde
@@ -1024,6 +1032,7 @@
   $('btnRoute').onclick = () => { routePickMode = false; $('routePickCancel').classList.add('hidden'); $('sheetRoute').classList.remove('hidden'); routeRender(); };
   $('btnMore').onclick = () => $('sheetMore').classList.remove('hidden');
   $('moreRoute').onclick = () => { $('sheetMore').classList.add('hidden'); $('btnRoute').click(); };
+  $('moreInventory').onclick = () => { $('sheetMore').classList.add('hidden'); satInvLage(!invLage); };
   $('moreSettings').onclick = () => { $('sheetMore').classList.add('hidden'); $('btnSettings').click(); };
   $('routeDriveList').onclick = () => { $('sheetRoute').classList.remove('hidden'); routeRender(); };
   $('routeDriveArrow').onclick = () => { follow = true; $('btnFollow').classList.add('on'); if (fix) map.setView([fix.lat, fix.lon], Math.max(map.getZoom(), 14)); };
