@@ -812,6 +812,9 @@ html, body { overscroll-behavior: none; }
 .inv-chips button.sel { background: #6d28d9; border-color: #6d28d9; }
 .inv-chips button small { opacity: .8; font-weight: 600; margin-left: 4px; }
 .inv-legend .lg-prick { width: 12px; height: 12px; border-radius: 50%; }
+.leaflet-div-icon.inv-map-id-icon { display: grid; place-items: center; border: 0; background: transparent; }
+.inv-map-id-icon > span { display: grid; place-items: center; min-width: 31px; height: 31px; padding: 0 6px; border: 2.5px solid #fff; border-radius: 999px; background: #6d28d9; color: #fff; box-shadow: 0 2px 6px rgba(30,18,75,.38); font-size: 13px; font-weight: 850; line-height: 1; cursor: pointer; }
+.inv-map-id-icon:active > span { transform: scale(.93); }
 /* Inventeringsrapporten: välj vägar och ID */
 #sheetInvRap .ir-body { flex: 1; min-height: 0; background: #f6f7f9; gap: 8px; }
 .ir-hint { margin: 0; }
