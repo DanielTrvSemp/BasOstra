@@ -185,17 +185,20 @@
     if (!j.ok) throw new Error(j.fel || 'Arket tog inte emot punkten');
     return j;
   }
-  let syncing = false;
-  async function sync() {
-    if (syncing || !conn() || !navigator.onLine) return { sent: 0 };
-    syncing = true; let sent = 0, failed = 0, lastId = null, lastError = null;
-    try {
+  // En synk åt gången. Samtidiga anrop delar samma pågående jobb.
+  let syncPromise = null;
+  function sync() {
+    if (syncPromise) return syncPromise;
+    if (!conn() || !navigator.onLine) return Promise.resolve({ sent: 0 });
+    syncPromise = (async () => {
+      let sent = 0, failed = 0, lastId = null, lastError = null;
       for (const q of (await queue.all()).sort((a, b) => (a.created || 0) - (b.created || 0))) {
         try { const j = await post(q); await queue.del(q.uid); sent++; lastId = j.id; }
         catch (e) { failed++; lastError = e.message; q.lastError = e.message; await queue.put(q); }
       }
-    } finally { syncing = false; }
-    return { sent, failed, lastId, lastError };
+      return { sent, failed, lastId, lastError };
+    })().finally(() => { syncPromise = null; });
+    return syncPromise;
   }
 
   g.Ark = { LS, queue, conn, connect, parseCode, loadKonton, nyRastplats, lista, tummar, tummarSparade, diagnos, BEHOV, get, bild, harBild, forhamta, sync, namn: () => LS.get('namn', ''), setNamn: n => LS.set('namn', n) };
