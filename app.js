@@ -2962,7 +2962,8 @@
     gvInvToastTimer = setTimeout(() => { el.classList.add('fade'); gvInvToastTimer = setTimeout(() => el.classList.add('hidden'), 380); }, 9620);
     return true;
   }
-  const invRangeKey = range => `${String(range && range.type || '').trim().toLocaleLowerCase('sv-SE')}|${invSideNorm(range && range.side) || 'Båda'}`;
+  const invRangeWorkKey = range => String(range && range.type || '').trim().toLocaleLowerCase('sv-SE');
+  const invRangeKey = range => `${invRangeWorkKey(range)}|${invSideNorm(range && range.side) || 'Båda'}`;
   const invRangeTouches = (a, b) => Math.min(a.a, a.b) <= Math.max(b.a, b.b) && Math.min(b.a, b.b) <= Math.max(a.a, a.b);
   function invSlaIhopArbeten(ranges) {
     const sorted = (ranges || []).filter(r => r && r.type && Number.isFinite(+r.a) && Number.isFinite(+r.b))
@@ -2991,8 +2992,8 @@
     }
     const existing = [...related].flatMap(group => group.ranges || []);
     return ranges.find(range => {
-      const same = existing.filter(old => invRangeKey(old) === invRangeKey(range));
-      return same.length && !same.some(old => invRangeTouches(old, range));
+      const sameType = existing.filter(old => invRangeWorkKey(old) === invRangeWorkKey(range));
+      return sameType.length && !sameType.some(old => invRangeTouches(old, range));
     }) || null;
   }
   function invAddRange(road, range) {
@@ -3045,8 +3046,8 @@
       a: Math.min(active.start, end), b: Math.max(active.start, end), from: active.start, to: end }));
     const conflict = invKonfliktDelstracka(state.groups, ranges);
     if (conflict && !active.extra && !quiet) {
-      const existing = invGruppLista(road).find(g => (g.ranges || []).some(r => invRangeKey(r) === invRangeKey(conflict) && !invRangeTouches(r, conflict)));
-      toast(`ID ${existing ? invGruppNr(existing) : ''} har redan ${conflict.type} ${invSidaTxt(conflict.side)} med ett glapp. Aktivera ”Tillåt extra delsträcka” och tryck Stopp igen.`, 5000);
+      const existing = invGruppLista(road).find(g => (g.ranges || []).some(r => invRangeWorkKey(r) === invRangeWorkKey(conflict) && !invRangeTouches(r, conflict)));
+      toast(`ID ${existing ? invGruppNr(existing) : ''} har redan ${conflict.type} registrerat. Aktivera ”Tillåt extra delsträcka” och tryck Stopp igen.`, 5000);
       return false;
     }
     state.active = null;
