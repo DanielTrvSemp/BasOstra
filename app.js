@@ -233,6 +233,10 @@
     const [h, g, b] = SBV.plats(p.konto);
     return ['h:' + h.k].concat(g ? ['g:' + g.k] : [], ['b:' + b.k]);
   };
+  const pfVisaVanliga = p => !Status.inventering(p.status)
+    && (PF.do === 'alla' || doAv(p) === PF.do)
+    && !!PF.status[Status.norm(p.status)]
+    && !pfVag(p).some(k => PF.av[k]);
   function pfVisa(p, utanArbete) {
     if (!lageOk(p)) return false;
     if (PF.do !== 'alla' && doAv(p) !== PF.do) return false;
@@ -648,16 +652,28 @@
   // Tänds i Kartlager. Varje arbete kan släckas för sig. Färgen är den kritiska nivån.
   const invAvArb = new Set(Ark.LS.get('lgInvAv', []) || []);
   const escI = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const invPunkter = () => (pfLista || []).filter(p => Status.inventering(p.status) && (PF.do === 'alla' || doAv(p) === PF.do));
+  const invPunkter = () => (pfLista || []).filter(p => Status.inventering(p.status) && (PF.do === 'alla' || doAv(p) === PF.do)
+    && (!invLage || !pfVag(p).some(k => PF.av[k])));
   function renderInvLager() {
     const b = $('lgInvLager'); if (!b) return;
+    const invMap = $('lgInvPunkter');
     const pa = LAGER.inv === 'pa', lista = invPunkter(), ant = {}, met = {};
     lista.forEach(p => { const m = numM(p.med), t = numM(p.till); for (const a of arbeteLista(p)) { ant[a] = (ant[a] || 0) + 1; if (m != null && t != null) met[a] = (met[a] || 0) + Math.abs(t - m); } });
     const syns = lista.filter(p => !arbeteLista(p).some(a => invAvArb.has(a))).length;
     b.classList.toggle('pa', pa);
+    b.classList.toggle('hidden', invLage);
+    b.setAttribute('aria-pressed', String(pa));
     b.innerHTML = `<span class="pa-txt"><b>${pa ? 'Inventeringen visas' : 'Inventeringen är släckt'}</b><small>${!pa ? 'Tryck för att visa alla inventerade sträckor'
       : invLage ? 'I inventeringsläget syns de som numrerade punkter' : pfLista ? `${syns} av ${lista.length} på kartan` : 'Hämtar …'}</small></span><span class="pa-sw"><i></i></span>`;
-    b.onclick = () => { LAGER.inv = pa ? 'av' : 'pa'; Ark.LS.set('lgInvLager', LAGER.inv); renderInvLager(); applyInvLager(); };
+    const vaxla = () => { LAGER.inv = pa ? 'av' : 'pa'; Ark.LS.set('lgInvLager', LAGER.inv); renderInvLager(); applyInvLager(); };
+    b.onclick = vaxla;
+    if (invMap) {
+      invMap.classList.toggle('hidden', !invLage);
+      invMap.classList.toggle('pa', pa);
+      invMap.setAttribute('aria-pressed', String(pa));
+      invMap.innerHTML = `<span class="pa-txt"><b>${pa ? 'Inventerings-ID visas' : 'Inventerings-ID är släckta'}</b><small>${pa ? pfLista ? `${syns} ID på kartan · tryck för att släcka` : 'Hämtar inventerings-ID …' : 'Tryck för att visa ID längs vägen'}</small></span><span class="pa-sw"><i></i></span>`;
+      invMap.onclick = vaxla;
+    }
     const typer = INV_ARBETEN.concat(ant['Utan arbete'] ? ['Utan arbete'] : []);
     $('lgInvArb').classList.toggle('hidden', !pa); $('lgInvLegend').classList.toggle('hidden', !pa);
     $('lgInvArb').innerHTML = typer.map(a => `<button data-a="${escI(a)}" class="${invAvArb.has(a) ? '' : 'sel'}">${escI(a)}${ant[a] ? `<small>${ant[a]}${met[a] ? ' · ' + fmtM(met[a]) : ''}</small>` : ''}</button>`).join('');
@@ -670,21 +686,34 @@
   async function applyInvLager() {
     const kor = ++invKorning;
     invLayer.clearLayers(); invPts = [];
-    if (LAGER.inv !== 'pa' || invLage) { map.removeLayer(invLayer); return; }
+    if (LAGER.inv !== 'pa') { map.removeLayer(invLayer); return; }
     if (!pfLista || pfGammal) {
       if (!Ark.conn() || !navigator.onLine) { if (!pfLista) return; }
       else try { pfLista = await Ark.lista(); pfGammal = false; } catch (e) { if (!pfLista) return; }
       if (kor !== invKorning) return;   // en nyare ritning har startat
+      invNrRakna(pfLista || []);
       if (pfOppen()) renderInvLager();
     }
     for (const p of invPunkter()) {
       if (arbeteLista(p).some(a => invAvArb.has(a))) continue;
       const R = p.vag && Engine.findRoad(String(p.vag).split('/')[0].trim()), m = numM(p.med);
       if (!R || m == null) continue;
-      const t = numM(p.till), pr = prioAv(p.prio), f = pr ? pr.f : INV_FARG, i = invPts.push(p) - 1, details = invDetaljer(p);
-      const pop = () => `<b>Väg ${escI(p.vag)} · ${fmtM(m)}${t != null && t !== m ? ' – ' + fmtM(t) : ''}</b>${t != null && t !== m ? ` <span class="muted">(${fmtM(Math.abs(t - m))})</span>` : ''}`
-        + `<br>${escI(arbeteNamn(p))}${p.sida ? ' · ' + escI(p.sida) : ''}${pr ? ` · <b style="color:${pr.f}">${pr.n}</b>` : ''}${p.vad ? `<br><span class="muted">${escI(p.vad)}</span>` : ''}`
+      const t = numM(p.till), pr = prioAv(p.prio), f = pr ? pr.f : INV_FARG, i = invPts.push(p) - 1, details = invDetaljer(p), nr = invNr.get(p) || '–';
+      const innehall = details.length ? details.map(d => `${escI(d.type)} · ${fmtM(d.a)} → ${fmtM(d.b)} · ${escI(d.side === 'Vä' ? 'Vänster' : d.side === 'Hö' ? 'Höger' : 'Båda')}`).join('<br>')
+        : `${escI(arbeteNamn(p))} · ${fmtM(m)}${t != null && t !== m ? ' → ' + fmtM(t) : ''}${p.sida ? ' · ' + escI(p.sida) : ''}`;
+      const pop = () => `<b>ID ${nr} · Väg ${escI(p.vag)}</b><br>${innehall}`
+        + `${pr ? ` · <b style="color:${pr.f}">${pr.n}</b>` : ''}${p.vad ? `<br><span class="muted">${escI(p.vad)}</span>` : ''}`
         + `<div class="pop-act"><button class="link pop-inv" data-i="${i}">Öppna inventeringen ›</button></div>`;
+      const q = Engine.pointAt(R, Math.min(m, R.lm), 'med');
+      if (q) {
+        const labelSide = invSideNorm((details[0] && details[0].side) || p.sida) || 'Vä';
+        const from = Math.max(0, m - 8), to = Math.min(R.lm, m + 8);
+        const labelLine = invOffsetSegments(R, from, to, labelSide, 8, 0)[0] || [];
+        const ratio = to > from ? (m - from) / (to - from) : .5;
+        const labelPos = labelLine[Math.round(Math.max(0, Math.min(1, ratio)) * Math.max(0, labelLine.length - 1))] || Sweref.toWgs(q.E, q.N);
+        const icon = L.divIcon({ className: 'inv-map-id-icon', iconSize: [36, 36], iconAnchor: [18, 18], popupAnchor: [0, -20], html: `<span aria-label="Inventerings-ID ${nr}">${nr}</span>` });
+        L.marker(labelPos, { icon, zIndexOffset: 800 }).bindPopup(pop, { ...popPan(), minWidth: 240, maxWidth: 300 }).addTo(invLayer);
+      }
       if (t != null && Math.abs(t - m) >= 1) {
       const parts = details.length ? details : [{ a: Math.min(m, t), b: Math.max(m, t), side: p.sida, type: arbeteNamn(p) }];
         const lanes = invRangeLanes(parts);
@@ -693,9 +722,8 @@
           L.polyline(seg, { color: '#fff', weight: 11, opacity: 0.95, lineCap: 'round', interactive: false }).addTo(invLayer);
           L.polyline(seg, { color, weight: 7, lineCap: 'round' }).bindPopup(pop, { ...popPan(), minWidth: 220 }).addTo(invLayer);
         }
-      } else {
-        const q = Engine.pointAt(R, Math.min(m, R.lm), 'med'); if (!q) continue;
-        L.circleMarker(Sweref.toWgs(q.E, q.N), { radius: 7, color: '#fff', weight: 3, fillColor: f, fillOpacity: 1 }).bindPopup(pop, { ...popPan(), minWidth: 220 }).addTo(invLayer);
+      } else if (q) {
+        L.circleMarker(Sweref.toWgs(q.E, q.N), { radius: 5, color: '#fff', weight: 2, fillColor: f, fillOpacity: 1, interactive: false }).addTo(invLayer);
       }
     }
     invLayer.addTo(map);
@@ -830,6 +858,8 @@
       }
       if (on && !invRoad && curName) invSetRoad(curName);
       invLage = on; Ark.LS.set('invLage', on);
+      if (on) { Ark.LS.set('lgPunkterBeforeInv', LAGER.punkter); setPunkter('av'); }
+      else if (leaving) setPunkter(Ark.LS.get('lgPunkterBeforeInv', 'av') === 'pa' ? 'pa' : 'av');
       document.body.classList.toggle('inv-lage', on);
       gubbe(on);
       $('invBar').classList.toggle('hidden', !on);
@@ -841,7 +871,6 @@
         ? `Inventeringen avslutades · ${localCount} ID ligger kvar lokalt och försöker sparas när anslutningen finns.`
         : 'Inventeringen sparades och avslutades', 4500);
       invSum();
-      if (on && LAGER.punkter === 'av') setPunkter('pa');
       renderLayers(); if (pfOppen()) renderPunktfilter();
       if (listCache && !$('sheetList').classList.contains('hidden')) { listDo = myDo(); renderDoChips(); renderRoads(); showStep(1); }
       if (Ark.conn()) await applyPoints(true);
@@ -922,29 +951,22 @@
     pfLista = list; pfGammal = false; invNrRakna(list);
     let shown = 0, noPos = 0; mapPoints = [];
     for (const p of list) {
-      if (!pfVisa(p)) continue;
-      const st = Status.norm(p.status), farg = Status.farg(st), nr = invLage ? invNr.get(p) : null;
+      if (!pfVisaVanliga(p)) continue;
+      const st = Status.norm(p.status), farg = Status.farg(st);
       const r = p.vag && Engine.findRoad(p.vag), med = parseInt(String(p.med || '').replace(/\D/g, ''), 10);
       const pt = r && !isNaN(med) ? Engine.pointAt(r, Math.min(med, r.lm), 'med') : null;
       if (!pt) { noPos++; continue; }
       const [lat, lon] = Sweref.toWgs(pt.E, pt.N);
       const till = parseInt(String(p.till || '').replace(/\D/g, ''), 10);
       if (!isNaN(till) && till !== med) {
-        if (Status.inventering(st)) {
-          const parts = invDetaljer(p).length ? invDetaljer(p) : [{ a: Math.min(med, till), b: Math.max(med, till), side: p.sida, type: arbeteNamn(p) }];
-          const lanes = invRangeLanes(parts);
-          for (const [partIndex, part] of parts.entries()) for (const seg of invOffsetSegments(r, part.a, part.b, part.side, 5, lanes[partIndex])) {
-            L.polyline(seg, { color: '#fff', weight: 11, opacity: .96, lineCap: 'round', interactive: false }).addTo(pointsLayer);
-            L.polyline(seg, { color: invArbFarg(part.type), weight: 7, lineCap: 'round', interactive: false }).addTo(pointsLayer);
-          }
-        } else L.polyline(Engine.segment(r, med, till), { color: farg, weight: 6, dashArray: '2 10', lineCap: 'round', interactive: false }).addTo(pointsLayer);
+        L.polyline(Engine.segment(r, med, till), { color: farg, weight: 6, dashArray: '2 10', lineCap: 'round', interactive: false }).addTo(pointsLayer);
       }
       const i = mapPoints.push(p) - 1;
       L.marker([lat, lon], { icon: L.divIcon({ className: '', iconSize: [30, 40], iconAnchor: [15, 38], popupAnchor: [0, -34], html: pinSvg(farg, nr) }) })
         .bindPopup(() => {   // byggs när den öppnas, så att redan hämtade bilder syns direkt
           const b1 = String(p.bilder || '').split(/[,\s]+/).filter(Boolean)[0];
           return (b1 ? `<button class="pop-bild" data-bid="${esc(b1)}" data-i="${i}" aria-label="Öppna punkten">${slideMedia(b1)}</button>` : '')
-            + `<b>Väg ${esc(p.vag)} · ${fmtM(med)}</b>${!isNaN(till) && till !== med ? ' – ' + fmtM(till) : ''}<br>${esc(p.vad)}<br><span class="muted">${nr ? `ID ${nr} · ` : ''}${esc(st)} · ${esc(p.id)}</span><div class="pop-act"><button class="link pop-gv" data-i="${i}">Gatuvy</button><a href="https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lon.toFixed(6)}" target="_blank" rel="noopener">Navigera hit</a><button class="link pop-open" data-i="${i}">Öppna punkten ›</button></div>`;
+            + `<b>Väg ${esc(p.vag)} · ${fmtM(med)}</b>${!isNaN(till) && till !== med ? ' – ' + fmtM(till) : ''}<br>${esc(p.vad)}<br><span class="muted">${esc(st)} · ${esc(p.id)}</span><div class="pop-act"><button class="link pop-gv" data-i="${i}">Gatuvy</button><a href="https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lon.toFixed(6)}" target="_blank" rel="noopener">Navigera hit</a><button class="link pop-open" data-i="${i}">Öppna punkten ›</button></div>`;
         }, { ...popPan(), minWidth: 240, maxWidth: 260 })
         .addTo(pointsLayer);
       shown++;
@@ -2965,6 +2987,7 @@
   function renderGvInvWork() {
     const panel = $('gvInvWork'), normal = $('gvMat');
     if (!panel || !normal) return;
+    $('gvStang').textContent = invLage ? 'Tillbaka' : 'Stäng';
     panel.classList.toggle('hidden', !invLage);
     $('gvBar').classList.toggle('hidden', invLage || $('sheetGv').classList.contains('vb-pa'));
     normal.classList.toggle('hidden', invLage);
