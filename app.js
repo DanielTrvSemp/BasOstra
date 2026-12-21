@@ -752,7 +752,12 @@
         for (const [partIndex, part] of parts.entries()) for (const seg of invOffsetSegments(R, part.a, part.b, part.side, 5, lanes[partIndex])) {
           const color = pr ? pr.f : invArbFarg(part.type);
           L.polyline(seg, { color: '#fff', weight: 11, opacity: 0.95, lineCap: 'round', interactive: false }).addTo(invLayer);
-          L.polyline(seg, { color, weight: 7, lineCap: 'round' }).bindPopup(pop, { ...popPan(), minWidth: 220 }).addTo(invLayer);
+          const line = L.polyline(seg, { color, weight: 7, lineCap: 'round' }).bindPopup(pop, { ...popPan(), minWidth: 250, maxWidth: 320 }).addTo(invLayer);
+          line.on('popupopen', ev => {
+            const el = ev.popup.getElement();
+            el.querySelector('[data-save-id]')?.addEventListener('click', () => invSparaKarta(p, el));
+            el.querySelector('[data-open-id]')?.addEventListener('click', () => openPoint(p));
+          });
         }
       } else if (q) {
         L.circleMarker(Sweref.toWgs(q.E, q.N), { radius: 5, color: '#fff', weight: 2, fillColor: f, fillOpacity: 1, interactive: false }).addTo(invLayer);
