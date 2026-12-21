@@ -683,6 +683,34 @@
     $('lgInvLegend').innerHTML = PRIO.map(x => `<span class="lg-item"><i class="lg-prick" style="background:${x.f}"></i>${x.n}</span>`).join('') + `<span class="lg-item"><i class="lg-prick" style="background:${INV_FARG}"></i>Ingen nivå</span>`;
   }
   let invPts = [], invKorning = 0;
+  async function invSparaKarta(p, popupEl) {
+    if (!p || !p.id) return toast('Det här ID:t saknar ett sparat ID-nummer');
+    const R = Engine.findRoad(String(p.vag || '').split('/')[0].trim());
+    if (!R || !popupEl) return toast('Vägen eller ID:t kunde inte läsas');
+    const old = invDetaljer(p), source = old.length ? old : [{ type: arbeteNamn(p), a: numM(p.med) ?? 0, b: numM(p.till) ?? numM(p.med) ?? 0, side: invSideNorm(p.sida) || 'Båda' }];
+    const rows = source.map((d, j) => {
+      const a = numM(popupEl.querySelector(`[data-range-a="${j}"]`)?.value), b = numM(popupEl.querySelector(`[data-range-b="${j}"]`)?.value);
+      return a == null || b == null ? null : { ...d, a: Math.max(0, Math.min(R.lm, Math.min(a, b))), b: Math.max(0, Math.min(R.lm, Math.max(a, b))) };
+    });
+    if (rows.some(x => !x)) return toast('Ange start och stopp för varje arbete');
+    const lo = Math.min(...rows.map(x => x.a)), hi = Math.max(...rows.map(x => x.b));
+    const re = /^(.+?)\s+·\s+([\d\s]+)\s*m\s*→\s*([\d\s]+)\s*m\s*·\s*(Vänster|Höger|Båda)$/i;
+    const notes = String(p.vad || '').split(/\r?\n/).filter(line => line.trim() && !re.test(line.trim()));
+    const vad = [...notes, ...rows.map(x => `${x.type} · ${fmtM(x.a)} → ${fmtM(x.b)} · ${invSidaTxt(x.side)}`)].join('\n');
+    const falt = {};
+    if (String(p.med ?? '') !== String(lo)) falt.med = String(lo);
+    const till = hi > lo ? String(hi) : '';
+    if (String(p.till ?? '') !== till) falt.till = till;
+    if (String(p.vad || '') !== vad) falt.vad = vad;
+    if (!Object.keys(falt).length) return toast('Start- och stoppsektionerna är oförändrade', 2500);
+    try {
+      await Ark.queue.put({ uid: crypto.randomUUID(), typ: 'andra', created: Date.now(), id: p.id, falt, wms: [], tumme: null });
+      Object.assign(p, falt, { andrad: 'nu', andradAv: Ark.namn() });
+      for (const list of [listCache, pfLista]) if (Array.isArray(list)) list.filter(x => String(x.id) === String(p.id)).forEach(x => Object.assign(x, falt, { andrad: 'nu', andradAv: Ark.namn() }));
+      await trySync(true, 'Inventerings-ID uppdaterat ✓');
+      await applyInvLager();
+    } catch (e) { toast('Kunde inte spara sektionerna: ' + e.message, 5000); }
+  }
   async function applyInvLager() {
     const kor = ++invKorning;
     invLayer.clearLayers(); invPts = [];
@@ -699,11 +727,10 @@
       const R = p.vag && Engine.findRoad(String(p.vag).split('/')[0].trim()), m = numM(p.med);
       if (!R || m == null) continue;
       const t = numM(p.till), pr = prioAv(p.prio), f = pr ? pr.f : INV_FARG, i = invPts.push(p) - 1, details = invDetaljer(p), nr = invNr.get(p) || '–';
-      const innehall = details.length ? details.map(d => `${escI(d.type)} · ${fmtM(d.a)} → ${fmtM(d.b)} · ${escI(d.side === 'Vä' ? 'Vänster' : d.side === 'Hö' ? 'Höger' : 'Båda')}`).join('<br>')
-        : `${escI(arbeteNamn(p))} · ${fmtM(m)}${t != null && t !== m ? ' → ' + fmtM(t) : ''}${p.sida ? ' · ' + escI(p.sida) : ''}`;
-      const pop = () => `<b>ID ${nr} · Väg ${escI(p.vag)}</b><br>${innehall}`
-        + `${pr ? ` · <b style="color:${pr.f}">${pr.n}</b>` : ''}${p.vad ? `<br><span class="muted">${escI(p.vad)}</span>` : ''}`
-        + `<div class="pop-act"><button class="link pop-inv" data-i="${i}">Öppna inventeringen ›</button></div>`;
+      const parts = details.length ? details : [{ type: arbeteNamn(p), a: m, b: t ?? m, side: invSideNorm(p.sida) || 'Båda' }];
+      const pop = () => `<div class="inv-map-popup"><b>ID ${nr} · Väg ${escI(p.vag)}${pr ? ` · <span style="color:${pr.f}">${pr.n}</span>` : ''}</b>`
+        + parts.map((d, j) => `<div class="inv-map-range"><b>${escI(d.type)}</b><small>${escI(invSidaTxt(d.side))}</small><label>Start MED<input data-range-a="${j}" inputmode="numeric" value="${d.a}"></label><label>Slut MED<input data-range-b="${j}" inputmode="numeric" value="${d.b}"></label></div>`).join('')
+        + `<button type="button" class="inv-map-save" data-save-id="${i}">Spara sektioner</button><button type="button" class="link inv-map-open" data-open-id="${i}">Öppna hela inventeringen ›</button></div>`;
       const q = Engine.pointAt(R, Math.min(m, R.lm), 'med');
       if (q) {
         const labelSide = invSideNorm((details[0] && details[0].side) || p.sida) || 'Vä';
@@ -712,7 +739,12 @@
         const ratio = to > from ? (m - from) / (to - from) : .5;
         const labelPos = labelLine[Math.round(Math.max(0, Math.min(1, ratio)) * Math.max(0, labelLine.length - 1))] || Sweref.toWgs(q.E, q.N);
         const icon = L.divIcon({ className: 'inv-map-id-icon', iconSize: [36, 36], iconAnchor: [18, 18], popupAnchor: [0, -20], html: `<span aria-label="Inventerings-ID ${nr}">${nr}</span>` });
-        L.marker(labelPos, { icon, zIndexOffset: 800 }).bindPopup(pop, { ...popPan(), minWidth: 240, maxWidth: 300 }).addTo(invLayer);
+        const marker = L.marker(labelPos, { icon, zIndexOffset: 800 }).bindPopup(pop, { ...popPan(), minWidth: 250, maxWidth: 320 }).addTo(invLayer);
+        marker.on('popupopen', ev => {
+          const el = ev.popup.getElement();
+          el.querySelector('[data-save-id]')?.addEventListener('click', () => invSparaKarta(p, el));
+          el.querySelector('[data-open-id]')?.addEventListener('click', () => openPoint(p));
+        });
       }
       if (t != null && Math.abs(t - m) >= 1) {
       const parts = details.length ? details : [{ a: Math.min(m, t), b: Math.max(m, t), side: p.sida, type: arbeteNamn(p) }];
@@ -796,16 +828,18 @@
   }
   let pfTimer = 0;
   const pfUppdatera = () => {   // ändrar man filtret vill man se punkterna
-    if (LAGER.punkter === 'av') setPunkter('pa');
-    renderPunktfilter(); clearTimeout(pfTimer); pfTimer = setTimeout(() => applyPoints(true), 250);
+    if (!invLage && LAGER.punkter === 'av') setPunkter('pa');
+    renderPunktfilter(); clearTimeout(pfTimer); pfTimer = setTimeout(() => { applyPoints(true); if (invLage) applyInvLager(); }, 250);
   };
-  let pfVisade = null;   // antal punkter som syns just nu
+  let pfVisade = null;  let pfVisade = null;   // antal punkter som syns just nu
   function renderPunktfilter() {
     const box = $('lgPf'); if (!box) return;
     const pa = LAGER.punkter !== 'av';
     box.classList.toggle('pf-av', !pa);
     $('lgPa').classList.toggle('pa', pa);
-    $('lgPa').innerHTML = `<span class="pa-txt"><b>${pa ? 'Punkterna visas' : 'Punkterna är släckta'}</b><small>${pa ? (pfVisade != null ? `${pfVisade} ${invLage ? 'inventeringar' : 'punkter'} på kartan med valen nedan` : 'Hämtar …') : 'Tryck för att tända'}</small></span><span class="pa-sw"><i></i></span>`;
+    $('lgPa').setAttribute('aria-pressed', String(pa));
+    const punktNamn = invLage ? 'Vanliga punkter' : 'Punkterna';
+    $('lgPa').innerHTML = `<span class="pa-txt"><b>${pa ? `${punktNamn} visas` : `${punktNamn} är släckta`}</b><small>${pa ? (pfVisade != null ? `${pfVisade} ${invLage ? 'vanliga punkter' : 'punkter'} på kartan med valen nedan` : 'Hämtar …') : invLage ? 'Släckta som standard · tryck för att visa' : 'Tryck för att tända'}</small></span><span class="pa-sw"><i></i></span>`;
     $('lgPa').onclick = async () => { setPunkter(pa ? 'av' : 'pa'); renderPunktfilter(); await applyPoints(true); renderPunktfilter(); };
     $('lgInv').classList.toggle('pa', invLage);
     $('lgInv').innerHTML = invLage ? '<span><b>Avsluta inventering</b><small>Tillbaka till vanliga punkter</small></span><i>›</i>'
@@ -2753,6 +2787,17 @@
     ordered.sort((a, b) => a.med - b.med || a.till - b.till || a.tie.localeCompare(b.tie));
     return ordered.findIndex(x => x.g && x.g.uid === group.uid) + 1;
   }
+  let gvInvToastTimer = 0;
+  function invGatuvyBekrafta(group, ranges) {
+    const el = $('gvInvToast');
+    if (!el || !invLage || $('sheetGv').classList.contains('hidden')) return false;
+    clearTimeout(gvInvToastTimer);
+    const first = ranges[0], nr = String(invGruppNr(group)).padStart(2, '0');
+    el.textContent = `ID ${nr} · ${[...new Set(ranges.map(x => x.type))].join(' + ')} · ${invSidaTxt(first.side)} MED ${fmtM(first.from)}–${fmtM(first.to)} tillagd`;
+    el.classList.remove('hidden', 'fade');
+    gvInvToastTimer = setTimeout(() => { el.classList.add('fade'); gvInvToastTimer = setTimeout(() => el.classList.add('hidden'), 380); }, 9620);
+    return true;
+  }
   function invAddRange(road, range) {
     const state = invRoadState(road), groups = state.groups;
     let group = { uid: crypto.randomUUID(), road, a: range.a, b: range.b, ranges: [], created: Date.now() };
@@ -2804,7 +2849,7 @@
     const group = ranges.reduce((g, range) => invAddRange(road, range) || g, null);
     if (!group) { invSaveWork(); renderGvInvWork(); if (!quiet) toast('Mätningen saknade giltiga sektioner och har avslutats.'); return false; }
     invSaveWork(); invSum(); invBarRita(); renderGvInvWork();
-    if (!quiet) toast(`ID ${invGruppNr(group)} · ${ranges.map(x => x.type).join(' + ')} · ${fmtM(ranges[0].a)}–${fmtM(ranges[0].b)} · ${invSidaTxt(active.side)}`, 3500);
+    if (!quiet && !invGatuvyBekrafta(group, ranges)) toast(`ID ${invGruppNr(group)} · ${ranges.map(x => x.type).join(' + ')} · ${fmtM(ranges[0].a)}–${fmtM(ranges[0].b)} · ${invSidaTxt(active.side)}`, 3500);
     return true;
   }
   function invStartAtCurrent() {
@@ -3084,7 +3129,7 @@
     } });
     renderGvInvWork();
   }
-  function stangGv() { if (invRoad && invRoadState(invRoad).active) invStopAtCurrent(false, true); if (gvStor) gvStor.stang(); gvStor = null; vbStang(); $('sheetGv').classList.add('hidden'); }
+  function stangGv() { if (invRoad && invRoadState(invRoad).active) invStopAtCurrent(false, true); if (gvStor) gvStor.stang(); gvStor = null; vbStang(); clearTimeout(gvInvToastTimer); $('gvInvToast').classList.add('hidden'); $('sheetGv').classList.add('hidden'); }
   // Fler år: Google låter inte appar visa äldre årgångar, så samma plats och riktning öppnas i Google Maps (Se fler datum)
   function oppnaFlerAr(u) {
     if (!u) return toast('Vänta tills gatubilden har laddats');
@@ -3133,7 +3178,7 @@
   function gvMatVisa() {
       const klar = !!(vb && vb.stopp != null), startad = !!(vb && vb.start != null);
       $('gvMat').querySelector('b').textContent = klar ? 'Uppdatera stopp' : startad ? 'Stopp sträcka' : 'Start sträcka';
-      $('gvMatTxt').textContent = klar ? 'Välj Trafikverket för att spara eller klicka för nytt stopp' : startad ? 'Stanna i Google · tryck när sträckan slutar' : 'Mät direkt i Google-fliken';
+      $('gvMatTxt').textContent = klar ? 'Tillfällig mätning · välj Trafikverket för att se den' : startad ? 'Stanna i Google · tryck när sträckan slutar' : 'Mät direkt i Google-fliken';
     }
     function gvMatKlick() {
       // Ett nytt stopp ersätter det tidigare när användaren vill justera slutet.
@@ -3146,7 +3191,7 @@
         if (vb.R !== R) return toast('Stopp måste vara på samma väg som start');
         if (Math.abs(ll - vb.start) < 1) return toast('Flytta dig minst en meter från starten');
         vb.ll = ll; vb.stopp = ll;
-        toast('Mätning klar – välj Trafikverket för att spara', 3500);
+        toast('Mätning klar – visas tills du stänger gatuvyn', 3500);
       } else {
         vb = { R, ll, start: ll, stopp: null };
         toast('Start registrerad – klicka dig fram och tryck Stopp sträcka', 3500);
@@ -3198,6 +3243,8 @@
     $('vbStartRuta').classList.toggle('start', vb.start != null);
     $('vbLangd').textContent = vb.start != null ? fmtM(Math.abs((klar ? vb.stopp : ll) - vb.start)) : '–';
     $('vbBar').classList.toggle('hidden', klar); $('vbKlar').classList.toggle('hidden', !klar);
+    $('vbKInfo').textContent = invLage ? 'Vad vill du spara?' : 'Tillfällig mätning · visas tills du stänger gatuvyn.';
+    $('vbKlar').querySelector('.mk-val').classList.toggle('hidden', !invLage);
     $('vbVy').classList.toggle('klar', klar);
     $('gvLage').innerHTML = vb.start != null && !klar ? '<span class="vb-pill">PÅGÅR</span>' : klar ? '<span class="vb-pill klar">KLAR</span>' : '';
     const st = $('vbStart'); st.className = vb.start == null ? 'vb-start' : 'vb-stopp';
@@ -3275,8 +3322,8 @@
   $('vbStartRuta').onclick = () => { if (vb && vb.start != null && vb.stopp == null && vb.ll !== vb.start) { vb.ll = vb.start; vbRita(); } };
   $('vbKFortsatt').onclick = () => { if (!vb) return; vb.ll = vb.stopp ?? vb.ll; vb.stopp = null; vbRita(); toast('Mätningen fortsätter – Stopp här vid slutet', 2500); };
   $('vbKAvbryt').onclick = () => { if (!vb) return; vb.ll = vb.start; vb.start = vb.stopp = null; vbRita(); };
-  $('vbKPunkt').onclick = () => vbSpara(false);
-  $('vbKInv').onclick = () => vbSpara(true);
+  $('vbKPunkt').onclick = () => { if (invLage) vbSpara(false); };
+  $('vbKInv').onclick = () => { if (invLage) vbSpara(true); };
   $('vbPunkt').onclick = async () => { if (!vb) return; const typ = await valjTyp(); if (typ) vbSpara(typ === 'inv', true); };
   // Riktningen längs vägen (MED) vid sektionen, så att länken till Googles gatuvy tittar åt rätt håll
   function vagRiktning(R, m) {
