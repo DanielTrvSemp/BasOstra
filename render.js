@@ -82,7 +82,9 @@
   async function mapCanvas(points, w, h, opts) {
     opts = opts || {};
     const s = opts.scale || 1;
-    const extent = points.concat((opts.route || []).map(ll => ({ lat: ll[0], lon: ll[1] })));
+    const routes = Array.isArray(opts.routes) ? opts.routes.filter(r => r && Array.isArray(r.path) && r.path.length > 1) : [];
+    const routePoints = (opts.route || []).concat(routes.flatMap(r => r.path));
+    const extent = points.concat(routePoints.map(ll => ({ lat: ll[0], lon: ll[1] })));
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
     const ctx = cv.getContext('2d');
     let z = opts.zoom || 13;
@@ -133,7 +135,9 @@
         used.push(q); shield(ctx, q[0], q[1], c.name, c.cls, s);
       }
     }
-    if (opts.route && opts.route.length > 1) {
+    if (routes.length) {
+      for (const route of routes) ritaSpar(ctx, route.path.map(ll => toPx(ll[0], ll[1])), route.side, route.color || '#2e9e44', s, false);
+    } else if (opts.route && opts.route.length > 1) {
       ritaSpar(ctx, opts.route.map(ll => toPx(ll[0], ll[1])), opts.side, '#2e9e44', s, false);
     }
     for (const p of points) { const q = toPx(p.lat, p.lon); pin(ctx, q[0], q[1], p.label, s * (opts.pinScale || 1.2)); }
