@@ -45,7 +45,10 @@
     <label for="invRecentPick">Senaste ID</label>
     <select id="invRecentPick" aria-label="Välj en av de 15 senaste inventeringspunkterna"></select>
     <div id="invRecentDetails" class="inv-recent-details" aria-live="polite"></div>
-    <button id="invRecentApply" class="inv-recent-save" data-save-id="recent" data-save-label="Spara ändringar" type="button">Spara ändringar</button>
+    <div class="inv-recent-actions">
+      <button id="invRecentMap" type="button" class="inv-recent-save" disabled>Visa på kartan</button>
+      <button id="invRecentApply" class="inv-recent-save" data-save-id="recent" data-save-label="Spara ändringar" type="button">Spara ändringar</button>
+    </div>
   </div>
   <button id="btnHel" class="hud-hel hidden" title="Helskärm" aria-label="Helskärm"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="ut" d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/><path class="in" d="M20 10h-6V4M4 14h6v6M14 10l7-7M10 14l-7 7"/></svg></button>
 </div>
@@ -261,7 +264,7 @@
     <label class="fld hidden" id="ptForslagF">Förslag till åtgärd<textarea id="ptForslag" rows="2"></textarea></label>
     <div class="pt-links"><a id="ptNav" class="vk-knapp" target="_blank" rel="noopener"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3,11 21,3 13,21 11,13"/></svg>Navigera hit</a><button id="ptMap" class="vk-knapp"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg>Visa på kartan</button></div>
     <button id="ptSave2" class="spara-kapsel">Spara ändringar</button>
-    <button id="ptRemove" class="pt-ta-bort">Ta bort punkt</button>
+    <button type="button" id="ptRemove" class="pt-ta-bort">Ta bort punkt</button>
     <p class="hint" id="ptInfo"></p>
   </div>
 </div>
@@ -395,12 +398,12 @@
 
 <div id="sheetSearch" class="sheet small top hidden" data-dismiss-outside>
   <form id="sokForm" class="sok-topp">
-    <label class="sok-falt"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><line x1="15" y1="15" x2="20" y2="20"/></svg><input id="sokText" type="search" placeholder="Väg och meter, ort, ID eller adress" autocomplete="off" enterkeyhint="search" aria-label="Sök väg och meter, ort, ID eller adress"></label>
+    <label class="sok-falt"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><line x1="15" y1="15" x2="20" y2="20"/></svg><input id="sokText" type="search" placeholder="Väg 236, ID, ort eller gatuadress" autocomplete="off" enterkeyhint="search" aria-label="Sök väg och meter, ort, ID eller adress"></label>
     <button type="button" class="link" data-close>Avbryt</button>
   </form>
   <div class="sheet-body sok-body">
+    <div id="searchResult" class="muted" role="status" aria-live="polite"></div>
     <div id="sokRes"></div>
-    <div id="searchResult" class="muted"></div>
   </div>
 </div>
 
