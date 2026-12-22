@@ -523,6 +523,8 @@ body.vk-oppen .bar, body.vk-oppen .mat-panel { visibility: hidden; }
 .sok-topp .link { font-size: 16px; font-weight: 600; flex: none; }
 .sok-body { background: #f6f7f9; padding-top: 4px; gap: 8px; }
 #sheetSearch { background: #f6f7f9; }
+#searchResult:empty { display: none; }
+#searchResult:not(:empty) { padding: 10px 12px; color: #233750; background: #e8f1ff; border-radius: 12px; }
 .sok-grupp { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; margin: 6px 4px -2px; }
 .sok-kort { background: #fff; border-radius: 16px; overflow: hidden; }
 .sok-rad { display: flex; align-items: center; gap: 12px; width: 100%; border: none; border-bottom: 1px solid #eef0f2; background: #fff; padding: 11px 14px; text-align: left; color: var(--ink); font-family: inherit; }
@@ -812,8 +814,9 @@ html, body { overscroll-behavior: none; }
 .inv-chips button.sel { background: #6d28d9; border-color: #6d28d9; }
 .inv-chips button small { opacity: .8; font-weight: 600; margin-left: 4px; }
 .inv-legend .lg-prick { width: 12px; height: 12px; border-radius: 50%; }
-.leaflet-div-icon.inv-map-id-icon { display: grid; place-items: center; border: 0; background: transparent; }
-.inv-map-id-icon > span { display: grid; place-items: center; min-width: 31px; height: 31px; padding: 0 6px; border: 2.5px solid #fff; border-radius: 999px; background: #6d28d9; color: #fff; box-shadow: 0 2px 6px rgba(30,18,75,.38); font-size: 13px; font-weight: 850; line-height: 1; cursor: pointer; }
+.inv-map-id-icon { display: grid; place-items: center; border: 0; background: transparent; }
+.inv-map-id-icon > i { position: absolute; left: 50%; top: calc(50% - 1px); height: 2px; width: 32px; border-radius: 2px; transform-origin: left center; box-shadow: 0 0 0 1px #fff; background: #6941ac; pointer-events: none; }
+.inv-map-id-icon > span { position: relative; display: grid; place-items: center; min-width: 31px; height: 31px; padding: 0 6px; border: 2.5px solid #fff; border-radius: 999px; background: #6d28d9; color: #fff; box-shadow: 0 2px 6px rgba(30,18,75,.38); font-size: 13px; font-weight: 850; line-height: 1; cursor: pointer; }
 .inv-map-id-icon:active > span { transform: scale(.93); }
 .inv-map-popup { min-width: 235px; color: #17243a; }
 .inv-map-popup > b { display: block; margin-bottom: 6px; font-size: 13px; }
@@ -866,7 +869,8 @@ html, body { overscroll-behavior: none; }
 .kartkallor > span, .kartkallor summary { background: rgba(255,255,255,.94); border-radius: 6px; padding: 3px 6px; }
 .kartkallor summary { cursor: pointer; list-style: none; }
 .kartkallor details > div { position: absolute; bottom: 26px; left: 0; width: max-content; max-width: 85vw; background: white; border: 1px solid #ccc; padding: 10px; border-radius: 9px; font-size: 12px; line-height: 1.7; }
-#ptRemove { margin-top: 12px; }
+#ptRemove { margin: 8px 0; min-height: 46px; width: 100%; background: #fff1f0; border-radius: 12px; }
+#entryText, #ptVad { user-select: text; -webkit-user-select: text; }
 
 /* Fältlista och lugnare mobilkontroller */
 .route-body { gap: 12px; background: #f4f5f7; }
@@ -960,6 +964,9 @@ body.map-pan .bar { opacity: 0; transform: translateY(14px); pointer-events: non
 .inv-recent-range label { display: grid; gap: 3px; color: #68736b; font-size: 9px; font-weight: 750; }
 .inv-recent-range input { width: 100%; min-width: 0; height: 31px; border: 1px solid #dfe5e0; border-radius: 8px; padding: 0 7px; color: #142238; font-size: 12px; font-weight: 750; font-variant-numeric: tabular-nums; }
 .inv-recent-save { width: 100%; height: 34px; border: 0; border-radius: 9px; padding: 0 10px; background: #17653a; color: #fff; font-size: 11px; font-weight: 800; }
+.inv-recent-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.inv-recent-actions button { padding: 0 4px; min-height: 38px; height: auto; }
+#invRecentMap { color: #11478b; background: #e8f1ff; }
 .inv-recent-save:disabled { opacity: .55; }
 .gv-sheet { position: fixed; inset: 0; z-index: 1900; overflow: hidden; }
 .gv-inv-toast { position: absolute; z-index: 30; top: calc(116px + var(--st)); left: 12px; width: min(330px, calc(100vw - 24px)); border: 1px solid rgba(255,255,255,.82); border-radius: 13px; padding: 10px 13px; background: rgba(250,252,250,.96); color: #17243a; box-shadow: 0 5px 22px rgba(0,0,0,.2); font-size: 13px; font-weight: 750; line-height: 1.35; pointer-events: none; opacity: 1; transition: opacity .35s ease, transform .35s ease; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
