@@ -1321,10 +1321,6 @@
       return hit ? `Väg ${hit.name} · MED ${fmtM(hit.med)}` : 'Egen plats';
     }
   });
-  function routeDistance() {
-    const stop = routePlanner.current();
-    return stop && fix ? { stop, distance: avstM(fix.lat, fix.lon, stop.lat, stop.lon) } : null;
-  }
   function updateRouteHint() {
     if (!routePlanner.current()) return;
     routePlanner.drive();
@@ -1385,7 +1381,6 @@
       { const vt = vdText(Engine.findRoad(hit.name), hit.med); if (vt) parts.unshift(vt); }
       if (hit.also && hit.also.length) parts.unshift('Även väg ' + hit.also.join(', '));
       { const ra = rastVid(fix.lat, fix.lon); if (ra) parts.unshift('🅿 ' + ra.namn); }
-      const rt = routeDistance(); if (rt) parts.unshift(`Rutt ${routePlanner.index() + 1}/${routePlanner.count()} · ${Math.round(rt.distance)} m till ${rt.stop.name}`);
       $('hudInfo').textContent = parts.join(' · ');
       highlight(hit.road);
     } else {
@@ -1393,8 +1388,7 @@
       $('hudMed').textContent = '–'; $('hudMot').textContent = 'MOT –'; $('hudDir').textContent = '';
       const n = Engine.nearestAny(fix.E, fix.N);
       const ra = rastVid(fix.lat, fix.lon);
-      const rt = routeDistance();
-      $('hudInfo').textContent = (rt ? `Rutt ${routePlanner.index() + 1}/${routePlanner.count()} · ${Math.round(rt.distance)} m till ${rt.stop.name} · ` : '') + (ra ? '🅿 ' + ra.namn + ' · ' : '') + 'Ingen statlig väg inom 75 m' + (n ? ` · närmast väg ${n.name} (${n.d < 1000 ? Math.round(n.d) + ' m' : (n.d / 1000).toFixed(1) + ' km'})` : '');
+      $('hudInfo').textContent = (ra ? '🅿 ' + ra.namn + ' · ' : '') + 'Ingen statlig väg inom 75 m' + (n ? ` · närmast väg ${n.name} (${n.d < 1000 ? Math.round(n.d) + ' m' : (n.d / 1000).toFixed(1) + ' km'})` : '');
       highlight(null);
     }
   }
@@ -3870,7 +3864,22 @@ let gvUnderlagTimer = 0, gvUnderlagSeq = 0;
           ${row(m20, 'PMS · mätning 20 m', d => `<p>${gvUnderlagDatum(d.MeasurementDate)}</p><div class="gv-underlag-values">${item('IRI vänster', d.IRILeft == null ? '–' : gvUnderlagTal(d.IRILeft))}${item('IRI höger', d.IRIRight == null ? '–' : gvUnderlagTal(d.IRIRight))}${item('Max spårdjup', d.RutDepthMax17 == null ? '–' : `${gvUnderlagTal(d.RutDepthMax17)} mm`)}</div>`)}
           </div>` + `<footer>NVDB och PMSv4 · Trafikverket · hämtat ${gvUnderlagDatum(j.fetchedAt)} <a href="https://pmsv4.trafikverket.se/" target="_blank" rel="noopener">Öppna PMSv4</a></footer>`;
       } catch (e) {
-        if (nr === gvUnderlagSeq && box.open) out.textContent = e.message || 'Kunde inte hämta Trafikverkets data.';
+        if (nr !== gvUnderlagSeq || !box.open) return;
+        const reason = /okänd åtgärd/i.test(e.message || '')
+          ? 'Det kopplade skriptet saknar stöd för vägdata. Uppdatera Apps Script för att hämta aktuella mätningar.'
+          : e.message || 'Kunde inte hämta Trafikverkets data.';
+        const d = vagdata(Engine.findRoad(target.vag), target.med);
+        const facts = [
+          ['Hastighet', d.h && gvUnderlagTal(d.h) + ' km/h'],
+          ['ÅDT', d.a == null ? null : gvUnderlagTal(d.a)],
+          ['Vägklass', d.k],
+          ['Slitlager', d.s && (d.s === 2 ? 'Grus' : 'Belagd')]
+        ].filter(([, value]) => value != null && value !== 0);
+        const fields = facts.map(([label, value]) => '<span><small>' + label + '</small><b>' + escI(value) + '</b></span>').join('');
+        out.innerHTML = '<header><b>Väg ' + escI(target.vag) + ' · MED ' + escI(fmtM(target.med)) + '</b><small>' + escI(reason) + '</small></header>'
+          + '<section><b>Lokala uppgifter · PMSv4</b>'
+          + (fields ? '<div class="gv-underlag-values">' + fields + '</div>' : '<small>Lokala värden saknas på den här sektionen.</small>')
+          + '</section><footer>Vägnät byggt ' + escI(window.ROADS.built || '–') + ' <a href="https://pmsv4.trafikverket.se/" target="_blank" rel="noopener">Öppna PMSv4</a></footer>';
       }
     }, 350);
   }
