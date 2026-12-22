@@ -1514,7 +1514,7 @@
 
   let wake = null;
   async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wake = await navigator.wakeLock.request('screen'); } catch {} }
-  document.addEventListener('visibilitychange', () => { keepAwake(); if (document.visibilityState === 'visible') { document.body.classList.remove('map-pan'); clearTimeout(routeDragTimer); trySync(); } });
+  document.addEventListener('visibilitychange', () => { keepAwake(); if (document.visibilityState === 'visible') { document.body.classList.remove('map-pan'); clearTimeout(routeDragTimer); invSchedule(250); } });
   keepAwake();
 
   // ---------- Rastplatser ----------
@@ -2323,7 +2323,15 @@
   }
   window.addEventListener('online', () => invSchedule(100));
   window.addEventListener('offline', () => invRefresh());
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) invSchedule(250); });
+  // En annan BAS-flik kan redan ha flyttat eller raderat en grupp.
+  window.addEventListener('storage', ev => {
+    if (!invReady || ev.key !== 'bas_' + INV_WORK_KEY || !ev.newValue) return;
+    const updated = Ark.LS.get(INV_WORK_KEY, null);
+    if (!updated?.roads || !Array.isArray(updated.actions)) return;
+    invWork = updated;
+    delete $('gvInvQueue').dataset.rendered;
+    if (!document.hidden) invRefresh();
+  });
   setInterval(() => { if (!document.hidden) void invRetryPending(); }, 60000);
   setTimeout(async () => {
     try {
@@ -2621,7 +2629,7 @@
       irLokala.push({ id: `lokal-${group.uid}`, localNr: invGruppNr(group), localState: 'Ej synkad till arket', vag: road, med: group.a, till: group.b,
         status: 'Inventering', sida: [...new Set(group.ranges.map(x => x.side || 'Båda'))].length === 1 ? group.ranges[0].side : 'Båda',
         forslag: [...new Set(group.ranges.map(x => x.type))].join(' · '), vad: group.ranges.map(x => `${x.type} · ${fmtM(x.a)} → ${fmtM(x.b)} · ${invSidaTxt(x.side)}`).join('\n'),
-        invRanges: group.ranges, do: Engine.doAt(Engine.findRoad(road), group.a)?.name || Ark.LS.get('senasteDo', 'Östra') });
+        invRanges: group.ranges, do: (Engine.findRoad(road) && Engine.doAt(Engine.findRoad(road), group.a)?.name) || Ark.LS.get('senasteDo', 'Östra') });
     }
     irBort.clear();
     renderInvRap(); $('sheetInvRap').classList.remove('hidden'); $('irLista').scrollTop = 0;
@@ -3019,7 +3027,7 @@
       busy(false);
     }
     $('sheetSettings').classList.add('hidden');
-    trySync();
+    invSchedule(0);
   };
   // Kopplingslänk: …/#koppla=…
   (async () => {
@@ -3027,7 +3035,7 @@
     const code = location.hash + ' ' + location.search; history.replaceState(null, '', location.pathname);
     busy(true, 'Kopplar till listan …');
     try {
-      const c = await Ark.connect(code); busy(false);
+      const c = await Ark.connect(code); busy(false); invSchedule(0);
       if (!Ark.namn()) openSettings(`Kopplad till ${c.ark}. Skriv ditt namn så syns det i listan.`);
       else toast(`Kopplad till ${c.ark} som ${Ark.namn()} ✓`);
     } catch (e) { busy(false); toast('Kopplingen misslyckades: ' + e.message, 5000); }
@@ -3262,6 +3270,7 @@
     invRecentSel = 'g:' + group.uid;
     LAGER.inv = 'pa'; Ark.LS.set('lgInvLager', 'pa');
     invSaveWork(); invSum(); renderGvInvWork(); invSchedule();
+    if (vbMap && $('sheetGv').classList.contains('vb-pa')) vbKartaRita();
     if (conflict && quiet && !active.extra) toast(`Extra delsträcka sparades automatiskt för ${conflict.type} · ${fmtM(conflict.a)}–${fmtM(conflict.b)}. Granska den i panelen.`, 4500);
     if (!quiet && !invGatuvyBekrafta(group, ranges)) toast(`ID ${String(invGruppNr(group)).padStart(2, '0')} · ${ranges.map(x => x.type).join(' + ')} · ${fmtM(ranges[0].a)}–${fmtM(ranges[0].b)} · ${invSidaTxt(active.side)}`, 3500);
     return true;
@@ -3304,7 +3313,7 @@
     const group = invRoadState(road).groups.find(x => x.uid === uid);
     if (!group || invBusy.has(uid)) return false;
     const version = JSON.stringify(group);
-    const valid = () => state.groups.includes(group) && JSON.stringify(group) === version && !invBusy.has(uid)
+    const valid = () => state === invRoadState(road) && state.groups.includes(group) && JSON.stringify(group) === version && !invBusy.has(uid)
       && (!options.auto || (!draft && !pt && $('fraga').classList.contains('hidden') && !invEditing(uid)));
     if (!Ark.conn() || !navigator.onLine) {
       if (!options.auto) toast('ID:t ligger kvar lokalt och försöker sparas när listan är tillgänglig.', 4500);
@@ -3694,7 +3703,7 @@
     follow = false; $('btnFollow').classList.remove('on');
     const size = map.getSize(), hud = $('hud').getBoundingClientRect();
     const wide = size.x > 760, top = Math.min(size.y * .48, hud.bottom + 18);
-    const bounds = [...path, ...invOffsetSegments(R, a, b, 'Båda', 5, invReveal?.types?.length + 2 || 3).flat()];
+    const bounds = [...path, ...invOffsetSegments(R, a, b, 'Båda', 5, (invReveal?.types?.length || 1) + 2).flat()];
     map.fitBounds(L.latLngBounds(bounds), { animate: false, maxZoom: 18,
       paddingTopLeft: wide ? [Math.ceil(hud.right) + 32, 54] : [46, top],
       paddingBottomRight: [Math.min(96, size.x * .24), Math.min(120, size.y * .22)] });
