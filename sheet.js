@@ -62,6 +62,20 @@
     if (!j.ok) throw new Error(j.fel || 'Fel från arket');
     return j;
   }
+  // NVDB/PMS is routed through Apps Script; the Trafikverket API key stays server-side.
+  const vagUnderlagCache = new Map(), vagUnderlagPagar = new Map();
+  async function vagunderlag(road, med) {
+    const vag = String(road || '').trim(), sek = Math.round(Number(med));
+    if (!vag || !Number.isFinite(sek) || sek < 0) throw new Error('Väg eller MED-sektion saknas');
+    const key = `${vag.toUpperCase()}|${sek}`, cached = vagUnderlagCache.get(key);
+    if (cached && Date.now() - cached.at < 5 * 60 * 1000) return cached.data;
+    if (vagUnderlagPagar.has(key)) return vagUnderlagPagar.get(key);
+    const req = get('vagunderlag', null, `&vag=${encodeURIComponent(vag)}&med=${encodeURIComponent(sek)}`)
+      .then(data => { vagUnderlagCache.set(key, { at: Date.now(), data }); return data; })
+      .finally(() => vagUnderlagPagar.delete(key));
+    vagUnderlagPagar.set(key, req);
+    return req;
+  }
   async function connect(text) {
     const c = parseCode(text);
     if (!c) throw new Error(/koppla/i.test(text || '') ? 'Länken är ofullständig. Kopiera hela länken igen (den är lång) eller be om en ny.' : 'Länken känns inte igen');
@@ -180,10 +194,17 @@
       tumme: p.tumme ? await toB64(p.tumme) : null
     };
     if (p.typ !== 'andra') body.bild = body.bilder[0] || null; // äldre Kod.gs (version 1) läser bara en bild
-    const r = await fetch(c.url, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow' });
-    const j = await r.json();
-    if (!j.ok) throw new Error(j.fel || 'Arket tog inte emot punkten');
-    return j;
+    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 60000);
+    try {
+      const r = await fetch(c.url, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow', signal: controller.signal });
+      if (!r.ok) throw new Error(`Arket svarade med HTTP ${r.status}`);
+      const j = await r.json();
+      if (!j.ok) throw new Error(j.fel || 'Arket tog inte emot punkten');
+      return j;
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw new Error('Tidsgränsen för synkronisering gick ut. Punkten ligger kvar i kön.');
+      throw e;
+    } finally { clearTimeout(timer); }
   }
   // En synk åt gången. Samtidiga anrop delar samma pågående jobb.
   let syncPromise = null;
@@ -194,12 +215,12 @@
       let sent = 0, failed = 0, lastId = null, lastError = null;
       for (const q of (await queue.all()).sort((a, b) => (a.created || 0) - (b.created || 0))) {
         try { const j = await post(q); await queue.del(q.uid); sent++; lastId = j.id; }
-        catch (e) { failed++; lastError = e.message; q.lastError = e.message; await queue.put(q); }
+        catch (e) { failed++; lastError = e.message; q.lastError = e.message; await queue.put(q); break; }
       }
       return { sent, failed, lastId, lastError };
     })().finally(() => { syncPromise = null; });
     return syncPromise;
   }
 
-  g.Ark = { LS, queue, conn, connect, parseCode, loadKonton, nyRastplats, lista, tummar, tummarSparade, diagnos, BEHOV, get, bild, harBild, forhamta, sync, namn: () => LS.get('namn', ''), setNamn: n => LS.set('namn', n) };
+  g.Ark = { LS, queue, conn, connect, parseCode, loadKonton, nyRastplats, lista, tummar, tummarSparade, diagnos, BEHOV, get, vagunderlag, bild, harBild, forhamta, sync, namn: () => LS.get('namn', ''), setNamn: n => LS.set('namn', n) };
 })(window);
