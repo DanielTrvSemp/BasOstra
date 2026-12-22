@@ -179,5 +179,17 @@
   }
   const DO_LIST = () => (g.ROAD_DO ? g.ROAD_DO.do : ['Norra', 'Västra', 'Östra', 'Sydvästra', 'Sydöstra']);
 
-  g.Engine = { load, locate, candidates, nearestAny, findRoad, pointAt, segment, latlngs, labelPoints, labelMeds, roads, roadName, doAt, doNear, DO_LIST, nearestOn };
+  // Samma förenklade länsgräns som på kartan. Används för både väg- och adressök.
+  function iVarmland(lat, lon) {
+    const ring = g.DO_GRANSER?.lan;
+    if (!ring?.length || !Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [y, x] = ring[i], [y0, x0] = ring[j];
+      if ((y > lat) !== (y0 > lat) && lon < x + (x0 - x) * (lat - y) / (y0 - y)) inside = !inside;
+    }
+    return inside;
+  }
+
+  g.Engine = { load, iVarmland, locate, candidates, nearestAny, findRoad, pointAt, segment, latlngs, labelPoints, labelMeds, roads, roadName, doAt, doNear, DO_LIST, nearestOn };
 })(window);
