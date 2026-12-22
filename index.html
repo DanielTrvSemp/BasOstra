@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="leaflet.css">
 <link rel="stylesheet" href="maplibre-gl.css">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="bas-data.css">
 </head>
 <body>
 <div id="map"></div>
@@ -122,6 +123,7 @@
     <button id="vkX" class="vk-x" aria-label="Stäng"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="14" height="14"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button>
   </div>
   <div id="vkChips" class="vk-chips"></div>
+  <div class="bd-shortcuts"><button id="vkData">Vägdata · PMS/NVDB</button><button id="vkSlope">Släntprofil</button></div>
   <div class="vk-knappar">
     <button id="vkGv" class="vk-knapp"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Gatuvy</button>
     <a id="vkNav" class="vk-knapp" target="_blank" rel="noopener"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3,11 21,3 13,21 11,13"/></svg>Navigera</a>
@@ -168,7 +170,7 @@
       <p id="liveSek" class="g-live">–</p>
     
     </div>
-    <div class="fld-lbl">Arbete</div>
+    <div class="fld-lbl">Arbete <button id="wrEntry" type="button" class="link inv-only">Redigera register</button></div>
     <div class="inv-arb inv-only" id="invArbete"></div>
     <div class="kq kq3 ej-inv" id="kontoQuick"></div>
     <select id="entryKonto" class="selbox dold-val" aria-hidden="true" tabindex="-1"><option value="">Annat konto …</option></select>
@@ -328,6 +330,8 @@
     <div class="legend inv-legend" id="lgInvLegend"></div>
     <div class="fld-lbl">Driftområdesgränser</div>
     <div class="chips" id="lgDo"></div>
+    <div class="fld-lbl">Lokala underlag</div>
+    <div id="bdLayers"></div>
     <div class="fld-lbl">Bakgrundskarta</div>
     <div class="bg-lista" id="lgBg"></div>
     <p class="hint lg-hint" id="lgBgInfo"></p>
@@ -396,6 +400,11 @@
     <div class="grupp set-grupp">
       <label class="fld">Ditt namn (blir "Inlagd av" i listan)<input id="setName" autocomplete="name"></label>
       <p id="nameHint" class="hint hidden">Namnet kommer från din personliga länk.</p>
+    </div>
+    <div class="fld-lbl lista-lbl">VÄG OCH INVENTERING</div>
+    <div class="grupp set-grupp bd-options">
+      <button id="setRoadInfo"><span>Vägdata och släntprofil<small>PMSv4 · NVDB · Markhöjd</small></span>›</button>
+      <button id="setRegister"><span>Arbetsregister<small>Namn, färg, enhet, konto och ordning</small></span>›</button>
     </div>
     <div class="fld-lbl lista-lbl">KOPPLING TILL ARKET</div>
     <div class="grupp set-grupp">
@@ -535,6 +544,11 @@
 <script defer src="report.js"></script>
 <script defer src="route-order.js"></script>
 <script defer src="field-route.js"></script>
+<script defer src="bas-data.js"></script>
+<script defer src="work-register.js"></script>
+<script defer src="culvert-reader.js"></script>
+<script defer src="parcel-reader.js"></script>
+<script defer src="local-layers.js"></script>
 <script defer src="app.js"></script>
 </body>
 </html>

@@ -50,6 +50,7 @@
     for (const r of sorted) { if (r.b <= end) continue; total += r.b - Math.max(r.a, end); end = r.b; }
     return total;
   };
+  const piece = type => !!g.WorkRegister?.piece(type);
   const invQuantities = p => {
     const groups = new Map();
     for (const r of invRangeRows(p)) {
@@ -57,17 +58,17 @@
       if (!groups.has(key)) groups.set(key, { type: r.type, side: r.side, ranges: [] });
       groups.get(key).ranges.push(r);
     }
-    return [...groups.values()].map(g => ({ type: g.type, side: g.side, meters: unionMeters(g.ranges) }));
+    return [...groups.values()].map(g => ({ type: g.type, side: g.side, meters: piece(g.type) ? 0 : unionMeters(g.ranges), pieces: piece(g.type) ? g.ranges.length : 0 }));
   };
   const invAgg = rows => {
     const groups = new Map();
     for (const [index, p] of rows.entries()) for (const q of invQuantities(p)) {
       const key = `${q.type}\u0000${q.side}`;
-      if (!groups.has(key)) groups.set(key, { type: q.type, side: q.side, ids: new Set(), meters: 0 });
+      if (!groups.has(key)) groups.set(key, { type: q.type, side: q.side, ids: new Set(), meters: 0, pieces: 0 });
       const g = groups.get(key), id = String(p.id || p.nr || `rad-${index}`);
-      if (!g.ids.has(id)) { g.ids.add(id); g.meters += q.meters; }
+      if (!g.ids.has(id)) { g.ids.add(id); g.meters += q.meters; g.pieces += q.pieces; }
     }
-    return [...groups.values()].map(g => ({ type: g.type, side: g.side, count: g.ids.size, meters: g.meters }))
+    return [...groups.values()].map(g => ({ type: g.type, side: g.side, count: g.ids.size, meters: g.meters, pieces: g.pieces }))
       .sort((a, b) => a.type.localeCompare(b.type, 'sv') || a.side.localeCompare(b.side, 'sv'));
   };
 
@@ -284,7 +285,7 @@ const e = it.seg[it.seg.length - 1], q = px(e[0], e[1]);
     if (inv) {
       // sida 1: sammanställning per typ (konto) och sida
       header(`${titel} – sammanställning`);
-      const quantities = invAgg(list), tot = { n: list.length, m: quantities.reduce((n, x) => n + x.meters, 0) };
+      const quantities = invAgg(list), tot = { n: list.length, st: quantities.reduce((n,x)=>n+x.pieces,0), m: quantities.reduce((n, x) => n + x.meters, 0) };
       doc.setFontSize(10);
       doc.text(`${list.length} ID på väg ${road.name}, sektion ${fmt(Math.min(...list.map(p => p.med ?? 1e9)))}–${fmt(Math.max(...list.map(p => p.till ?? p.med ?? 0)))}. ID 1 har lägst MED.`, M, 21);
       doc.setFontSize(8.5); doc.setTextColor(85); doc.text('Mängd redovisas per arbete och sida. Samma ID kan förekomma på flera rader.', M, 25); doc.setTextColor(20);
@@ -296,11 +297,11 @@ const e = it.seg[it.seg.length - 1], q = px(e[0], e[1]);
       for (const q of quantities) {
         if (yy > PH - 20) { doc.addPage(); header(`${titel} – sammanställning (forts.)`); yy = 20; }
         doc.setFont('helvetica', 'bold'); doc.text(doc.splitTextToSize(q.type, 115)[0], k1 + 1.5, yy + 5);
-        doc.setFont('helvetica', 'normal'); doc.text(q.side, k2, yy + 5); doc.text(String(q.count), k3, yy + 5); doc.text(q.meters ? fmt(q.meters) + ' m' : '–', k4, yy + 5);
+        doc.setFont('helvetica', 'normal'); doc.text(q.side, k2, yy + 5); doc.text(String(q.count), k3, yy + 5); doc.text(q.pieces ? fmt(q.pieces) + ' st' : q.meters ? fmt(q.meters) + ' m' : '–', k4, yy + 5);
         yy += 7; doc.setDrawColor(230); doc.line(M, yy, M + 230, yy);
       }
       if (yy > PH - 14) { doc.addPage(); header(`${titel} – sammanställning (forts.)`); yy = 20; }
-      doc.setFont('helvetica', 'bold'); doc.text('Totalt', k1 + 1.5, yy + 5.5); doc.text(String(tot.n), k3, yy + 5.5); doc.text(tot.m ? fmt(tot.m) + ' m' : '–', k4, yy + 5.5);
+      doc.setFont('helvetica', 'bold'); doc.text(tot.st ? 'Totalt inkl. '+fmt(tot.st)+' st' : 'Totalt', k1 + 1.5, yy + 5.5); doc.text(String(tot.n), k3, yy + 5.5); doc.text(tot.m ? fmt(tot.m) + ' m' : '–', k4, yy + 5.5);
       doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(90);
       doc.text('Mängd är summerad per arbete och sida.', M, yy + 13); doc.setTextColor(20);
       doc.addPage();
@@ -438,7 +439,7 @@ const e = it.seg[it.seg.length - 1], q = px(e[0], e[1]);
       doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(`Värmland · ${today}`, PW - M, 8.7, { align: 'right' }); doc.setTextColor(20);
     };
     huvud('Inventering – samlad rapport');
-    const tot = { n: 0, m: 0 };
+    const tot = { n: 0, m: 0, st: 0 };
     doc.setFontSize(10);
     doc.text(`${grupper.reduce((a, g) => a + g.rows.length, 0)} ID på ${grupper.length} vägar. Mängd redovisas per arbete och sida; samma ID kan finnas på flera rader.`, M, 21);
     doc.setFontSize(8.5); doc.setTextColor(85); doc.text('Varje väg har egna sidor efter den här sammanställningen.', M, 25); doc.setTextColor(20);
@@ -451,17 +452,17 @@ const e = it.seg[it.seg.length - 1], q = px(e[0], e[1]);
     rubrik();
     for (const g of grupper) {
       const quantities = invAgg(g.rows);
-      tot.n += g.rows.length; tot.m += quantities.reduce((n, q) => n + q.meters, 0);
+      tot.n += g.rows.length; tot.st += quantities.reduce((n,q)=>n+q.pieces,0); tot.m += quantities.reduce((n, q) => n + q.meters, 0);
       for (const q of quantities) {
         if (yy > PH - 20) { doc.addPage(); huvud('Inventering – samlad rapport (forts.)'); yy = 20; rubrik(); }
         doc.setFontSize(8.5); doc.setFont('helvetica', 'bold'); doc.text(String(g.road), M + 1.5, yy + 5);
         doc.setFont('helvetica', 'normal'); doc.text(doc.splitTextToSize(q.type, 118)[0], M + 32, yy + 5); doc.text(q.side, M + 155, yy + 5);
-        doc.text(String(q.count), M + 202, yy + 5); doc.text(q.meters ? fmt(q.meters) + ' m' : '–', M + 242, yy + 5);
+        doc.text(String(q.count), M + 202, yy + 5); doc.text(q.pieces ? fmt(q.pieces) + ' st' : q.meters ? fmt(q.meters) + ' m' : '–', M + 242, yy + 5);
         yy += 7; doc.setDrawColor(230); doc.line(M, yy, PW - M, yy);
       }
     }
     if (yy > PH - 14) { doc.addPage(); huvud('Inventering – samlad rapport (forts.)'); yy = 20; }
-    doc.setFont('helvetica', 'bold'); doc.text('Alla vägar', M + 1.5, yy + 5.5); doc.text(String(tot.n), M + 202, yy + 5.5);
+    doc.setFont('helvetica', 'bold'); doc.text(tot.st ? 'Alla vägar · '+fmt(tot.st)+' st' : 'Alla vägar', M + 1.5, yy + 5.5); doc.text(String(tot.n), M + 202, yy + 5.5);
     doc.text(tot.m ? fmt(tot.m) + ' m' : '–', M + 242, yy + 5.5); doc.setFont('helvetica', 'normal');
     for (const [i, g] of grupper.entries()) {
       const r = String(g.road).split('/')[0].trim();
@@ -472,10 +473,10 @@ const e = it.seg[it.seg.length - 1], q = px(e[0], e[1]);
   }
   // Excel att mängda i: granskningsbara arbetsintervall plus en summering per väg, arbete och sida.
   function inventeringExcel(grupper) {
-    const rub = ['Väg', 'Startsektion (MED)', 'Slutsektion (MED)', 'Mängd (m)', 'Arbete', 'Sida', 'Kritiskt', 'ID', 'Driftområde', 'Inlagd', 'Anteckning', 'Gatuvy', 'Punkt-ID'];
-    const rader = [rub], feta = [0], summary = [['Väg', 'Arbete', 'Sida', 'Antal ID', 'Mängd (m)']], summaryBold = [0], totals = new Map();
+    const rub = ['Väg', 'Startsektion (MED)', 'Slutsektion (MED)', 'Mängd (m)', 'Arbete', 'Sida', 'Kritiskt', 'ID', 'Driftområde', 'Inlagd', 'Anteckning', 'Gatuvy', 'Punkt-ID', 'Mängd (st)', 'Konto'];
+    const rader = [rub], feta = [0], summary = [['Väg', 'Arbete', 'Sida', 'Antal ID', 'Mängd (m)', 'Mängd (st)']], summaryBold = [0], totals = new Map();
     const ord = grupper.slice().sort((a, b) => vagNr(a.road) - vagNr(b.road) || String(a.road).localeCompare(String(b.road), 'sv'));
-    let alla = 0, allaN = 0;
+    let alla = 0, allaN = 0, allaSt = 0;
     for (const g of ord) {
       const r = String(g.road).split('/')[0].trim();
       const l = g.rows.map(p => ({ ...p, med: num(p.med), till: num(p.till) }))
@@ -483,34 +484,34 @@ const e = it.seg[it.seg.length - 1], q = px(e[0], e[1]);
       l.forEach(p => {
         const ranges = invRangeRows(p), workRanges = ranges.length ? ranges : [{ type: arbTxt(p), side: p.sida || 'Okänd', a: null, b: null }];
         for (const q of workRanges) {
-          const lang = q.a == null || q.b == null ? '' : Math.max(0, q.b - q.a);
-          rader.push([r, q.a ?? '', q.b ?? '', lang, q.type, q.side, p.kritisk ? p.kritisk.v : '', p.nr ?? '', p.do || '', p.inlagd || '', [p.vad, p.fri].filter(Boolean).join(' · '), p.gatuvy || '', p.id || '']);
+          const lang = piece(q.type) || q.a == null || q.b == null ? '' : Math.max(0, q.b - q.a);
+          rader.push([r, q.a ?? '', q.b ?? '', lang, q.type, q.side, p.kritisk ? p.kritisk.v : '', p.nr ?? '', p.do || '', p.inlagd || '', [p.vad, p.fri].filter(Boolean).join(' · '), p.gatuvy || '', p.id || '', piece(q.type) ? 1 : '', p.konto || window.WorkRegister?.lookup(q.type)?.account || '']);
         }
       });
-      const quantities = invAgg(l); let m = 0;
+      const quantities = invAgg(l); let m = 0, st = 0;
       for (const q of quantities) {
-        summary.push([r, q.type, q.side, q.count, q.meters]); m += q.meters;
+        summary.push([r, q.type, q.side, q.count, q.meters, q.pieces]); m += q.meters; st += q.pieces;
         const key = `${q.type}\u0000${q.side}`;
-        if (!totals.has(key)) totals.set(key, { type: q.type, side: q.side, count: 0, meters: 0 });
-        const total = totals.get(key); total.count += q.count; total.meters += q.meters;
+        if (!totals.has(key)) totals.set(key, { type: q.type, side: q.side, count: 0, meters: 0, pieces: 0 });
+        const total = totals.get(key); total.count += q.count; total.meters += q.meters; total.pieces += q.pieces;
       }
-      alla += m; allaN += l.length;
+      alla += m; allaSt += st; allaN += l.length;
       feta.push(rader.length);
-      rader.push([`Summa väg ${r}`, '', '', m || 0, '', '', '', `${l.length} ID`, '', '', '', '', '']);
+      rader.push([`Summa väg ${r}`, '', '', m || 0, '', '', '', `${l.length} ID`, '', '', '', '', '', st]);
       rader.push([]);
     }
     feta.push(rader.length);
-    rader.push(['Alla vägar', '', '', alla || 0, '', '', '', `${allaN} ID`, '', '', '', '', '']);
+    rader.push(['Alla vägar', '', '', alla || 0, '', '', '', `${allaN} ID`, '', '', '', '', '', allaSt]);
     summary.push([]);
     summaryBold.push(summary.length);
-    summary.push(['Alla vägar', 'Arbete', 'Sida', 'Antal ID', 'Mängd (m)']);
+    summary.push(['Alla vägar', 'Arbete', 'Sida', 'Antal ID', 'Mängd (m)', 'Mängd (st)']);
     for (const q of [...totals.values()].sort((a, b) => a.type.localeCompare(b.type, 'sv') || a.side.localeCompare(b.side, 'sv')))
-      summary.push(['Alla vägar', q.type, q.side, q.count, q.meters]);
+      summary.push(['Alla vägar', q.type, q.side, q.count, q.meters, q.pieces]);
     summaryBold.push(summary.length);
-    summary.push(['Alla vägar totalt', '', '', allaN, alla]);
+    summary.push(['Alla vägar totalt', '', '', allaN, alla, allaSt]);
     return Xlsx.bok([
-      { namn: 'Arbetsrader', rader, bredder: [12, 17, 17, 12, 22, 12, 12, 9, 14, 17, 42, 28, 20], feta },
-      { namn: 'Summering', rader: summary, bredder: [12, 26, 12, 12, 14], feta: summaryBold }
+      { namn: 'Arbetsrader', rader, bredder: [12, 17, 17, 12, 22, 12, 12, 9, 14, 17, 42, 28, 20, 14, 25], feta },
+      { namn: 'Summering', rader: summary, bredder: [12, 26, 12, 12, 14, 14], feta: summaryBold }
     ]);
   }
   async function reservRapport(rows, cause) {

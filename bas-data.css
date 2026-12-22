@@ -1,0 +1,82 @@
+/* Vägdata, arbetsregister och lokala kartlager */
+.bd-shortcuts,.bd-tabs,.wr-pair,.bd-options button,.bas-dialog header,.bas-dialog footer>div,.bd-layer>div,.wr-items summary { display:flex; align-items:center; gap:8px }
+.bd-shortcuts button,.bd-tabs button,.bas-dialog button,.bd-go,.bd-upload,.bd-layer button,.bd-link {
+  display:inline-flex; align-items:center; justify-content:center; min-height:40px; padding:8px 13px; font:inherit; font-weight:650;
+  border:none; border-radius:12px; color:#0d573b; background:#e9f4ed; cursor:pointer; text-align:center
+}
+.bd-shortcuts button {flex:1; min-height:35px; font-size:13px; padding:5px 3px}
+.bd-shortcuts button:first-child {flex:1.55}
+.bd-options button {justify-content:space-between; width:100%; padding:13px 10px; text-align:left; color:#112844; font-size:16px; font-weight:650; background:none; border:0}
+.bd-options button+button {border-top:1px solid #e4e9eb}
+.bd-options small,.bas-dialog small,.bd-layer small,.bd-detail small,.bd-note,.bd-layer p {display:block; font-size:13px; font-weight:450; line-height:1.45; color:#536477; margin:4px 0}
+.bas-dialog {box-sizing:border-box; position:fixed; inset:0; margin:auto; padding:0; width:min(475px,calc(100vw - 20px)); max-width:100%;
+  max-height:94vh; max-height:94dvh; border:0; background:#f3f6f7; border-radius:23px; color:#102842;
+  font:15px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; box-shadow:0 12px 64px #0e253b38; overflow:hidden}
+.bas-dialog::backdrop {background:#0b1c305e; backdrop-filter:blur(3px)}
+.bd-inner {display:flex; flex-direction:column; max-height:94vh; max-height:94dvh}
+.bas-dialog header,.bas-dialog footer {flex:none; padding:13px 17px; background:white}
+.bas-dialog header {justify-content:space-between; border-bottom:1px solid #dfe7ea}
+.bas-dialog header small {margin:0; font-weight:550}
+.bas-dialog h2 {margin:2px 0; font-size:24px; letter-spacing:-.7px; color:#0a2445}
+.bas-dialog button:disabled,.bd-layer button:disabled {opacity:.46; cursor:default}
+.bas-dialog button.bd-go,.bd-go,.bd-layer button[aria-pressed=true] {background:#12633e;color:white}
+.bd-scroll {overflow:auto; overscroll-behavior:contain; min-height:90px; padding:14px 16px 21px; overflow-wrap:anywhere}
+.bd-select {display:grid; grid-template-columns:1fr 1fr auto; align-items:end; gap:9px; padding:15px 16px 9px}
+.bas-dialog label {min-width:0; display:block; font-size:13px; font-weight:600; color:#344963}
+.bas-dialog input,.bas-dialog select {display:block; font-family:inherit; font-size:16px; border:1px solid #cfd9dd; border-radius:10px; background:white; color:#102842;
+  min-height:42px; margin:4px 0 0; padding:6px; min-width:0; width:100%; box-sizing:border-box; user-select:text; -webkit-user-select:text}
+.bas-dialog input[type=range],.bas-dialog input[type=checkbox] {accent-color:#106a42}
+.bas-dialog input[type=checkbox] {width:20px; margin:0}
+.bas-dialog input[type=color] {padding:2px; height:42px}
+.bas-dialog .bd-tabs {margin:0 16px; padding:4px; background:#dfe6ea; border-radius:13px}
+.bas-dialog .bd-tabs button {flex:1; color:#425569; padding:6px 0; font-size:14px; min-height:35px; border-radius:10px; background:transparent}
+.bas-dialog .bd-tabs button[aria-pressed=true] {background:#fff; color:#102842; box-shadow:0 1px 5px #0a244520}
+.bd-meta {font-weight:700; margin-bottom:9px}
+.bd-detail section,.wr-items details,.bd-layer {margin:0 0 9px; padding:13px; background:#fff; border:1px solid #e0e6ea; border-radius:15px; color:#132941}
+.bd-detail dl {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:11px 15px; margin:10px 0 0}
+.bd-detail dt {font-size:12px; color:#536477}
+.bd-detail dd {margin:0; font-size:15px; line-height:1.35; font-weight:640; overflow-wrap:anywhere}
+.bd-detail svg {display:block; width:100%; margin-top:13px; font-size:13px; fill:#33485e}
+.bd-detail output {display:block; margin-bottom:10px; font-weight:600; color:#10583a}
+.bd-detail a,.bd-layer a {color:#116246; text-decoration:underline}
+.gv-underlag-body .bd-detail section {padding:10px}
+.gv-underlag-body .bd-detail section>b {font-size:13px}
+.gv-underlag-body .bd-detail dd {font-size:14px}
+.bd-layer {margin:6px 0; font-size:14px}
+.bd-layer small {display:inline; margin-left:6px}
+.bd-layer small.on {color:#12633e; font-weight:600}
+.bd-layer small[role=status] {display:block; margin:8px 0 0; overflow-wrap:anywhere}
+.bd-layer>div {flex-wrap:wrap}
+.bd-layer summary,.wr-items summary {cursor:pointer; font-weight:650}
+.bd-layer summary small {float:right; margin:0}
+.bas-dialog label.bd-upload,.bd-upload {position:relative; overflow:hidden; display:inline-flex; color:#0d573b; font-size:14px; font-weight:650; margin:4px 0}
+.bd-upload input[type=file] {position:absolute; inset:0; width:100%; height:100%; opacity:0; margin:0; cursor:pointer}
+.bd-upload:focus-within {outline:2px solid #17539b}
+.wr-items details {padding:0}
+.wr-items summary {padding:13px; list-style:none; gap:11px}
+.wr-items summary::-webkit-details-marker {display:none}
+.wr-items summary i {width:15px; height:15px; border-radius:50%; flex:none}
+.wr-items summary b {flex:1}
+.wr-items summary::after {content:'›'; font-size:19px; color:#677984}
+.wr-items [open] summary::after {transform:rotate(90deg)}
+.wr-items fieldset {margin:0; min-width:0; padding:0 13px 13px; border:0; display:grid; gap:9px}
+.wr-items .wr-pair>* {flex:1}
+.bas-dialog .wr-check {display:flex; align-items:center; gap:8px}
+.bas-dialog .wr-add {width:100%}
+.bas-dialog footer {border-top:1px solid #dfe7ea}
+.bas-dialog footer>div {justify-content:space-between; margin-top:9px}
+.bas-dialog .bd-note {margin:0 0 13px}
+.gvi-actions button[data-a]:not(.sel),.inv-arb button[data-a]:not(.sel) {border-color:var(--work); box-shadow:inset 4px 0 var(--work)}
+.gvi-actions {max-height:30vh; overflow-y:auto; overscroll-behavior:contain}
+.inv-recent-range label[hidden],.inv-map-range label[hidden] {display:none}
+@media (max-width:380px) {
+  .bas-dialog h2 {font-size:21px}
+  .bas-dialog button {font-size:14px; padding:7px 9px}
+  .bd-scroll {padding:12px}
+}
+@media (max-height:500px) {
+  .bas-dialog {overflow:auto}
+  .bd-inner {max-height:none}
+  .bd-scroll {overflow:visible}
+  .bas-dialog header {position:sticky; top:0; z-index:1}
+}
