@@ -1,8 +1,8 @@
 // Offline-stöd: appen och vägdatan sparas i telefonen, kartrutor sparas när de visas.
-const VERSION = 'bas-ostra-ark-v78';
+const VERSION = 'bas-ostra-ark-v79';
 const TILES = 'bas-ostra-tiles';
 const MAX_TILES = 6000;
-const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'sheet.js', 'report.js', 'jspdf.umd.min.js', 'engine.js', 'render.js', 'status.js', 'sbv.js', 'xlsx.js', 'gatuvy.js', 'pmsfoto.js', 'sweref.js', 'roads.js', 'do.js',
+const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'route-order.js', 'field-route.js', 'sheet.js', 'report.js', 'jspdf.umd.min.js', 'engine.js', 'render.js', 'status.js', 'sbv.js', 'xlsx.js', 'gatuvy.js', 'pmsfoto.js', 'sweref.js', 'roads.js', 'do.js',
   'leaflet.js', 'leaflet.css', 'manifest.webmanifest', 'bas-icon.svg', 'icon-192.png', 'icon-512.png', 'icon-180.png', 'ingen-bild.jpg', 'granser.js', 'vagdata.js', 'korsningar.js', 'orter.js',
   'maplibre-gl.js', 'maplibre-gl.css', 'leaflet-maplibre-gl.js', 'bakgrund.json'];
 const STIL = 'bas-ostra-kartstil';   // OpenFreeMaps TileJSON och ikoner: nätet först, sparad kopia utan täckning

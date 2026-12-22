@@ -75,7 +75,7 @@
 <!-- Körläge: en tydlig stoppindikering med kartan fri i bakgrunden. -->
 <section id="routeDrive" class="route-drive hidden" aria-label="Körläge" aria-live="polite">
   <div class="drive-next">
-    <div id="routeDriveStep" class="drive-kicker">Nästa stopp</div>
+    <div class="drive-kicker"><span id="routeDriveStep">Nästa stopp</span> <a id="routeNavigate" target="_blank" rel="noopener">Navigera ↗</a></div>
     <div class="drive-target"><span class="drive-pin" aria-hidden="true">●</span><strong id="routeDriveName">–</strong><span id="routeDriveDistance" class="drive-distance">Väntar på GPS</span></div>
     <button id="routeDriveList" class="drive-more" type="button" aria-label="Visa fältlistan">•••</button>
   </div>
@@ -350,20 +350,38 @@
 </div>
 <div id="fraga" role="alertdialog" aria-modal="true" aria-labelledby="fragaText" class="fraga hidden"><div class="fraga-ruta"><p id="fragaText"></p><div class="fraga-knappar"><button id="fragaNej" class="sec-btn">Nej</button><button id="fragaJa" class="primary">Ja</button></div></div></div>
 
-<div id="sheetRoute" class="sheet small hidden" data-dismiss-outside aria-label="Fältlista och GPS-rutt">
-  <div class="sheet-head"><button class="link" data-close>Stäng</button><b>Fältlista</b><button id="routeSave" class="link strong">Spara</button></div>
-  <div class="sheet-body route-body">
-    <p class="hint">Stoppordningen sparas på telefonen. Start och hemresa räknas från P-hus Duvan.</p>
-    <label class="fld">Namn på fältlistan<input id="routeName" maxlength="60" placeholder="Exempel: Besiktning norr" autocomplete="off"></label>
-    <div class="route-add"><button id="routeAddGps" class="sec-btn">＋ Min position</button><button id="routeAddMap" class="sec-btn">＋ Kartans mitt</button><button id="routePickMap" class="sec-btn route-pick">＋ Välj plats på kartan</button></div>
-    <div id="routeStops"></div>
-    <div class="route-metrics" aria-label="Ruttens omfattning"><div><small>STOPP</small><b id="routeStopCount">0</b></div><div><small>KÖRSTRÄCKA</small><b id="routeDistanceValue">– km</b></div><div><small>KÖRTID</small><b id="routeTimeValue">–</b></div></div>
-    <label class="route-return"><input id="routeReturnHome" type="checkbox" checked> <span><b>Avsluta vid P-hus Duvan</b><small>Hemresa från sista stoppet · Järnvägsgatan, Karlstad</small></span></label>
-    <div id="routeSummary" class="route-summary" role="status">Körtid och sträcka räknas när du lägger till stopp.</div>
+<section id="sheetRoute" class="fr-panel hidden" aria-label="Fältlista">
+  <header class="fr-head">
+    <button id="routeFold" aria-expanded="true" aria-controls="routeBody" title="Fäll ihop eller visa fältlistan">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M8 16 16 8"/></svg>
+      <b>Fältlista</b><span id="routeCount"></span><span class="fr-chevron" aria-hidden="true">⌃</span>
+    </button>
+    <button id="routeClose" aria-label="Stäng fältlistan" title="Stäng">×</button>
+  </header>
+  <div id="routeBody">
+    <p id="routeHelp">Tryck på en punkt eller håll inne på kartan för en egen plats.</p>
+    <div class="fr-tools">
+      <button id="routeFit">Visa hela rutten</button>
+      <button id="routeAddGps">＋ Min position</button>
+    </div>
+    <div class="fr-base"><span>Start · P-hus Duvan</span><button id="routeAuto" title="Ordna efter kortast körtid">Optimera</button></div>
+    <ol id="routeStops" aria-label="Stopp i körordning"></ol>
+    <div class="fr-options">
+      <label><input id="routeReturnHome" type="checkbox" checked> Hem till Duvan</label>
+      <label><input id="routeMinutes" type="number" min="0" max="1440" step="1" inputmode="numeric" value="10"> min/stopp</label>
+    </div>
+    <div class="fr-summary" role="status">
+      <div><b id="routeTotal">Totalt –</b><span id="routeKm"></span></div>
+      <span id="routeDetails"></span>
+      <span id="routeStatus"></span>
+    </div>
+    <div class="fr-footer">
+      <button id="routeClear" aria-label="Rensa alla stopp">Rensa</button>
+      <button id="routeStart">Skapa rutt</button>
+    </div>
+    <small id="routeLocal"></small>
   </div>
-  <div class="route-footer"><div class="route-actions"><button id="routeStart" class="primary">▶&nbsp; Starta rutt</button><button id="routeNext" class="primary hidden">✓&nbsp; Klart, nästa stopp</button><button id="routeStop" class="sec-btn hidden">Avsluta rutt</button></div><p id="routeHint" class="hint"></p></div>
-</div>
-<button id="routePickCancel" class="route-pick-cancel hidden" type="button">Avbryt kartval</button>
+</section>
 
 <div id="sheetMore" class="sheet small hidden" data-dismiss-outside aria-label="Fler verktyg">
   <div class="sheet-head"><button class="link" data-close>Stäng</button><b>Fler verktyg</b><span></span></div>
@@ -515,6 +533,8 @@
 <script defer src="pmsfoto.js"></script>
 <script defer src="sheet.js"></script>
 <script defer src="report.js"></script>
+<script defer src="route-order.js"></script>
+<script defer src="field-route.js"></script>
 <script defer src="app.js"></script>
 </body>
 </html>

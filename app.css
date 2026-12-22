@@ -873,23 +873,6 @@ html, body { overscroll-behavior: none; }
 #entryText, #ptVad { user-select: text; -webkit-user-select: text; }
 
 /* Fältlista och lugnare mobilkontroller */
-.route-body { gap: 12px; background: #f4f5f7; }
-.route-add { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.route-add .sec-btn, .route-actions .sec-btn { min-height: 46px; border-radius: 12px; border: 1px solid #dfe3e9; background: #fff; color: #233247; font-size: 14px; font-weight: 650; }
-.route-stop { display: flex; align-items: center; gap: 6px; min-height: 50px; margin: 7px 0; padding: 6px; border: 1px solid #e1e5eb; border-radius: 14px; background: #fff; }
-.route-stop.current { border-color: #1d5fb4; box-shadow: 0 0 0 2px #1d5fb41a; }
-.route-n { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; color: #fff; background: #1d5fb4; font-weight: 750; font-size: 13px; }
-.route-stop input { min-width: 0; flex: 1; border: 0; outline: 0; padding: 8px 4px; background: transparent; color: var(--ink); font-size: 15px; }
-.route-move, .route-remove { flex: none; width: 34px; height: 34px; border: 0; border-radius: 10px; background: #f1f3f6; color: #364152; font-size: 18px; }
-.route-move:disabled { opacity: .3; }
-.route-remove { color: #a33; background: #fbefef; }
-.route-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.route-actions #routeStart { grid-column: 1 / -1; }
-.route-actions #routeStop { grid-column: 1 / -1; }
-.route-nav { display: inline-flex; margin-top: 8px; color: var(--blue); font-weight: 650; }
-.route-pin { display: grid; place-items: center; border: 3px solid #fff; border-radius: 50%; background: #1769d2; box-shadow: 0 2px 8px #0004; }
-.route-pin.current { background: #d7261e; transform: scale(1.12); }
-.route-pin span { color: #fff; font: 750 13px/1 -apple-system, BlinkMacSystemFont, sans-serif; }
 .hud, .fab, .bar { box-shadow: 0 4px 18px rgba(17, 24, 39, .14); }
 .hud { border: 1px solid rgba(255,255,255,.7); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
 .fab { border: 1px solid rgba(20,30,45,.06); }
@@ -899,7 +882,6 @@ html, body { overscroll-behavior: none; }
 .bar-cam { border-radius: 18px; }
 .sheet.small { border-radius: 22px 22px 0 0; }
 .sheet-head { border-radius: 22px 22px 0 0; padding-top: 16px; }
-@media (max-width: 390px) { .route-add { grid-template-columns: 1fr; } }
 /* Kompakt vägkort: lämnar fri kartyta till höger och under HUD:en. */
 .hud { right: auto; width: min(232px, calc(100vw - 78px)); padding: 7px 40px 7px 9px; border-radius: 13px; }
 .hud-main { gap: 8px; }
@@ -922,18 +904,6 @@ html, body { overscroll-behavior: none; }
 .bar-btn:active, .bar-cam:active { transform: scale(.97); }
 body.map-pan .bar { opacity: 0; transform: translateY(14px); pointer-events: none; }
 .bar { transition: opacity .16s ease, transform .16s ease; }
-.route-add { grid-template-columns: 1fr 1fr; }
-.route-pick { grid-column: 1 / -1; color: #205d3b !important; background: #fff !important; border-color: #dce5df !important; }
-.route-stop.home { border-color: #d6e8dc; background: #f3f8f4; }
-.route-stop.home input { font-weight: 650; color: #21553a; }
-.route-home-tag { flex: 0 0 auto; color: #286343; background: #e1f0e5; border-radius: 999px; padding: 5px 8px; font-size: 11px; font-weight: 700; }
-.route-return { display: flex; align-items: flex-start; gap: 10px; margin: 12px 0 8px; padding: 13px; border: 1px solid #dfe9e2; border-radius: 16px; background: #f5f9f6; color: #17243a; }
-.route-return input { width: 19px; height: 19px; margin: 2px 0 0; accent-color: #17653a; }
-.route-return span { display: grid; gap: 3px; }
-.route-return b { font-size: 14px; }
-.route-return small { color: #667085; font-size: 12px; line-height: 1.35; }
-.route-summary { margin: 10px 0 2px; padding: 12px 14px; border-radius: 15px; background: #eef4fa; color: #243951; font-size: 13px; line-height: 1.4; font-weight: 600; }
-.route-pick-cancel { position: fixed; z-index: 1200; top: auto; bottom: calc(84px + var(--sb)); left: 50%; transform: translateX(-50%); border: 0; border-radius: 999px; padding: 11px 17px; color: #fff; background: #17653a; box-shadow: 0 4px 16px rgba(0,0,0,.24); font-size: 14px; font-weight: 700; }
 /* Inventeringsflöde: väg väljs från Pegman-positionen, kontroller ligger ovanpå Gatuvy. */
 .inv-lage .hud { width: min(330px, calc(100vw - 72px)); }
 .inv-bar { grid-template-columns: minmax(0, 1fr) auto; padding: 7px 8px 7px 10px; }
@@ -1039,11 +1009,6 @@ body.map-pan .bar { opacity: 0; transform: translateY(14px); pointer-events: non
 .hud-info { max-width: 100%; margin-top: 3px; font-size: 11px; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
 
 /* Fältlistans sammanfattning och körläge. */
-.route-metrics { display: grid; grid-template-columns: .7fr 1.25fr 1fr; gap: 8px; padding: 12px 13px; border: 1px solid #e6ebe7; border-radius: 16px; background: #fff; }
-.route-metrics > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.route-metrics > div + div { border-left: 1px solid #e5e9e6; padding-left: 10px; }
-.route-metrics small { color: #78827b; font-size: 10px; font-weight: 750; letter-spacing: .06em; }
-.route-metrics b { color: #17243a; font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .route-drive { position: fixed; inset: 0; z-index: 900; pointer-events: none; }
 .drive-next { position: absolute; top: calc(12px + var(--st)); left: 12px; right: 12px; min-height: 84px; padding: 13px 52px 13px 16px; border: 1px solid rgba(255,255,255,.86); border-radius: 20px; background: rgba(255,255,255,.94); box-shadow: 0 7px 25px rgba(20,35,27,.16); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); pointer-events: auto; }
 .drive-kicker { color: #536057; font-size: 13px; margin-bottom: 5px; }
@@ -1069,15 +1034,6 @@ body.route-active #hud { display: none; }
 body.route-active .fabs { display: none; }
 body.route-active .bar { opacity: 0; pointer-events: none; }
 .route-drive.hidden { display: none !important; }
-#sheetRoute.sheet.small { max-height: min(88vh, 760px); max-height: min(88dvh, 760px); }
-#sheetRoute .route-body { min-height: 0; flex: 1 1 auto; padding-bottom: 12px; }
-.route-footer { flex: none; padding: 10px 14px calc(11px + var(--sb)); border-top: 1px solid #e6ebe7; background: rgba(255,255,255,.97); }
-.route-footer .route-actions { display: block; }
-.route-footer .route-actions > button { width: 100%; min-height: 56px; border-radius: 16px; font-size: 17px; font-weight: 750; }
-.route-footer #routeStop { background: #f0f3f1; color: #506056; border: 1px solid #dfe6e1; }
-.route-footer .hint { margin: 8px 0 0; font-size: 12px; }
-.route-origin { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 4px 0 8px; padding: 8px 11px; border: 1px dashed #cbd9ce; border-radius: 14px; color: #386149; background: #f5f9f6; font-size: 14px; font-weight: 650; }
-.route-origin::before { content: 'P'; display: grid; place-items: center; flex: none; width: 25px; height: 25px; border-radius: 50%; color: #fff; background: #17653a; font-size: 12px; font-weight: 800; }
 .drive-distance { font-size: clamp(18px, 5vw, 23px); }
 .fab-in-more { display: none !important; }
 #btnMore span { font-size: 16px; letter-spacing: 1px; line-height: 1; }
@@ -1092,9 +1048,6 @@ body.route-active .bar { opacity: 0; pointer-events: none; }
   .drive-target strong { font-size: 20px; }
   .drive-distance { font-size: 15px; padding-left: 8px; }
   .drive-arrow { right: 13px; width: 74px; height: 74px; }
-  .route-metrics { padding: 10px; gap: 4px; }
-  .route-metrics > div + div { padding-left: 6px; }
-  .route-metrics b { font-size: 14px; }
 }
 
 /* Referensens kompakta karta: vit dock med Ny punkt först och Lista sist. */
@@ -1117,21 +1070,7 @@ body.map-pan .bar, body.route-active .bar { display: none; }
 body.route-active .fabs { display: none; }
 .route-drive { z-index: 1100; }
 .drive-arrow { appearance: none; padding: 0; font-size: 0; cursor: pointer; }
-.route-footer #routeStart { background: #143967; box-shadow: 0 4px 14px rgba(20,57,103,.22); }
-.route-stop { min-height: 58px; margin: 0; padding: 6px 2px; border: 0; border-bottom: 1px solid #e4e9e5; border-radius: 0; background: transparent; gap: 9px; }
-.route-stop.current { border-color: #dbe8de; border-radius: 14px; background: #f0f7f1; box-shadow: inset 3px 0 #17653a; }
-.route-n { width: 36px; height: 36px; background: #17653a; font-size: 14px; }
-.route-stop input { padding: 8px 2px; font-weight: 700; font-size: 16px; }
-.route-stop.home input { font-size: 14px; }
-.route-leg-km { flex: 0 0 auto; min-width: 54px; color: #3d4540; font-size: 14px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-.route-move, .route-remove { width: 40px; height: 40px; border-radius: 12px; background: transparent; }
-.route-move { color: #77827a; }
-.route-remove { color: #929a94; }
-.route-pick-cancel { z-index: 1200; }
-body.route-active .route-pick-cancel { bottom: calc(194px + var(--sb)); }
 @media (max-width: 390px) {
-  .route-add { grid-template-columns: 1fr; }
-  .route-add .route-pick { grid-column: auto; }
   .bar-rad { min-height: 64px; padding: 5px; }
   .bar-btn, .bar-cam { height: 52px; min-height: 52px; gap: 6px; padding: 0 8px; }
   .bar-btn b, .bar-cam b { font-size: 14px; }
@@ -1193,3 +1132,89 @@ body.route-active .route-pick-cancel { bottom: calc(194px + var(--sb)); }
 .gv-underlag-values b { font-size: 12px; }
 .gv-underlag-body footer { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; padding-top: 8px; border-top: 1px solid #e3e9e4; }
 .gv-underlag-body footer a { color: #17653a; font-weight: 700; }
+
+/* Fältlistan delar skärmen med den interaktiva kartan. */
+body.fr-open #hud, body.fr-open .bar, body.fr-open .fabs { display: none !important; }
+body.fr-open #map { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.fr-panel {
+  --fr-green: #12653d;
+  position: fixed; top: calc(12px + var(--st)); left: 12px; z-index: 1150;
+  display: flex; flex-direction: column; width: min(358px, 44vw);
+  max-height: calc(100dvh - var(--st) - var(--sb) - 48px);
+  color: #142238; background: rgba(255,255,255,.975); border: 1px solid #fff;
+  border-radius: 22px; box-shadow: 0 6px 26px #142c452b, 0 1px 5px #132b4514;
+  overflow: hidden; font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.fr-panel button { border: 0; color: inherit; background: transparent; padding: 0; cursor: pointer; font-weight: 600; min-height: 36px; }
+.fr-panel button:disabled { opacity: .48; cursor: default; }
+.fr-panel button:enabled:active { background-color: #e6f4eb; }
+.fr-panel button:focus-visible { outline: 2px solid #186ddd; outline-offset: -2px; }
+.fr-head, #routeFold, .fr-tools, .fr-base, .fr-options, .fr-options label, .fr-summary > div, .fr-footer, #routeStops li, .fr-focus {
+  display: flex; align-items: center; gap: 7px;
+}
+.fr-head { padding: 9px 11px 6px 14px; }
+#routeFold { flex: 1; text-align: left; min-width: 0; }
+#routeFold svg { width: 23px; color: var(--fr-green); }
+#routeFold b { font-size: 20px; letter-spacing: -.6px; }
+#routeCount { margin-left: auto; font-size: 12px; color: #486355; }
+.fr-chevron { font-size: 17px; color: #5b6d79; transform: translateY(3px); }
+.fr-fold .fr-chevron { transform: rotate(180deg) translateY(2px); }
+#routeClose { width: 36px; border-radius: 50%; background: #f0f3f5; color: #566371; font-size: 22px; font-weight: 400; }
+#routeBody { padding: 0 14px 11px; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
+.fr-fold #routeBody { display: none; }
+#routeBody > :not(#routeStops) { flex-shrink: 0; }
+#routeHelp { margin: 0 0 9px; color: #485768; line-height: 1.4; }
+.fr-tools button { flex: 1; border-radius: 11px; background: #edf5f0; color: var(--fr-green); }
+.fr-base, .fr-options, .fr-summary > div { justify-content: space-between; }
+.fr-base { margin-top: 6px; color: #516173; font-weight: 600; min-height: 33px; font-size: 12px; }
+#routeAuto { color: var(--fr-green); }
+#routeAuto:disabled { color: #67756e; opacity: 1; font-weight: 400; }
+#routeStops { margin: 0; padding: 0; list-style: none; min-height: 58px; max-height: 45dvh; overflow-y: auto; overscroll-behavior: contain; }
+#routeStops:empty { display: none; }
+#routeStops li { border-top: 1px solid #e8edef; gap: 0; min-height: 57px; }
+#routeStops .fr-current, #routeStops .fr-moving { background: #e8f6ec; border-radius: 12px; }
+#routeStops .fr-moving { box-shadow: inset 0 0 0 1.5px #39875b; }
+.fr-focus { flex: 1; min-width: 0; min-height: 52px !important; text-align: left; }
+.fr-focus span:first-child, .fr-pin { display: grid; place-items: center; border-radius: 50%; color: #fff; background: #12653d; }
+.fr-focus span:first-child { width: 26px; height: 26px; flex: none; }
+.fr-focus span + span { min-width: 0; }
+.fr-focus b, .fr-focus small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr-focus b { font-size: 14px; }
+.fr-focus small { font-size: 12px; margin-top: 3px; color: #516173; font-weight: 500; }
+.fr-panel .fr-grip, .fr-panel .fr-del { width: 40px; min-height: 44px; color: #657587; display: grid; place-items: center; font-size: 20px; font-weight: 400; }
+.fr-panel .fr-grip { touch-action: none; cursor: grab; user-select: none; }
+.fr-options { padding: 8px 0; border-top: 1px solid #e2e8e5; }
+.fr-options label { gap: 5px; font-size: 12px; font-weight: 600; }
+#routeMinutes { width: 60px; height: 36px; padding: 2px 3px; border: 1px solid #ccd7d3; border-radius: 9px; background: #fff; color: #142238; text-align: center; font-size: 16px; }
+#routeReturnHome { accent-color: var(--fr-green); width: 19px; height: 19px; margin: 0; }
+.fr-summary { border-radius: 13px; background: #f2f6f4; padding: 10px 12px; }
+#routeTotal { font-size: 17px; letter-spacing: -.35px; }
+#routeKm { font-weight: 650; color: var(--fr-green); }
+.fr-summary > span:not(:empty) { display: block; margin-top: 3px; font-size: 12px; color: #48586a; }
+#routeStatus:not(:empty) { color: #80501c; }
+.fr-footer { margin-top: 9px; }
+#routeClear { color: #a13830; padding: 0 6px; }
+#routeStart { border-radius: 13px; flex: 1; color: white; background: var(--fr-green); min-height: 45px; font-size: 16px; }
+#routeLocal { text-align: center; color: #5d6b7b; margin-top: 6px; font-size: 11px; }
+.fr-pin { font: bold 14px/1 system-ui; border: 2.5px solid white; box-shadow: 0 2px 7px #06192f59; pointer-events: none; }
+.fr-home { background: #18395b; border-radius: 9px; }
+.fr-next { background: #075fd6; box-shadow: 0 0 0 5px #2c83f645, 0 2px 8px #06192f59; }
+#routeNavigate { margin-left: 9px; color: #10593a; text-decoration: none; font-weight: 700; }
+@media (max-width: 760px) and (orientation: portrait), (max-width: 540px) {
+  .fr-panel { width: auto; left: 7px; right: 7px; top: auto; bottom: calc(7px + var(--sb)); max-height: 54dvh; }
+  .fr-head { padding-top: 5px; padding-bottom: 4px; }
+  #routeHelp { font-size: 12px; margin-bottom: 5px; }
+  .fr-base { margin-top: 0; }
+  .fr-options { padding: 5px 0; }
+  .fr-summary { padding: 7px 10px; }
+  #routeStops { max-height: 20dvh; }
+  #routeStart { min-height: 41px; }
+  #routeBody { padding-bottom: 7px; }
+  .fr-footer { margin-top: 6px; }
+}
+@media (orientation: landscape) and (max-width: 760px) and (min-width: 541px) {
+  .fr-panel { width: min(315px, 51vw); max-height: calc(100dvh - var(--st) - var(--sb) - 24px); }
+}
+@media (max-height: 690px) {
+  #routeStops { flex-shrink: 0; max-height: 160px; }
+}
