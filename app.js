@@ -891,7 +891,7 @@
     invForhandsvisa(null); invRefresh(); invSchedule(0);
     return true;
   }
-  const invRemoveButton = (work, i) => `<button type="button" class="inv-remove" data-remove-range="${i}" aria-label="Ta bort ${escI(work.type)} ${fmtM(work.a)}–${fmtM(work.b)}">×</button>`;
+  const invRemoveButton = (work, i) => `<button type="button" class="inv-remove" data-remove-range="${i}" aria-label="Ta bort ${escI(work.type)}, ${escI(invSidaTxt(work.side))}, ${fmtM(work.a)}–${fmtM(work.b)}">×</button>`;
   function invBindRemove(el, group, p, nr) {
     const works = group ? group.ranges : invPunktArbeten(p);
     const version = invFingerprint(works);
@@ -1149,6 +1149,7 @@
       document.body.classList.toggle('inv-lage', on);
       gubbe(on);
       $('invBar').classList.toggle('hidden', !on);
+      if (leaving) { invRecentRita(); invForhandsvisa(null); }
       invBarRita(); invMenuRita(); renderGvInvWork();
       nyKnappText();
       if (on) $('sheetPunkter').classList.add('hidden');
@@ -3468,8 +3469,8 @@
       const kindText = item.kind === 'group' ? invLocalStatus() : (item.p.localState || 'I arket');
       details.innerHTML = `<div class="inv-recent-title"><span>ID ${escI(nr)} · Väg ${escI(invRoad)}</span><small>${kindText}</small></div>`
         + (works.length ? works.map((work, j) => `<section class="inv-recent-work"><div class="inv-recent-work-head"><i style="background:${invArbFarg(work.type)}"></i><b style="color:${invArbTextFarg(work.type)}">${escI(work.type)}</b><small>${escI(invSidaTxt(work.side))}</small>${invRemoveButton(work, j)}</div>`
-          + `<div class="inv-recent-range"><label>Start MED<input data-range-a="${j}" inputmode="numeric" aria-label="Startsektion för ${escI(work.type)}" value="${Math.round(work.a)}"></label>`
-          + `<label>Slut MED<input data-range-b="${j}" inputmode="numeric" aria-label="Slutsektion för ${escI(work.type)}" value="${Math.round(work.b)}"></label></div></section>`).join('')
+          + `<div class="inv-recent-range"><label>Start MED<input data-range-a="${j}" inputmode="numeric" aria-label="Startsektion för ${escI(work.type)}, ${escI(invSidaTxt(work.side))}" value="${Math.round(work.a)}"></label>`
+          + `<label>Slut MED<input data-range-b="${j}" inputmode="numeric" aria-label="Slutsektion för ${escI(work.type)}, ${escI(invSidaTxt(work.side))}" value="${Math.round(work.b)}"></label></div></section>`).join('')
           : '<div class="inv-recent-empty">Inga arbeten har registrerats på ID:t.</div>');
       invBindRemove(details, item.g, item.p, nr);
       save.disabled = !works.length;
