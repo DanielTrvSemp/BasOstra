@@ -65,7 +65,7 @@
   <div class="bar-rad">
     <label class="bar-cam" for="addCam" id="btnNew"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><b>Ny punkt</b><small>Ta bild och spara</small></label>
     <span class="bar-divider" aria-hidden="true"></span>
-    <button id="btnList" class="bar-btn"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.3" fill="currentColor"/><circle cx="4.5" cy="12" r="1.3" fill="currentColor"/><circle cx="4.5" cy="18" r="1.3" fill="currentColor"/></svg><b>Lista</b><small>Punkter och rapporter</small><span id="qBadge" class="badge warn hidden">0</span></button>
+    <button id="btnList" class="bar-btn"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.3" fill="currentColor"/><circle cx="4.5" cy="12" r="1.3" fill="currentColor"/><circle cx="4.5" cy="18" r="1.3" fill="currentColor"/></svg><b>Lista</b><small>Punkter och rapporter</small><span id="qBadge" role="status" class="badge warn hidden">0</span></button>
   </div>
 </div>
 
@@ -345,7 +345,7 @@
     <div class="ir-export"><button id="irSkapa" class="primary inv-primary">PDF</button><button id="irExcel" class="sec-btn" disabled>Excel · mängder</button></div>
   </div>
 </div>
-<div id="fraga" class="fraga hidden"><div class="fraga-ruta"><p id="fragaText"></p><div class="fraga-knappar"><button id="fragaNej" class="sec-btn">Nej</button><button id="fragaJa" class="primary">Ja</button></div></div></div>
+<div id="fraga" role="alertdialog" aria-modal="true" aria-labelledby="fragaText" class="fraga hidden"><div class="fraga-ruta"><p id="fragaText"></p><div class="fraga-knappar"><button id="fragaNej" class="sec-btn">Nej</button><button id="fragaJa" class="primary">Ja</button></div></div></div>
 
 <div id="sheetRoute" class="sheet small hidden" data-dismiss-outside aria-label="Fältlista och GPS-rutt">
   <div class="sheet-head"><button class="link" data-close>Stäng</button><b>Fältlista</b><button id="routeSave" class="link strong">Spara</button></div>
@@ -442,7 +442,7 @@
       <button id="gvInvExtra" class="gvi-extra hidden" type="button" aria-pressed="false">Tillåt extra delsträcka</button>
       <button id="gvInvStartStop" class="gvi-start" type="button">Start här</button>
     </div>
-    <div class="gvi-queue-card"><div class="gvi-queue-head"><b>Inventerings-ID</b><small>Redigera start och stopp här</small></div>
+    <div class="gvi-queue-card"><div class="gvi-queue-head"><b>Inventerings-ID</b><small>Ändra sektioner eller ta bort en sträcka med ×</small></div>
       <div id="gvInvNotice" class="gvi-notice hidden" role="status" aria-live="polite"></div>
       <div id="gvInvQueue" class="gvi-queue"></div>
       <details class="gvi-sources">
