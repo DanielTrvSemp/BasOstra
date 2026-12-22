@@ -280,7 +280,11 @@
       const stop = current();
       if (!stop) return;
       $('routeDriveStep').textContent = stop.home ? 'Hemresa' : `Nästa stopp · ${plan.index + 1} av ${plan.stops.length}`;
-      $('routeDriveName').textContent = stop.name + ' · ' + place(stop);
+      const name = $('routeDriveName');
+      name.textContent = stop.name;
+      const label = place(stop);
+      name.setAttribute('data-town', label);
+      name.title = stop.name + ' · ' + label;
       $('routeDriveNext').textContent = plan.index === count() - 1 ? '✓  Klar' : '✓  Klart, nästa';
       $('routeNavigate').href = `https://www.google.com/maps/dir/?api=1&destination=${stop.lat.toFixed(6)},${stop.lon.toFixed(6)}&travelmode=driving`;
       const fix = gps();
@@ -452,7 +456,7 @@
       if (plan.stops.length && !pending && (!plan.trip || (plan.trip.unsorted && !plan.manual))) schedule();
     });
     sync();
-    return { open, picking, add, sync, current, drive, index: () => plan.index, count };
+    return { open, picking, add, sync, current, drive };
   }
   g.FieldRoute = { mount, calculate, restore, town, total, decode };
 })(window);
