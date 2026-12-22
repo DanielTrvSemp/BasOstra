@@ -158,15 +158,31 @@
       return { pano: d.pano, m };
     } catch (e) { return null; }
   }
-  // Adress → position. Bara latitud och longitud används (Googles villkor i EES), adressen visas inte.
+  // Googles bounds prioriterar bara området. Kontrollera träffarna mot samma länsgräns som på kartan.
+  function adressPosition(text, results) {
+    const positions = [];
+    const nummer = text.replace(/\b\d{3}\s?\d{2}\b/g, '').match(/\d+\s*[a-zåäö]?(?=$|[\s,])/i)?.[0];
+    const norm = n => String(n || '').replace(/\s/g, '').toLowerCase();
+    for (const x of results) {
+      const geo = x.geometry;
+      if (!geo?.location || x.partial_match || !['ROOFTOP', 'RANGE_INTERPOLATED'].includes(geo.location_type)) continue;
+      if (!x.types?.some(t => ['street_address', 'premise', 'subpremise', 'establishment', 'point_of_interest'].includes(t))) continue;
+      const house = x.address_components?.find(c => c.types.includes('street_number'))?.long_name;
+      if (nummer && norm(house) !== norm(nummer)) continue;
+      const lat = geo.location.lat(), lon = geo.location.lng();
+      if (!g.Engine.iVarmland(lat, lon) || positions.some(p => p.lat === lat && p.lon === lon)) continue;
+      positions.push({ lat, lon, exakt: geo.location_type === 'ROOFTOP' });
+    }
+    if (positions.length > 1) throw new Error('Flera möjliga adresser i Värmland. Lägg till ort eller postnummer.');
+    return positions[0] || null;
+  }
+  // Spara eller visa aldrig Googles adresstext.
   async function adress(text) {
     const maps = await ladda();
     const { Geocoder } = await maps.importLibrary('geocoding');
     try {
       const r = await new Geocoder().geocode({ address: text, componentRestrictions: { country: 'SE' }, bounds: { south: 58.75, west: 11.6, north: 61.6, east: 14.6 } });
-      const x = (r && r.results || [])[0];
-      if (!x) return null;
-      return { lat: x.geometry.location.lat(), lon: x.geometry.location.lng(), exakt: x.geometry.location_type === 'ROOFTOP' || x.geometry.location_type === 'RANGE_INTERPOLATED' };
+      return adressPosition(text, r?.results || []);
     } catch (e) {
       if (e && e.code === 'ZERO_RESULTS') return null;
       if (e && e.code === 'REQUEST_DENIED') throw new Error('Adressök är inte påslaget: Geocoding API behöver aktiveras och bockas i på nyckeln');
