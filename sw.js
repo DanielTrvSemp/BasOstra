@@ -1,5 +1,5 @@
 // Offline-stöd: appen och vägdatan sparas i telefonen, kartrutor sparas när de visas.
-const VERSION = 'bas-ostra-ark-v73';
+const VERSION = 'bas-ostra-ark-v74';
 const TILES = 'bas-ostra-tiles';
 const MAX_TILES = 6000;
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'sheet.js', 'report.js', 'jspdf.umd.min.js', 'engine.js', 'render.js', 'status.js', 'sbv.js', 'xlsx.js', 'gatuvy.js', 'pmsfoto.js', 'sweref.js', 'roads.js', 'do.js',
@@ -10,7 +10,7 @@ const STIL = 'bas-ostra-kartstil';   // OpenFreeMaps TileJSON och ikoner: nätet
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION)
   .then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys()
-  .then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== TILES && k !== STIL && k !== 'bas-ostra-bilder').map(k => caches.delete(k)))).then(() => self.clients.claim())));
+  .then(ks => Promise.all(ks.filter(k => /^bas-ostra-ark-v\d+$/.test(k) && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 let trimming = false;
 async function trimTiles() {
   if (trimming) return; trimming = true;
