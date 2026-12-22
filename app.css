@@ -987,6 +987,20 @@ body.map-pan .bar { opacity: 0; transform: translateY(14px); pointer-events: non
 .gvi-range-edit input { width: 100%; min-width: 0; height: 29px; border: 1px solid #dce4de; border-radius: 7px; padding: 0 5px; background: #fff; color: #17243a; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .gvi-row button { align-self: end; min-height: 29px; padding: 0 9px; background: #17653a; font-size: 10px; }
 .gvi-row button.save-row { background: #172f57; }
+.gvi-segment {
+  grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between;
+  gap: 6px; padding-top: 3px; border-top: 1px solid #e8eaf0; color: #48576d;
+  font-size: 11px; line-height: 1.45; overflow-wrap: anywhere;
+}
+.gvi-row .inv-remove, .inv-recent-work-head .inv-remove {
+  display: grid; place-items: center; flex: 0 0 34px; min-width: 34px; height: 34px;
+  padding: 0; border: 0; border-radius: 50%; color: #a51f29; background: #fff0ef;
+  font: 500 23px/1 system-ui; align-self: center; touch-action: manipulation;
+}
+.inv-remove:focus-visible { outline: 2px solid #a51f29; outline-offset: 2px; }
+.gvi-row .inv-remove:active, .inv-recent-work-head .inv-remove:active { background: #a51f29; color: #fff; }
+.inv-remove:disabled { opacity: .5; }
+#qBadge { white-space: nowrap; }
 .gv-sheet.vb-pa .gv-inv-work { display: none !important; }
 @media (max-width: 440px) {
   .inv-lage .hud { width: min(330px, calc(100vw - 72px)); }
@@ -1117,7 +1131,7 @@ body.route-active .route-pick-cancel { bottom: calc(194px + var(--sb)); }
 .gvi-queue { flex: 1; min-height: 38px; max-height: none; overflow-y: auto; }
 .gvi-queue-head { flex: none; }
 .gv-sheet.vb-pa .gv-inv-work { display: none !important; }
-104894@media (max-width: 440px) {
+@media (max-width: 440px) {
   .gv-inv-toast { top: calc(112px + var(--st)); left: 8px; width: min(300px, calc(100vw - 16px)); }
   .gvi-tools { top: calc(94px + var(--st)); right: 8px; width: min(276px, calc(100vw - 16px)); gap: 7px; padding: 9px; }
   .gvi-queue-card { left: 8px; bottom: 8px; width: min(310px, calc(100vw - 16px)); max-height: 31vh; padding: 8px; }
