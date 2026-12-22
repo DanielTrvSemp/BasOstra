@@ -3134,14 +3134,29 @@
     const nr = vm && vm[1].replace(/\s/g, '').toUpperCase();
     const road = nr && Engine.findRoad(nr);
     const R = nr && nr.startsWith('E') && road?.name !== nr ? null : road;
+    if (!idm && /^\d{5}$/.test(q)) {
+      return [['Adress', [{ titel: 'Lägg till gata, husnummer och ort', sub: 'Ett postnummer omfattar flera adresser.', act: null }]]];
+    }
     if (vm && !idm) {
       const rader = [];
       if (R && vm[3]) {
-        const dir = (vm[2] || vm[4] || 'med').toLowerCase(), m = +vm[3].replace(/\D/g, ''), p = Engine.pointAt(R, m, dir);
+        const dir = (vm[2] || vm[4] || 'med').toLowerCase(), m = +vm[3].replace(/\D/g, ''), mot = dir === 'mot', DIR = dir.toUpperCase();
+        // På väg 503 går MED baklänges i slutet av källdatan. Bara delen före brottet har pålitliga sektioner.
+        const brott = R.m.findIndex((v, i) => i > 0 && v < R.m[i - 1]), sist = brott < 0 ? R.m.length - 1 : brott - 1;
+        const skala = mot && R.hasMot ? R.t : R.m, fran0 = Math.min(skala[0], skala[sist]), till0 = Math.max(skala[0], skala[sist]);
+        const inomVagen = (!mot || R.hasMot) && m <= (mot ? R.lt : R.lm);
+        // Högst en meters avrundning i ändarna. Den sektion som visas är alltid den som finns i vägdatan.
+        const nara = Math.max(fran0, Math.min(till0, m)), avrundad = nara !== m;
+        const p = inomVagen && Math.abs(nara - m) <= (brott < 0 ? 1 : 0) ? Engine.pointAt(R, nara, dir) : null;
         if (p) {
-          const ll = Sweref.toWgs(p.E, p.N), d = Engine.doAt(R, p.med);
-          rader.push({ vag: R, titel: dir === 'mot' ? `MOT ${fmtM(p.mot)}` : `MED ${fmtM(p.med)}`, sub: [dir === 'mot' ? `MED ${fmtM(p.med)}` : `MOT ${fmtM(p.mot)}`, d && d.name, avstTxt(bort(ll))].filter(Boolean).join(' · '),
-            act: () => sokVisaVag(R, p) });
+          const ll = Sweref.toWgs(p.E, p.N), d = Engine.doAt(R, p.med), visad = `${DIR} ${fmtM(mot ? p.mot : p.med)}`;
+          rader.push({ vag: R, titel: avrundad ? `Närmaste sektion: ${visad}` : visad,
+            sub: [avrundad && `${DIR} ${fmtM(m)} saknas i vägdatan`, mot ? `MED ${fmtM(p.med)}` : `MOT ${fmtM(p.mot)}`, d && d.name, avstTxt(bort(ll))].filter(Boolean).join(' · '),
+            act: () => { sokVisaVag(R, p); if (avrundad) toast(`${DIR} ${fmtM(m)} saknas i vägdatan. Visar närmaste sektion, ${visad}.`, 5000); } });
+        } else if (inomVagen) {
+          rader.push({ vag: R, titel: `${DIR} ${fmtM(m)} saknar säkert läge i vägdatan`, sub: `Giltiga sektioner på väg ${R.name}: ${DIR} ${fmtM(fran0)} – ${fmtM(till0)}`, act: null });
+          // Enter hoppar över det här valet, så att förklaringen inte försvinner.
+          rader.push({ vag: R, titel: 'Visa hela vägen', sub: 'Översikt utan vald sektion', separat: true, act: () => sokHelaVagen(R) });
         } else rader.push({ vag: R, titel: `Väg ${R.name} är ${fmtM(dir === 'mot' ? R.lt : R.lm)} lång`, sub: dir === 'mot' && !R.hasMot ? 'MOT finns inte för vägen' : 'Skriv en sektion inom vägen', act: null });
       } else if (R) {
         const mid = Engine.pointAt(R, Math.round(R.lm / 2), 'med');
@@ -3214,7 +3229,7 @@
   $('sokText').addEventListener('input', () => { ++addressRequest; $('searchResult').textContent = ''; clearTimeout(sokT); sokT = setTimeout(sokRita, 120); });
   $('sokForm').onsubmit = ev => {
     ev.preventDefault(); clearTimeout(sokT); sokRita();
-    const forsta = sokGrupper.flatMap(g => g[1]).find(r => r.act);
+    const forsta = sokGrupper.flatMap(g => g[1]).find(r => r.act && !r.separat);
     if (forsta) { document.activeElement && document.activeElement.blur(); sokSpara($('sokText').value); forsta.act(); }
   };
   $('btnSearch').onclick = () => {

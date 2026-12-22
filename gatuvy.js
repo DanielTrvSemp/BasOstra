@@ -161,14 +161,27 @@
   // Googles bounds prioriterar bara området. Kontrollera träffarna mot samma länsgräns som på kartan.
   function adressPosition(text, results) {
     const positions = [];
-    const nummer = text.replace(/\b\d{3}\s?\d{2}\b/g, '').match(/\d+\s*[a-zåäö]?(?=$|[\s,])/i)?.[0];
     const norm = n => String(n || '').replace(/\s/g, '').toLowerCase();
+    const post = norm(text.match(/\b\d{3}\s?\d{2}\b/g)?.at(-1)), utanPost = text.replace(/\b\d{3}\s?\d{2}\b/g, '');
+    // "4 B" är ett husnummer, men i "4 i Karlstad" hör i:et inte till numret.
+    const nr = utanPost.match(/\d+(?:[a-zåäö]|\s+(?!i\s)[a-zåäö])?(?=$|[\s,])/i), nummer = nr?.[0];
+    // Gatunamn jämförs utan prickar och med vanliga förkortningar: "N. Järnvägsg." = "Norra Järnvägsgatan".
+    const kort = { n: 'norra', s: 'sodra', o: 'ostra', v: 'vastra', sankt: 'st', sankta: 'sta' };
+    const gatunamn = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[\s,]+/)
+      .map(o => o.replace(/[^a-z0-9]/g, '')).filter(Boolean)
+      .map((o, i, alla) => i < alla.length - 1 && kort[o] || o.replace(/(gatan|gata)$/, 'g').replace(/(vagen|vag)$/, 'v')).join('');
+    const gata = nr ? gatunamn(utanPost.slice(0, nr.index)) : '';
     for (const x of results) {
       const geo = x.geometry;
       if (!geo?.location || x.partial_match || !['ROOFTOP', 'RANGE_INTERPOLATED'].includes(geo.location_type)) continue;
       if (!x.types?.some(t => ['street_address', 'premise', 'subpremise', 'establishment', 'point_of_interest'].includes(t))) continue;
-      const house = x.address_components?.find(c => c.types.includes('street_number'))?.long_name;
-      if (nummer && norm(house) !== norm(nummer)) continue;
+      const del = typ => x.address_components?.find(c => c.types.includes(typ))?.long_name;
+      if (nummer && norm(del('street_number')) !== norm(nummer)) continue;
+      // Saknas postnummer eller gata i svaret går de inte att jämföra. Finns de får de inte säga emot det skrivna.
+      const svarspost = norm(del('postal_code'));
+      if (post && svarspost && post !== svarspost) continue;
+      const svarsgata = gatunamn(del('route'));
+      if (gata && svarsgata && !gata.includes(svarsgata) && !svarsgata.includes(gata)) continue;
       const lat = geo.location.lat(), lon = geo.location.lng();
       if (!g.Engine.iVarmland(lat, lon) || positions.some(p => p.lat === lat && p.lon === lon)) continue;
       positions.push({ lat, lon, exakt: geo.location_type === 'ROOFTOP' });
