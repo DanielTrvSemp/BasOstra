@@ -20,7 +20,7 @@
 <div id="map"></div>
 <div class="kartkallor">
   <span>Vägdata: Trafikverket PMSv4</span>
-  <details><summary aria-label="Visa kartkällor">© Kartkällor</summary>
+  <details data-dismiss-outside><summary aria-label="Visa kartkällor">© Kartkällor</summary>
     <div><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a><br>
     <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> ·
     <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a><br>
@@ -182,7 +182,7 @@
 </div>
 
 <!-- Listan och rapport -->
-<div id="sheetList" class="sheet hidden">
+<div id="sheetList" class="sheet hidden" data-dismiss-outside>
   <div class="sheet-head"><button class="link" id="listBack">Stäng</button><b id="listTitle">Listan</b><button class="link" id="pickAll"></button></div>
   <div class="sheet-body lista-stil" id="listStep1">
     <div id="listNote" class="hidden"></div>
@@ -204,7 +204,7 @@
 </div>
 
 <!-- Dagsrapport: alla punkter ett visst datum i ett driftområde -->
-<div id="sheetDag" class="sheet small hidden">
+<div id="sheetDag" class="sheet small hidden" data-dismiss-outside>
   <div class="sheet-head"><button class="link" data-close>Stäng</button><b>Dagsrapport</b><span></span></div>
   <div class="sheet-body">
     <div class="fld-lbl">Driftområde</div>
@@ -333,7 +333,7 @@
 </div>
 
 <!-- Inventeringsrapport: välj vägar fritt, alla ID på en vald väg är med (tryck för att ta bort ett) -->
-<div id="sheetInvRap" class="sheet hidden">
+<div id="sheetInvRap" class="sheet hidden" data-dismiss-outside>
   <div class="sheet-head"><button class="link" data-close>Stäng</button><b>Inventeringsrapport</b><span></span></div>
   <div class="sheet-body ir-body">
     <p class="hint ir-hint" id="irDo"></p>
@@ -342,12 +342,12 @@
   </div>
   <div class="ir-fot">
     <p class="hint" id="irInfo"></p>
-    <button id="irSkapa" class="primary inv-primary">Skapa rapport</button>
+    <div class="ir-export"><button id="irSkapa" class="primary inv-primary">PDF</button><button id="irExcel" class="sec-btn" disabled>Excel · mängder</button></div>
   </div>
 </div>
 <div id="fraga" class="fraga hidden"><div class="fraga-ruta"><p id="fragaText"></p><div class="fraga-knappar"><button id="fragaNej" class="sec-btn">Nej</button><button id="fragaJa" class="primary">Ja</button></div></div></div>
 
-<div id="sheetRoute" class="sheet small hidden" aria-label="Fältlista och GPS-rutt">
+<div id="sheetRoute" class="sheet small hidden" data-dismiss-outside aria-label="Fältlista och GPS-rutt">
   <div class="sheet-head"><button class="link" data-close>Stäng</button><b>Fältlista</b><button id="routeSave" class="link strong">Spara</button></div>
   <div class="sheet-body route-body">
     <p class="hint">Stoppordningen sparas på telefonen. Start och hemresa räknas från P-hus Duvan.</p>
@@ -405,7 +405,7 @@
 </div>
 
 <!-- Alla konton – sök -->
-<div id="kontoSok" class="sheet hidden">
+<div id="kontoSok" class="sheet hidden" data-dismiss-outside>
   <div class="sheet-head"><button class="link" id="ksStang">Stäng</button><b>Alla konton</b><span></span></div>
   <div class="ks-falt"><input id="ksText" type="search" placeholder="Sök namn eller kod, t.ex. räcke eller 86.11" autocomplete="off" aria-label="Sök konto"></div>
   <div class="sheet-body" id="ksLista"></div>
@@ -413,6 +413,7 @@
 
 <div id="sheetGv" class="sheet gv-sheet hidden">
   <div class="sheet-head"><button class="link" id="gvStang">Stäng</button><b id="gvTitel">Gatuvy</b><span id="gvLage" class="gv-lage"></span></div>
+  <details id="gvUnderlag" class="gv-underlag" data-dismiss-outside><summary><b>Vägdata</b><small>NVDB · PMS</small></summary><div id="gvUnderlagBody" class="gv-underlag-body" aria-live="polite">Öppna panelen för att hämta data för väg och MED.</div></details>
   <div class="gv-kalla" role="tablist" aria-label="Bildkälla">
     <button id="gvKGoogle" role="tab" aria-selected="true" class="sel">Google</button>
     <button id="gvKTrv" role="tab" aria-selected="false">Trafikverket</button>
