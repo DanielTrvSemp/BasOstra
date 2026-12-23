@@ -686,7 +686,7 @@
   const doChipLista = () => [['alla', 'Alla']].concat(Engine.DO_LIST().map(d => [d, d]));
   function renderKartaDo() { chips('kartaDo', doChipLista(), DOVAL, valjDo); }
   async function valjDo(v) {
-    DOVAL = v; Ark.LS.set('doVal', v); synkDo();
+    DOVAL = v; Ark.LS.set('doVal', v); synkDo(); planUI?.areaChanged();
     Ark.LS.set('mittDo', LAGER.mitt); sparaPF();
     listDo = myDo(); if (v !== 'alla') Ark.LS.set('listDo', v);
     renderKartaDo(); applyRoads();
@@ -2986,7 +2986,7 @@
     routePlanner.sync();
     if (code) {
       busy(true, 'Kopplar …');
-      try { const c = await Ark.connect(code); routePlanner.sync(); WorkRegister.refresh().catch(()=>{}); toast(`Kopplad till ${c.ark}${c.personlig ? ' som ' + Ark.namn() : ''} ✓`); if (!Ark.namn()) { busy(false); return openSettings('Kopplad. Skriv ditt namn så syns det i listan.'); } }
+      try { const c = await Ark.connect(code); routePlanner.sync(); planUI?.refresh(); WorkRegister.refresh().catch(()=>{}); toast(`Kopplad till ${c.ark}${c.personlig ? ' som ' + Ark.namn() : ''} ✓`); if (!Ark.namn()) { busy(false); return openSettings('Kopplad. Skriv ditt namn så syns det i listan.'); } }
       catch (e) { busy(false); return toast('Kunde inte koppla: ' + e.message, 5000); }
       busy(false);
     }
@@ -2999,7 +2999,7 @@
     const code = location.hash + ' ' + location.search; history.replaceState(null, '', location.pathname);
     busy(true, 'Kopplar till listan …');
     try {
-      const c = await Ark.connect(code); routePlanner.sync(); WorkRegister.refresh().catch(()=>{}); busy(false); invSchedule(0);
+      const c = await Ark.connect(code); routePlanner.sync(); planUI?.refresh(); WorkRegister.refresh().catch(()=>{}); busy(false); invSchedule(0);
       if (!Ark.namn()) openSettings(`Kopplad till ${c.ark}. Skriv ditt namn så syns det i listan.`);
       else toast(`Kopplad till ${c.ark} som ${Ark.namn()} ✓`);
     } catch (e) { busy(false); toast('Kopplingen misslyckades: ' + e.message, 5000); }
@@ -3486,6 +3486,14 @@
           + `<div class="inv-recent-range"><label>Start MED<input data-range-a="${j}" inputmode="numeric" aria-label="Startsektion för ${escI(work.type)}, ${escI(invSidaTxt(work.side))}" value="${Math.round(work.a)}"></label>`
           + `<label ${invPiece(work.type) ? "hidden" : ""}>Slut MED<input data-range-b="${j}" inputmode="numeric" aria-label="Slutsektion för ${escI(work.type)}, ${escI(invSidaTxt(work.side))}" value="${Math.round(work.b)}"></label></div></section>`).join('')
           : '<div class="inv-recent-empty">Inga arbeten har registrerats på ID:t.</div>');
+      details.querySelectorAll('.inv-recent-work').forEach((el,j)=>{
+        const work=works[j];
+        if(!/räck|hylla/i.test(work.type)||invPiece(work.type))return;
+        const b=document.createElement('button');
+        b.type='button'; b.className='bd-link'; b.textContent='Beräkna slänt';
+        b.onclick=()=>BasSlope.open(invRoad,work,+el.querySelector('[data-range-a]').value,+el.querySelector('[data-range-b]').value);
+        el.appendChild(b);
+      });
       invBindRemove(details, item.g, item.p, nr);
       save.disabled = !works.length;
       save.textContent = item.kind === 'group' ? 'Spara lokalt' : 'Spara ändringar';
@@ -4510,7 +4518,12 @@ let gvUnderlagTimer = 0, gvUnderlagSeq = 0;
 
   $('setRoadInfo').onclick = () => RoadInfo.open();
   $('setRegister').onclick = $('wrEntry').onclick = () => WorkRegister.open();
-  LocalLayers.mount(map, routePlanner, $('bdLayers'), () => $('sheetPunkter').querySelector('[data-close]').click());
+  const closeLayers=()=>$('sheetPunkter').querySelector('[data-close]').click();
+  const layerDraft=(lat,lon,text,road)=>newDraft({...roadInfoAt(lat,lon,road,100),rastPos:[lat,lon],franKartan:true,text,status:null,inv:false});
+  LocalLayers.mount(map,routePlanner,$('bdLayers'),closeLayers,layerDraft);
+  var planUI=BasPlan.mount(map,routePlanner,$('planLayers'),()=>DOVAL,layerDraft,closeLayers);
+  $('setPlan').onclick=planUI.open;
+  $('moreWinter').onclick=()=>{$('sheetMore').classList.add('hidden');BasWinter.open(DOVAL)};
   let bdRefresh;
   RoadInfo.init(() => {
     clearTimeout(bdRefresh);
