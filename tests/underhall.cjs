@@ -1,0 +1,48 @@
+'use strict';
+const assert=require('node:assert/strict');
+global.window=global;
+for (const name of ['sweref','granser','roads','do','engine','bas-data','xlsx','plan-reader','plan','vinter','slant'])require('../'+name+'.js');
+Engine.load(ROADS);
+const {parse,pms,standard,diff}=BasPlan;
+const row={row:7,cells:{A:'236.00',B:'0',C:'10',D:'Test',E:'Avv',F:'2027'}};
+const ok=parse(row,[...standard]);
+assert.equal(ok.problem,'');
+assert.equal(ok.item.type,'Avvattning');
+assert.equal(ok.item.road,'236');
+for(const cells of [{A:''},{B:''},{C:'3x'},{C:0},{C:-1},{F:'202a'}]){
+  assert.ok(parse({...row,cells:{...row.cells,...cells}},[...standard]).problem);
+}
+assert.ok(diff([ok.item,ok.item],[ok.item]).includes('1 försvinner'));
+const link='https://pmsv4.trafikverket.se/analysera?lankod=17&vagnummer=236&vagundernummer=0&riktning=1&lopandelangdstart=150&lopandelangdslut=200';
+const byLink=(u,other={})=>parse({row:8,cells:{A:'236.00',C:'Bel',D:'SV Värmland',I:'2028',...other},links:{O:u}},[...pms]);
+assert.equal(byLink(link).item.a,150);
+assert.equal(byLink(link).item.region,'Sydvästra');
+assert.equal(byLink(link).problem,'');
+assert.ok(byLink(link,{G:'Endast ramper'}).problem);
+assert.ok(byLink(link.replace('=17','=14')).problem);
+assert.ok(byLink(link.replace('236','26')).problem);
+assert.ok(byLink(link.replace('trafikverket.se','example.org')).problem);
+const now=Date.now(),w={time:new Date(now).toISOString(),rain:'no',t:0,dew:-1};
+const level=patch=>BasWinter.risk({...w,...patch},now)[0];
+assert.equal(level({t:2}),1);
+assert.equal(level({}),2);
+assert.equal(level({t:-1}),3);
+assert.equal(level({rain:'rain',t:-0.1}),3);
+assert.equal(level({rain:'freezingRain'}),3);
+assert.equal(level({time:new Date(now-31*60000).toISOString(),t:-1}),0);
+assert.equal(level({t:null}),0);
+assert.equal(level({rain:null,t:2}),0);
+assert.equal(BasWinter.forecastRows({timeSeries:[{time:w.time,data:{air_temperature:0,wind_speed:3}}]},now)[0][1],'0°');
+const h=Array.from({length:51},(_,i)=>50-i/2);
+assert.equal(BasSlope.sample(h,'Hö',5,5),50);
+assert.equal(BasSlope.sample(h,'Vä',5,5),-50);
+h[31]=null;
+assert.equal(BasSlope.sample(h,'Hö',5,5),null);
+assert.deepEqual(BasSlope.stations(100,140),[100,120,140]);
+assert.equal(BasSlope.stations(10,2000).length,11);
+(async()=>{
+ const file=Xlsx.bok([{namn:'Plan',rader:[['Vägnummer','Start MED (m)','Slut MED (m)'],['236',0,10]],feta:[0]}]);
+ const b=await PlanReader.read(file);
+ assert.equal(parse(b[0].rows[1],[...standard]).problem,'');
+ console.log('OK: Excel, PMS, validering, dubbletter, vinterindikatorer, prognos och slänt');
+})().catch(e=>{console.error(e);process.exitCode=1});
