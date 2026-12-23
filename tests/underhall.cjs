@@ -39,7 +39,7 @@ assert.equal(BasSlope.sample(h,'Vä',5,5),-50);
 h[31]=null;
 assert.equal(BasSlope.sample(h,'Hö',5,5),null);
 assert.deepEqual(BasSlope.stations(100,140),[100,120,140]);
-assert.equal(BasSlope.stations(10,2000).length,11);
+assert.equal(BasSlope.stations(10,2000).length,41);
 (async()=>{
  const file=Xlsx.bok([{namn:'Plan',rader:[['Vägnummer','Start MED (m)','Slut MED (m)'],['236',0,10]],feta:[0]}]);
  const b=await PlanReader.read(file);

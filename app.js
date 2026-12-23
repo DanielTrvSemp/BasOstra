@@ -821,6 +821,7 @@
     if (R && R.name !== invRoad) invSetRoad(R.name);
     invRecentSel = p.invGroup ? 'g:' + p.invGroup.uid : 'p:' + p.id;
     invRecentRita();
+    if(window.BasSlope&&R){BasSlope.auto(R.name,invPunktArbeten(p));invRitaKarta()}
     const box = $('invRecent');
     if (box) { box.classList.remove('vald'); void box.offsetWidth; box.classList.add('vald'); }
   }
@@ -938,6 +939,62 @@
   }
   // En kollega kan ha arbetat på samma ID under tiden enheten var offline.
   // Tillämpa bara krysset på exakt samma sträcka i den färska raden.
+
+  // En analys kan vara öppen medan lokalt ID byts mot kö-ID eller ID i arket.
+  const invSlopeIds = new Map();
+  function invSlopeContext(road, group, point, rows, w) {
+    const uid=group?.uid, initial=point?.id;
+    const connection=Ark.conn();
+    return {road,w,rows,add:async parts=>{
+      if(Ark.conn()?.url!==connection?.url||Ark.conn()?.key!==connection?.key)throw Error('Anslutningen har ändrats. Öppna ID:t igen.');
+      const currentGroup=uid&&invRoadState(road).groups.find(x=>x.uid===uid);
+      const id=Ark.resolveId(uid?(invSlopeIds.get(uid)??Ark.localId(uid)):initial);
+      if(uid&&invBusy.has(uid))throw Error('ID:t håller på att sparas. Försök igen om en stund.');
+      const p=!currentGroup&&invLista().find(x=>String(x.id)===String(id)&&Status.inventering(x.status)&&String(x.vag).split('/')[0]===road);
+      if(!currentGroup&&!p)throw Error('ID:t har flyttats eller tagits bort. Välj det igen.');
+      const current=currentGroup?currentGroup.ranges:invPunktArbeten(p);
+      const extra=BasSlope.addition(current,w,parts);
+      if(typeof document!=='undefined'&&document.querySelectorAll){
+        const changed=[...document.querySelectorAll('#invRecentDetails input,#gvInvQueue input')].some(el=>el.value!==el.defaultValue);
+        if(changed)throw Error('Spara dina pågående sektionsändringar innan du lägger till hylla.');
+      }
+      if(!extra.length)throw Error('Hylla finns redan på den valda sträckan.');
+      const combined=invSlaIhopArbeten([...current,...extra]);
+      if(currentGroup){
+        currentGroup.ranges=combined;
+        if(!invSaveWork()){currentGroup.ranges=current;throw Error('Lagringen är full. Hyllan kunde inte sparas.')}
+        invRecentSel='g:'+uid;
+      }else{
+        await Ark.queue.put({uid:crypto.randomUUID(),typ:'andra',id,created:Date.now(),falt:invFields(p,combined),
+          invShelf:{road,acceptedName:extra[0].type,work:{type:w.type,a:w.a,b:w.b,side:w.side},parts},wms:[],tumme:null});
+        invRecentSel='p:'+Ark.resolveId(id);
+      }
+      invFocus=invReveal={road,a:w.a,b:w.b,types:combined.map(r=>r.type),uid:currentGroup?.uid};
+      invRefresh();invSchedule(0);
+      toast('Hylla tillagd · '+fmtM(extra.reduce((n,r)=>n+r.b-r.a,0))+' · sparad lokalt',4000);
+    }};
+  }
+  Ark.checkShelf=function(p,request){
+    if(!p||!Status.inventering(p.status)||String(p.vag).split('/')[0]!==request.road)return null;
+    const rows=invPunktArbeten(p), w=request.work;
+    if(!rows.some(x=>x.a===w.a&&x.b===w.b&&x.side===w.side&&invRangeWorkKey(x)===invRangeWorkKey(w)))return null;
+    const extra=BasSlope.addition(rows,w,request.parts,request.acceptedName);
+    return extra.length?invFields(p,invSlaIhopArbeten([...rows,...extra])):null;
+  };
+  function invSlopeDraw(layer,p,works){
+    const road=String(p.vag).split('/')[0],lanes=invRangeLanes(works),seen=new Set();
+    for(const w of works.filter(BasSlope.rail)){
+      const ctx=invSlopeContext(road,p.invGroup,p,invPunktArbeten(p),w);
+      BasSlope.draw(layer,ctx,(side,m)=>{
+        let max=0;
+        works.forEach((v,i)=>{
+          if(v.a<=m&&v.b>=m&&(v.side===side||v.side==='Båda'))max=Math.max(max,Number(lanes[i]?.[side]??lanes[i])||0);
+        });
+        return 5*(max+2);
+      },seen);
+    }
+  }
+
   Ark.checkRemoval = function (p, deletion) {
     if (!p || String(p.vag) !== String(deletion.road) || !Status.inventering(p.status)) return null;
     const rows = invPunktArbeten(p);
@@ -1030,6 +1087,7 @@
         if (pos) bindInventory(L.circleMarker(Sweref.toWgs(pos.E,pos.N), {radius:7,color:'#fff',weight:2,fillColor:invArbFarg(part.type),fillOpacity:1,bubblingMouseEvents:false}).addTo(invLayer));
       }
       if (!segments.length && q && !visibleParts.some(x=>invPiece(x.type))) L.circleMarker(Sweref.toWgs(q.E, q.N), { radius: 5, color: '#fff', weight: 2, fillColor: f, fillOpacity: 1, interactive: false }).addTo(invLayer);
+      if(window.BasSlope&&invLage&&!routePlanner?.picking()&&invRecentSel===(p.invGroup?'g:'+p.invGroup.uid:'p:'+p.id))invSlopeDraw(invLayer,p,visibleParts);
       function bindInventory(layer) {
         if (routePlanner?.picking() && q) {
           layer.on('click', () => routePlanner.add(...Sweref.toWgs(q.E, q.N), `ID ${nr} · Väg ${R.name} · MED ${fmtM(m)}`, p.id));
@@ -3282,6 +3340,7 @@
     invRecentSel = 'g:' + group.uid;
     LAGER.inv = 'pa'; Ark.LS.set('lgInvLager', 'pa');
     invSaveWork(); invSum(); renderGvInvWork(); invSchedule();
+    window.BasSlope?.auto(road,group.ranges);
     if (vbMap && $('sheetGv').classList.contains('vb-pa')) vbKartaRita();
     if (conflict && quiet && !active.extra) toast(`Extra delsträcka sparades automatiskt för ${conflict.type} · ${fmtM(conflict.a)}–${fmtM(conflict.b)}. Granska den i panelen.`, 4500);
     if (!quiet && !invGatuvyBekrafta(group, ranges)) toast(`ID ${String(invGruppNr(group)).padStart(2, '0')} · ${ranges.map(x => x.type).join(' + ')} · ${fmtM(ranges[0].a)}–${fmtM(ranges[0].b)} · ${invSidaTxt(active.side)}`, 3500);
@@ -3437,6 +3496,7 @@
     try {
       entries[0].sourceGroup = group.uid; entries[0].sourceRoad = group.road;
       await Ark.queue.putBatch(entries);
+      if(window.BasSlope)invSlopeIds.set(group.uid,id);
       if (invRecentSel === 'g:' + group.uid) invRecentSel = 'p:' + id;
       invGruppSparad(group.uid, group.road);
       return true;
@@ -3487,12 +3547,7 @@
           + `<label ${invPiece(work.type) ? "hidden" : ""}>Slut MED<input data-range-b="${j}" inputmode="numeric" aria-label="Slutsektion för ${escI(work.type)}, ${escI(invSidaTxt(work.side))}" value="${Math.round(work.b)}"></label></div></section>`).join('')
           : '<div class="inv-recent-empty">Inga arbeten har registrerats på ID:t.</div>');
       details.querySelectorAll('.inv-recent-work').forEach((el,j)=>{
-        const work=works[j];
-        if(!/räck|hylla/i.test(work.type)||invPiece(work.type))return;
-        const b=document.createElement('button');
-        b.type='button'; b.className='bd-link'; b.textContent='Beräkna slänt';
-        b.onclick=()=>BasSlope.open(invRoad,work,+el.querySelector('[data-range-a]').value,+el.querySelector('[data-range-b]').value);
-        el.appendChild(b);
+        BasSlope.attach(el,invSlopeContext(invRoad,item.g,item.p,works,works[j]));
       });
       invBindRemove(details, item.g, item.p, nr);
       save.disabled = !works.length;
@@ -3519,7 +3574,7 @@
       if (p) invShowPoint(p);
     };
     $('invRecentMap').onclick = show;
-    pick.onchange = () => { invForhandsvisa(null); invRecentSel = pick.value; drawSelected(); show(); };
+    pick.onchange = () => { invForhandsvisa(null); invRecentSel = pick.value; drawSelected(); show(); const x=items.find(i=>i.key===pick.value); if(x)BasSlope.auto(invRoad,x.g?.ranges||invPunktArbeten(x.p)); };
     drawSelected();
     save.onclick = () => {
       const item = items.find(x => x.key === pick.value); if (!item) return;
@@ -3660,7 +3715,11 @@
     }).join('') + (!groups.length && !saved.length ? '<p class="gvi-empty">När du trycker Start och sedan Stopp visas ditt ID här med sektionerna. Överlappande arbeten blir ett ID.</p>' : '');
     $('gvInvQueue').querySelectorAll('.gvi-row').forEach(row => {
       const group = groups.find(g => g.uid === row.dataset.u), p = saved.find(x => String(x.id) === row.dataset.p);
-      if (group || p) invBindRemove(row, group, p, group ? invGruppNr(group) : invNr.get(p));
+      if (group || p) {
+        invBindRemove(row,group,p,group?invGruppNr(group):invNr.get(p));
+        const works=group?.ranges||invPunktArbeten(p);
+        row.querySelectorAll('.gvi-segment').forEach((el,i)=>BasSlope.attach(el.querySelector('span'),invSlopeContext(invRoad,group,p,works,works[i])));
+      }
       const key = row.dataset.u ? `g:${row.dataset.u}` : `p:${row.dataset.p}`, value = queueDrafts.get(key);
       if (!value) return;
       const a = row.querySelector('[data-edge="a"]'), b = row.querySelector('[data-edge="b"]');
@@ -3969,7 +4028,7 @@ let gvUnderlagTimer = 0, gvUnderlagSeq = 0;
   const vbPos = (R, m) => { const q = Engine.pointAt(R, Math.max(0, Math.min(m, R.lm)), 'med'); return q ? Sweref.toWgs(q.E, q.N) : null; };
   function vbInventeringsArbeten(R) {
     if (!invLage || !R || !invRecentSel) return [];
-    const [kind, id] = invRecentSel.split(':');
+    const kind=invRecentSel[0],id=invRecentSel.slice(2);
     if (kind === 'g') {
       const group = invRoadState(R.name).groups.find(x => String(x.uid) === id);
       return group && Array.isArray(group.ranges) ? group.ranges : [];
@@ -3996,6 +4055,10 @@ let gvUnderlagTimer = 0, gvUnderlagSeq = 0;
         if (sideIndex === 0) invAddWorkLabel(vbMap, vbLager, seg, work.type);
       });
     });
+    if(workRanges.length){
+      const p=[...invLocalPoints(),...invLista()].find(x=>(x.invGroup?'g:'+x.invGroup.uid:'p:'+x.id)===invRecentSel);
+      if(p)invSlopeDraw(vbLager,p,workRanges);
+    }
     invUpdateWorkText(vbMap);
     if (vb.start != null && Math.abs(b - vb.start) >= 1) {
       const seg = Engine.segment(R, Math.min(vb.start, b), Math.max(vb.start, b));
@@ -4523,6 +4586,17 @@ let gvUnderlagTimer = 0, gvUnderlagSeq = 0;
   LocalLayers.mount(map,routePlanner,$('bdLayers'),closeLayers,layerDraft);
   var planUI=BasPlan.mount(map,routePlanner,$('planLayers'),()=>DOVAL,layerDraft,closeLayers);
   $('setPlan').onclick=planUI.open;
+  $('setSlope').onclick=()=>BasSlope.configure();
+  BasSlope.init(()=>{
+    $('gvInvQueue').dataset.rendered='';
+    invRefresh();
+    const r=invRoad&&Engine.findRoad(invRoad);
+    if(invLage&&r)BasSlope.auto(invRoad,vbInventeringsArbeten(r));
+  },()=>{
+    if(!invLage)return;
+    if($('sheetGv').classList.contains('hidden'))invRitaKarta();
+    else if(vbMap&&$('sheetGv').classList.contains('vb-pa'))vbKartaRita();
+  });
   $('moreWinter').onclick=()=>{$('sheetMore').classList.add('hidden');BasWinter.open(DOVAL)};
   let bdRefresh;
   RoadInfo.init(() => {
