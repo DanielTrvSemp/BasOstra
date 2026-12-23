@@ -130,3 +130,27 @@
  .wx-print .wx-photos {grid-template-columns:repeat(3,minmax(0,1fr))}
  .wx-print .wx-grid {grid-template-columns:1fr 1fr}
 }
+
+/* Inventering · tvärprofiler */
+.inv-recent-work .sl-open,.gvi-segment .sl-open {
+  display:block; font:600 12px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  color:#124d79; border:none; background:#e9f3fd; padding:7px 10px; min-height:32px; border-radius:9px;
+  margin-top:4px; cursor:pointer; text-align:left; white-space:normal;
+}
+.inv-recent-work .sl-open {width:100%}
+.sl-dialog h3 {margin:0 0 8px; font-size:17px}
+.sl-dialog [role=alert] {color:#b72432}
+.sl-dialog [data-parts]:not(:empty) {display:grid; gap:7px; padding-top:12px; margin-top:10px; border-top:1px solid #dfe7ea}
+.sl-dialog [data-parts] p:empty {display:none}
+.sl-metrics,.sl-legend,.sl-samples,.sl-edit {display:flex;align-items:center;gap:8px;margin:9px 0}
+.sl-metrics span {flex:1;background:#eff5f5;padding:10px;border-radius:11px;font-size:12px}
+.sl-metrics b {display:block;font-size:18px}
+.sl-legend {flex-wrap:wrap;font-size:13px;font-weight:600}
+.sl-samples {display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));max-height:180px;overflow:auto;padding:3px}
+.sl-dialog .sl-samples button {display:block;font-size:12px;border-top:4px solid var(--sl);background:#f1f5f8;color:#344963;padding:6px 3px}
+.sl-dialog .sl-samples b {display:block;color:var(--sl)}
+.sl-dialog .sl-samples [aria-pressed=true] {outline:2px solid var(--sl)}
+.sl-section {display:block;width:100%;font-size:12px;fill:#52667c}
+.sl-edit {align-items:end;margin:0}
+.sl-edit label {flex:1}
+.sl-dialog .sl-edit button {color:#9e3228;background:#fff0eb;font-size:20px}
