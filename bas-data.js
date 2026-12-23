@@ -34,7 +34,12 @@
     d.showModal();
     return d;
   }
-  g.BasData = { esc, fmt, date, local, dialog };
+  function heightError(msg) {
+    if(/Markhöjd Direkt behöver behörighet/i.test(msg))return 'BAS saknar inloggningsuppgifter för Lantmäteriets Markhöjd Direkt. Administratören behöver ställa in LM_USER och LM_PASSWORD i Apps Script.';
+    if(/HTTP (401|403)/.test(msg))return 'Lantmäteriet nekade åtkomst. Kontrollera API-kontots behörighet till Markhöjd Direkt på Geotorget.';
+    return msg;
+  }
+  g.BasData = { esc, fmt, date, local, dialog, heightError };
 
   const records = new Map(), pending = new Map(), failed = new Map();
   const DAY = 86400000;
@@ -194,7 +199,7 @@
     box.innerHTML = `<div class="bd-height" aria-live="polite">Hämtar markhöjd …</div>
       <section><b>Lokalt höjdunderlag</b><small>Välj XYZ i SWEREF 99 TM med öst, nord och höjd i meter, en punkt per rad. Använd ett utsnitt med högst 1 m rutnät. Filen stannar på enheten.</small>
       <label class="bd-upload">Välj XYZ<input type="file" accept=".xyz,.txt,.csv"></label>
-      <small><a target="_blank" rel="noopener" href="https://geotorget.lantmateriet.se/geodataprodukter/markhojd-direkt-api?page=index.html&version=1.0&view=dokumentation">Markhöjd Direkt ↗</a> kräver att organisationen ansluter sitt konto.</small></section>`;
+      <small><a target="_blank" rel="noopener" href="https://geotorget.lantmateriet.se/geodataprodukter/markhojd-direkt">Markhöjd Direkt ↗</a> kräver att organisationen ansluter sitt konto.</small></section>`;
     const out = box.querySelector('.bd-height'), file = box.querySelector('input[type=file]');
     let seq = 0;
     file.onchange = async () => {
@@ -221,7 +226,7 @@
         v = await local('terrain'+q).catch(()=>null);
         if (seq) return;
         if (v?.heights) drawProfile(out,v.heights,'Sparad markprofil · '+date(v.fetchedAt));
-        else out.textContent = e.message;
+        else out.textContent = heightError(e.message);
       }
     })();
   }
