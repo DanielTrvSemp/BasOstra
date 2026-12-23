@@ -269,10 +269,10 @@
         try {
           const edit = q.typ === 'andra', target = edit ? resolveId(q.id) : null;
           if (edit && provisional(target)) throw new Error('Väntar på ID från arket');
-          if (q.invRemove) {
+          if (q.invRemove || q.invShelf) {
             const rows = await lista();
             const p = rows.find(x => String(x.id) === String(target));
-            const fields = g.Ark.checkRemoval(p, q.invRemove);
+            const fields = q.invShelf ? g.Ark.checkShelf(p, q.invShelf) : g.Ark.checkRemoval(p, q.invRemove);
             if (!fields) {
               await queue.del(q.uid);
               g.dispatchEvent(new CustomEvent('ark-sent', { detail: { id: target, uid: q.uid, rows } }));
