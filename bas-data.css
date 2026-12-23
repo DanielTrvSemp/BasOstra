@@ -80,3 +80,53 @@
   .bd-scroll {overflow:visible}
   .bas-dialog header {position:sticky; top:0; z-index:1}
 }
+
+/* Underhåll, vinterläge och mätningar */
+.bp-dialog {width:min(670px,calc(100vw - 20px))}
+.wx-dialog {width:min(880px,calc(100vw - 20px))}
+.bp-dialog section,.bp-pop section {background:#fff; border:1px solid #dfe7ea; border-radius:15px; padding:14px; margin:0 0 10px}
+.bp-dialog .bp-check,.bp-actions {display:flex; gap:9px; align-items:center}
+.bp-actions {align-items:end; flex-wrap:wrap; margin:10px 0}
+.bp-actions label {flex:1; min-width:155px}
+.bp-dialog strong {color:#b72432}
+.bp-dialog [aria-invalid=true],.bp-bad {background:#fff1f2; border-color:#c44249; color:#962332}
+.bp-cols,.wx-grid,.wx-photos {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px}
+.bp-cols {font-size:13px; margin:12px 0}
+.bp-list,.bp-pop {overflow:auto; max-height:35vh; overscroll-behavior:contain}
+.bp-list>div,.wx-line {padding:10px 4px; border-top:1px solid #e3eaef; font-size:14px}
+.bp-pop button {margin:3px}
+#planLayers i {height:13px;width:13px;border-radius:50%;margin-right:5px;border:1px solid white}
+.wx-map {width:100%; max-height:340px}
+.wx-grid {align-items:center}
+.wx-grid h3,.wx-dialog h3 {margin:0 0 12px}
+.wx-table {overflow:auto}
+.wx-table table {width:100%; border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums}
+.wx-table th,.wx-table td {text-align:left; padding:8px; overflow-wrap:normal; vertical-align:top}
+.wx-table th {color:#fff;background:#123452}
+.wx-table tr:nth-child(even) {background:#eff5f5}
+.wx-photos {grid-template-columns:repeat(3,minmax(0,1fr))}
+.wx-photos figure {margin:0; font-size:13px}
+.wx-photos img {width:100%;border-radius:8px;min-height:44px}
+.wx-depth {display:flex; gap:6px; flex-wrap:wrap; margin:7px 0}
+.wx-depth span {background:#f1f5f8; padding:6px; font-size:12px; border-radius:7px}
+.wx-depth b {display:block}
+.wx-print {display:none}
+@media(max-width:600px){
+ .wx-photos {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .wx-grid {grid-template-columns:1fr}
+ .wx-grid p {display:inline-block;margin:4px 8px 4px 0}
+ .wx-map {max-height:245px}
+}
+@media print{
+ body.wx-printing>*:not(.wx-print),body.wx-printing dialog::backdrop {display:none!important}
+ html:has(.wx-printing),body.wx-printing {position:static!important;height:auto!important;overflow:visible!important;width:auto!important;background:#fff!important}
+ .wx-print {display:block;position:static; color:#102842; font:10pt/1.35 Arial,sans-serif; print-color-adjust:exact; -webkit-print-color-adjust:exact}
+ .wx-print h3,.wx-print h2 {break-after:avoid;border-bottom:1pt solid #147581;padding-bottom:5pt}
+ .wx-print small {display:block;font-size:8pt;color:#405264}
+ .wx-print .wx-table {overflow:visible}
+ .wx-print table {font-size:9pt}
+ .wx-print td,.wx-print th {padding:4pt}
+ .wx-print tr,.wx-print .wx-line,.wx-print figure,.wx-print .wx-grid {break-inside:avoid}
+ .wx-print .wx-photos {grid-template-columns:repeat(3,minmax(0,1fr))}
+ .wx-print .wx-grid {grid-template-columns:1fr 1fr}
+}

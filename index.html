@@ -331,6 +331,7 @@
     <div class="fld-lbl">Driftområdesgränser</div>
     <div class="chips" id="lgDo"></div>
     <div class="fld-lbl">Lokala underlag</div>
+    <div id="planLayers"></div>
     <div id="bdLayers"></div>
     <div class="fld-lbl">Bakgrundskarta</div>
     <div class="bg-lista" id="lgBg"></div>
@@ -389,7 +390,7 @@
 
 <div id="sheetMore" class="sheet small hidden" data-dismiss-outside aria-label="Fler verktyg">
   <div class="sheet-head"><button class="link" data-close>Stäng</button><b>Fler verktyg</b><span></span></div>
-  <div class="sheet-body more-body"><button id="moreInventory" class="more-action" type="button" aria-pressed="false">Inventeringsläge <small>Starta fokuserad inventering i Gatuvy</small></button><button id="moreRoute" class="more-action" type="button">Fältlista <small>Planera stopp och starta GPS-rutt</small></button><button id="moreSettings" class="more-action" type="button">Inställningar <small>Namn, koppling och app</small></button></div>
+  <div class="sheet-body more-body"><button id="moreInventory" class="more-action" type="button" aria-pressed="false">Inventeringsläge <small>Starta fokuserad inventering i Gatuvy</small></button><button id="moreRoute" class="more-action" type="button">Fältlista <small>Planera stopp och starta GPS-rutt</small></button><button id="moreWinter" class="more-action" type="button">Vinterrapport <small>VViS, kameror, tjäle och väglag</small></button><button id="moreSettings" class="more-action" type="button">Inställningar <small>Namn, koppling och app</small></button></div>
 </div>
 
 <!-- Inställningar / koppling -->
@@ -404,6 +405,7 @@
     <div class="fld-lbl lista-lbl">VÄG OCH INVENTERING</div>
     <div class="grupp set-grupp bd-options">
       <button id="setRoadInfo"><span>Vägdata och släntprofil<small>PMSv4 · NVDB · Markhöjd</small></span>›</button>
+      <button id="setPlan"><span>Underhållsplaner<small>Importera beläggning och avvattning från Excel</small></span>›</button>
       <button id="setRegister"><span>Arbetsregister<small>Namn, färg, enhet, konto och ordning</small></span>›</button>
     </div>
     <div class="fld-lbl lista-lbl">KOPPLING TILL ARKET</div>
@@ -549,6 +551,10 @@
 <script defer src="culvert-reader.js"></script>
 <script defer src="parcel-reader.js"></script>
 <script defer src="local-layers.js"></script>
+<script defer src="plan-reader.js"></script>
+<script defer src="plan.js"></script>
+<script defer src="vinter.js"></script>
+<script defer src="slant.js"></script>
 <script defer src="app.js"></script>
 </body>
 </html>
