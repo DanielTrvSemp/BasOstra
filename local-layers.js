@@ -20,7 +20,7 @@
     }
     return b;
   }
-  function mount(map,planner,container,close) {
+  function mount(map,planner,container,close,register) {
     for (const s of specs) {
       const card = document.createElement('details');
       card.className = 'bd-layer';
@@ -83,6 +83,12 @@
               if (planner.picking()) return add();
               const el = document.createElement('div');
               el.innerHTML = `<b>${esc(name)}</b><br>Vägtrumma · ${esc(row.id)}<br>${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`;
+              if (register) {
+                const b=document.createElement('button');
+                b.className='bd-go'; b.textContent='Registrera i BAS';
+                b.onclick=()=>{ map.closePopup(); register(p.lat,p.lng,'Vägtrumma · '+row.id+' · '+name+' · '); };
+                el.appendChild(b);
+              }
               if (!planner.current()) {
                 const btn = document.createElement('button');
                 btn.className = 'bd-go'; btn.textContent = 'Till fältlistan'; btn.onclick = add; el.appendChild(btn);
