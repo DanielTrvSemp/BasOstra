@@ -1,5 +1,5 @@
 /**
- * BAS Värmland · Vinter.gs · version 1 (Claude, 2026-12-25)
+ * BAS Värmland · Vinter.gs · version 2 (Claude, 2026-12-25)
  *
  * Självkalibrering och kontroll av vinterrapportens prognos för kommande 5 dygn.
  * Egen fil i samma Apps Script-projekt som Kod.gs. Den ändrar ingen funktion i Kod.gs.
@@ -13,12 +13,16 @@
  *   basVinter82_ (vinterrapporten i Kod.gs) får ett skal här nedan. Finns inte basVinter82_
  *   händer ingenting.
  * - Data sparas i en fil i samma Drive-mapp som arket: "BAS vinterprognos (data).json".
+ * - Version 2: vinterrapporten får också VViS-stationer i grannlänen (fältet "grannar"), så att
+ *   kapitlet "På väg in" kan visa vädret i den riktning det kommer ifrån. Läser samma
+ *   Trafikverket-nyckel som Kod.gs (TRAFIKVERKET_APIKEY), ändrar den inte.
  *
  * Installera: Lägg till filen (+ → Skript → Vinter), klistra in, Spara, kör vinterInstallera.
  * Ta bort: kör vinterAvinstallera. Filen i Drive finns kvar tills den tas bort för hand.
  */
 
-const VINTER = { fil: 'BAS vinterprognos (data).json', dagar: 16, kontrollDagar: 14, prognosTimme: 6, cache: 'basWXP1', version: 1 };
+const VINTER = { fil: 'BAS vinterprognos (data).json', dagar: 16, kontrollDagar: 14, prognosTimme: 6, cache: 'basWXP1', version: 2 };
+const VINTER_GRANNAR = { cache: 'basWXG2', sek: 600, lat: [57.9, 62.1], lon: [10.9, 16.4] };
 const VINTER_SMHI = 'air_temperature,wind_speed,relative_humidity,precipitation_amount_mean,precipitation_amount_max,probability_of_precipitation,precipitation_frozen_part,predominant_precipitation_type_at_surface';
 
 // ---------- Skal runt vinterrapporten (ingen ändring i Kod.gs) ----------
@@ -28,9 +32,39 @@ if (BAS_VINTER_ORIG) {
     const d = BAS_VINTER_ORIG.apply(this, arguments);
     if (d && d.ok) {
       try { d.prognos = basVinterPrognos_(); } catch (e) { d.prognosFel = String(e && e.message || e); }
+      try { d.grannar = vinterGrannar_(); } catch (e) { d.grannar = []; d.grannarFel = String(e && e.message || e); }
     }
     return d;
   };
+}
+
+// ---------- Grannstationer för "På väg in" ----------
+// VViS-stationer utanför Värmland inom ca 150 km från länsgränsen (Västra Götaland, Örebro, Dalarna m.fl.).
+// Bara de fält som rapporten använder, cachat 10 minuter.
+function vinterGrannar_() {
+  const cache = CacheService.getScriptCache(), hit = cache.get(VINTER_GRANNAR.cache);
+  if (hit) return JSON.parse(hit);
+  const key = PropertiesService.getScriptProperties().getProperty('TRAFIKVERKET_APIKEY');
+  if (!key) return [];
+  const falt = ['Id', 'Name', 'Deleted', 'Geometry.WGS84', 'Observation.Sample', 'Observation.Surface.Temperature.Value', 'Observation.Air.Temperature.Value', 'Observation.Air.Dewpoint.Value', 'Observation.Weather.Precipitation'];
+  const fraga = med => ({ url: 'https://api.trafikinfo.trafikverket.se/v2/data.json', method: 'post', contentType: 'application/xml', muteHttpExceptions: true,
+    payload: '<REQUEST><LOGIN authenticationkey="' + key + '"/><QUERY objecttype="WeatherMeasurepoint" schemaversion="2" limit="2000"><FILTER></FILTER>' + (med ? falt.map(f => '<INCLUDE>' + f + '</INCLUDE>').join('') : '') + '</QUERY></REQUEST>' });
+  const las = r => { try { if (r.getResponseCode() !== 200) return null; const a = JSON.parse(r.getContentText()).RESPONSE.RESULT[0].WeatherMeasurepoint; return Array.isArray(a) ? a : null; } catch (e) { return null; } };
+  const f = fraga(true);
+  let alla = las(UrlFetchApp.fetch(f.url, f));
+  if (!alla) { const g = fraga(false); alla = las(UrlFetchApp.fetch(g.url, g)); }   // om urvalet av fält inte godtas
+  if (!alla) throw Error('Trafikverket svarade inte för grannstationerna');
+  const loc = x => { const m = String(x.Geometry && x.Geometry.WGS84 || '').match(/([0-9.]+)\s+([0-9.]+)/); return m ? [+m[2], +m[1]] : null; };
+  const G = VINTER_GRANNAR, ut = [];
+  alla.forEach(w => {
+    if (!w || w.Deleted || /^17/.test(String(w.Id))) return;
+    const ll = loc(w); if (!ll || ll[0] < G.lat[0] || ll[0] > G.lat[1] || ll[1] < G.lon[0] || ll[1] > G.lon[1]) return;
+    const o = w.Observation || {}, a = o.Air || {}, v = x => x && typeof x.Value === 'number' ? x.Value : null;
+    ut.push({ id: String(w.Id), name: w.Name, ll: ll, time: o.Sample, t: v(o.Surface && o.Surface.Temperature), air: v(a.Temperature), dew: v(a.Dewpoint), rain: o.Weather && o.Weather.Precipitation, granne: true });
+  });
+  const json = JSON.stringify(ut);
+  if (json.length < 90000) try { cache.put(G.cache, json, G.sek); } catch (e) {}
+  return ut;
 }
 
 // ---------- Installation ----------
@@ -51,6 +85,7 @@ function vinterProv() {
   const s = vinterLas_(), sam = vinterSammanfatta_(s, Date.now());
   const msg = { stationer: Object.keys(s.obs).length, timmar: Object.values(s.obs).reduce((n, o) => n + Object.keys(o).length, 0),
     prognoser: Object.keys(s.fc).sort(), kalibrerade: Object.values(sam.kalib).filter(k => k.some(v => v != null)).length, kontroll: sam.verif };
+  try { const g = vinterGrannar_(); msg.grannar = g.length; msg.grannarLan = [...new Set(g.map(w => w.id.slice(0, 2)))].sort(); } catch (e) { msg.grannarFel = String(e && e.message || e); }
   Logger.log(JSON.stringify(msg));
   return msg;
 }

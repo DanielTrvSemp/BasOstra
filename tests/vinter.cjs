@@ -61,7 +61,8 @@ assert.equal(riskAhead(w, { timeSeries: [] }, now, now + 3 * 3600000).reason, 'P
 // Rutorna: medan prognosen hämtas, och när den har kommit
 const ws = [{ ...w, level: 3, reason: 'Underkyld nederbörd', rain: 'freezingRain' }, { ...w, id: '2', name: 'Två', level: 1, reason: 'Inget' }];
 let html = framHtml(ws, null, now);
-assert.match(html, /Läget nu och framåt/);
+assert.match(html, /Läget nu och närmaste timmarna/);
+assert.match(html, /data-kap="2"><span>2</);
 assert.match(html, /Hög risk/); assert.match(html, /1 av 2 stationer/);
 assert.match(html, /Hämtar SMHI/);
 assert.match(html, /Att uppmärksamma/);
@@ -141,4 +142,44 @@ console.log('OK: vinterrapport · läget nu och framåt (daggpunkt, fönster, re
   assert.match(html, /Trolig halka:<\/b> i morgon\./);
   assert.match(html, /Kontrolldagar:<\/b> i morgon \(snö ca \d+ cm\)\./);
   console.log('OK: vinterrapport · sammanfattning överst');
+}
+
+// ---- På väg in: stationer i vindriktningen ----
+{
+  const { vindDO, uppstroms, pavagHtml, riktning } = BasWinter;
+  assert.equal(riktning(0), 'norr'); assert.equal(riktning(225), 'sydväst'); assert.equal(riktning(350), 'norr');
+  const start = Date.parse('2026-12-25T11:00:00Z'), iso = t => new Date(t).toISOString().replace('.000Z', 'Z');
+  // SMHI: vind från sydväst (225°) 8 m/s → efter vridning 245°, fart 12,8 m/s
+  const fc = { timeSeries: [0, 1, 2, 3].map(h => ({ time: iso(start + h * 3600000), data: { wind_speed: 8, wind_from_direction: 225, air_temperature: -2 } })) };
+  const ws = [{ id: 'a', name: 'Filipstad', ll: [59.71, 14.17], level: 1 }, { id: 'b', name: 'Storfors', ll: [59.53, 14.27], level: 1 }];
+  const v = vindDO(ws, new Map([['a', fc], ['b', fc]]), start);
+  assert.ok(Math.abs(v.fran - 245) < 0.5 && Math.abs(v.fart - 12.8) < 0.01, JSON.stringify(v));
+  const t0 = iso(start);
+  const andra = [
+    { id: 'x', name: 'Åmål', ll: [59.05, 12.70], level: 3, rain: 'snow', t: -1, time: t0 },       // sydväst, ca 100 km
+    { id: 'y', name: 'Grums', ll: [59.35, 13.10], level: 2, rain: 'drizzle', t: 0.5, time: t0 },   // västsydväst, ca 60 km
+    { id: 'z', name: 'Örebro', ll: [59.27, 15.21], level: 3, rain: 'snow', t: -2, time: t0 },      // öster: fel håll
+    { id: 'n', name: 'Nära', ll: [59.63, 14.10], level: 3, rain: 'snow', t: -2, time: t0 },        // för nära
+    { id: 'a', name: 'Filipstad', ll: [59.71, 14.17], level: 1 }                                    // egen station räknas inte
+  ];
+  const u = uppstroms(ws, andra, v);
+  assert.deepEqual(u.lista.map(x => x.w.id), ['x', 'y'], 'hög risk först, bara stationer i vindriktningen');
+  assert.ok(u.lista[0].km > 80 && u.lista[0].km < 130, 'avstånd ' + u.lista[0].km);
+  let html = pavagHtml(ws, andra, new Map([['a', fc], ['b', fc]]), start, 'Östra');
+  assert.match(html, /data-kap="3"><span>3</); assert.match(html, /På väg in/);
+  assert.match(html, /Vädret kommer från <b>väster|Vädret kommer från <b>sydväst/);
+  assert.match(html, /Åmål/); assert.doesNotMatch(html, /Örebro/);
+  assert.match(html, /Kan nå Östra om ca \d+–\d+ tim/);
+  assert.match(html, /opendata-download-radar\.smhi\.se/);
+  assert.match(pavagHtml(ws, andra, null, start, 'Östra'), /Hämtar SMHI/);
+  // I sammanfattningen
+  html = BasWinter.sammanfattning(ws, new Map([['a', fc], ['b', fc]]), start, null, andra, 'Östra');
+  assert.match(html, /På väg in från (väster|sydväst):<\/b> snö och hög risk vid Åmål och Grums, kan nå Östra om ca/);
+  // Lugnt i vindriktningen
+  html = BasWinter.sammanfattning(ws, new Map([['a', fc], ['b', fc]]), start, null, andra.map(w => ({ ...w, level: 1 })), 'Östra');
+  assert.match(html, /På väg in:<\/b> lugnt i vindriktningen/);
+  // Stationsnamn tolkas inte som HTML
+  html = pavagHtml(ws, [{ ...andra[0], name: '<img src=x>' }], new Map([['a', fc]]), start, 'Östra');
+  assert.doesNotMatch(html, /<img src=x>/);
+  console.log('OK: vinterrapport · på väg in (vind, stationer uppströms, radar)');
 }

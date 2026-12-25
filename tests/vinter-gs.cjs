@@ -2,7 +2,7 @@
 'use strict';
 const assert = require('node:assert/strict'), vm = require('node:vm'), fs = require('node:fs');
 const path = require('node:path'), SITE = path.join(__dirname, '..'), GS = path.join(SITE, 'apps-script', 'Vinter.gs');
-let SIMNU = 0, filer = {}, cache = {}, triggers = [], smhiAnrop = 0;
+let SIMNU = 0, filer = {}, cache = {}, triggers = [], smhiAnrop = 0, trvAnrop = [], trvUtanInclude = false;
 const fmtTid = (d, f) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(d).map(x => [x.type, x.value]));
   return f === 'yyyy-MM-dd HH' ? `${p.year}-${p.month}-${p.day} ${p.hour}` : f === 'yyyy-MM-dd' ? `${p.year}-${p.month}-${p.day}` : f === 'H' ? String(+p.hour) : (() => { throw Error('format ' + f); })();
@@ -29,7 +29,14 @@ const ctx = {
   DriveApp: { getFileById: () => ({ getParents: () => ({ next: () => ({
     getFilesByName: n => { let done = !(n in filer); return { hasNext: () => !done, next: () => { done = true; return fil(n); } }; },
     createFile: (n, c) => { filer[n] = c; return fil(n); } }) }) }) },
-  UrlFetchApp: { fetchAll: reqs => reqs.map(r => {
+  PropertiesService: { getScriptProperties: () => ({ getProperty: k => k === 'TRAFIKVERKET_APIKEY' ? 'testnyckel' : null }) },
+  UrlFetchApp: { fetch: (url, r) => {
+    trvAnrop.push(r.payload);
+    if (/INCLUDE/.test(r.payload) && trvUtanInclude) return { getResponseCode: () => 400, getContentText: () => '{}' };
+    const wm = [['1701', 'Alfa', 59.5, 13.3], ['1401', 'Åmål', 59.05, 12.70], ['1801', 'Karlskoga', 59.33, 14.52], ['2001', 'Ludvika', 60.15, 15.19], ['0101', 'Stockholm', 59.33, 18.06], ['1402', 'Borttagen', 58.9, 12.5, true]]
+      .map(([Id, Name, la, lo, Deleted]) => ({ Id, Name, Deleted, Geometry: { WGS84: `POINT (${lo} ${la})` }, Observation: { Sample: new Date(SIMNU).toISOString(), Surface: { Temperature: { Value: -1 } }, Air: { Temperature: { Value: -2 }, Dewpoint: { Value: -3 } }, Weather: { Precipitation: 'snow' } } }));
+    return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ RESPONSE: { RESULT: [{ WeatherMeasurepoint: wm }] } }) };
+  }, fetchAll: reqs => reqs.map(r => {
     smhiAnrop++;
     const m = r.url.match(/lon\/([0-9.]+)\/lat\/([0-9.]+)/), st = STN.find(s => Math.abs(s[3] - +m[1]) < 1e-3 && Math.abs(s[2] - +m[2]) < 1e-3);
     const start = Math.floor(SIMNU / 36e5) * 36e5, ts = [];
@@ -51,6 +58,17 @@ SIMNU = t0;
 let d = vm.runInContext('basVinter82_()', ctx);
 assert.ok(d.ok && Array.isArray(d.stations) && d.prognos && d.prognos.kalib && Array.isArray(d.prognos.verif), 'prognos i svaret');
 assert.equal(vm.runInContext('typeof BAS_VINTER_ORIG', ctx), 'function');
+// Grannstationer: utanför Värmland, inom rutan, inte borttagna. Cachas: andra anropet frågar inte Trafikverket igen.
+assert.equal(JSON.stringify(d.grannar.map(w => w.id)), '["1401","1801","2001"]');
+assert.equal(JSON.stringify(d.grannar[0]), JSON.stringify({ id: '1401', name: 'Åmål', ll: [59.05, 12.7], time: new Date(t0).toISOString(), t: -1, air: -2, dew: -3, rain: 'snow', granne: true }));
+assert.equal(trvAnrop.length, 1); assert.match(trvAnrop[0], /<INCLUDE>Observation\.Surface\.Temperature\.Value<\/INCLUDE>/);
+vm.runInContext('basVinter82_()', ctx); assert.equal(trvAnrop.length, 1, 'grannar från cachen');
+// Godtas inte fälturvalet frågar den en gång till utan urval
+delete cache.basWXG2; trvUtanInclude = true;
+d = vm.runInContext('basVinter82_()', ctx);
+assert.equal(d.grannar.length, 3); assert.equal(trvAnrop.length, 3); assert.doesNotMatch(trvAnrop[2], /INCLUDE/);
+trvUtanInclude = false;
+console.log('OK: Vinter.gs · grannstationer för På väg in (urval, cache, reserv utan fälturval)');
 
 // 2. Installera: en timtrigger, första körningen sparar mätningar och dagens prognos (kl. 06)
 SIMNU = t0;
