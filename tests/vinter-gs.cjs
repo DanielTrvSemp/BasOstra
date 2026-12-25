@@ -196,7 +196,7 @@ assert.deepEqual(n.h, ['18', '19', '20', '21', '22', '23', '00', '01', '02', '03
 assert.equal(n.pagar, false); assert.equal(n.fran, '2026-12-21T17:00:00.000Z');
 assert.equal(n.st['1703'].length, 13); assert.equal(n.st['1703'][0][2], 's', 'snö kl. 18');
 const ns = J(kor(`vinterNattSamman_(${JSON.stringify(n)}, ['1703','1704','1705'], {1703:'Gamma',1704:'Delta',1705:'Epsilon'})`));
-assert.equal(ns.n, 3); assert.equal(ns.hog, 3); assert.equal(ns.forst, '18'); assert.match(ns.neder, /^snö kl\. 18–/);
+assert.equal(ns.n, 3); assert.equal(ns.hog, 3); assert.equal(ns.forst, '18'); assert.equal(ns.perTim.length, 13); assert.ok(ns.maxN >= 1 && ns.maxN <= 3); assert.match(ns.neder, /^snö kl\. 18–/);
 n = J(kor(`vinterNatten_(vinterLas_(), ${Date.parse('2026-12-21T23:30:00Z')}, vinterInst_({}))`));
 assert.equal(n.pagar, true); assert.equal(n.h.length, 7, 'pågående natt fram till nu');
 assert.equal(kor('vinterNiva_(-1, -3, "")'), 1); assert.equal(kor('vinterNiva_(-3, -2, "")'), 3); assert.equal(kor('vinterNiva_(0.5, -3, "s")'), 2); assert.equal(kor('vinterNiva_(5, 0, "k")'), 3); assert.equal(kor('vinterNiva_(2, null, "")'), 0);
@@ -227,7 +227,7 @@ assert.equal(m.to, 'daniel@exempel.se'); assert.match(m.subject, /^Vinterrapport
 for (const k of ['1</div>', 'Sammanfattning', 'Natten', 'Läget nu', 'Prognos kommande 5 dygn', 'Kamerabilder natt och nu', 'Öppna hela rapporten']) assert.ok(m.htmlBody.includes(k), 'saknar ' + k);
 assert.deepEqual(Object.keys(m.inlineImages).sort(), ['natt1703', 'natt1704', 'natt1705', 'nu1703', 'nu1704', 'nu1705']);
 assert.match(m.htmlBody, /cid:natt1703/); assert.match(m.htmlBody, /Delta &lt;b&gt;/); assert.doesNotMatch(m.htmlBody, /Delta <b>/);
-assert.match(m.htmlBody, /Gul varning · Halka/); assert.match(m.htmlBody, /Oväder med namn:<\/b> Björn \(berör Värmland\)/);
+assert.match(m.htmlBody, /Gul varning · Halka/); assert.match(m.htmlBody, /Hög risk, antal/); assert.match(m.htmlBody, /Låg risk<\/td><td[^>]*>Inget halkvillkor uppfyllt/); assert.match(m.htmlBody, /Oväder med namn:<\/b> Björn \(berör Värmland\)/);
 assert.doesNotMatch(m.htmlBody, /körlogg|entreprenör/i);
 mejl = [];
 // Morgonjobbet: på lördag inget utskick, nästa trigger måndag kl. 08

@@ -34,7 +34,7 @@ const VINTER_STD = [
   ['Nattbild kl', '04', 'När nattbilden sparas från varje kamera.'],
   ['BAS (länk)', 'https://danieltrvsemp.github.io/BasOstra/', 'Länk till appen i mejlet.']
 ];
-const VINTER_FARG = ['#647483', '#155a88', '#ac5e00', '#ab2836'], VINTER_NIVA = ['Okänt', 'Ingen träff', 'Förhöjd risk', 'Hög risk'];
+const VINTER_FARG = ['#647483', '#155a88', '#ac5e00', '#ab2836'], VINTER_NIVA = ['Okänt', 'Låg risk', 'Förhöjd risk', 'Hög risk'];
 
 // Driftområde per km-ruta i SWEREF99TM, framräknat ur appens vägmotor (roads.js + do.js). Samma DO som appen visar.
 const VINTER_DO = {"E0":310000,"N1":6775000,"C":1000,"nx":164,"ny":267,"DO":["Norra","Västra","Östra","Sydvästra","Sydöstra"],"r":[".,a2w,.1n","a2x,.1n","a2y,.1m","a2y,.1m","a2y,.1m","a2y,.1m","a2y,.1m","a2x,.1n","a2x,.1n","a2w,.1o","a2w,.1o","a2v,.1p","a2u,.1q","a2u,.1q","a2v,.1p","a2w,.1o","a2x,.1n","a2y,.1m",".,a2y,.1l",".2,a2y,.1k",".3,a2x,.1k",".4,a2x,.1j",".5,a2w,.1j",".6,a2w,.1i",".7,a2w,.1h",".8,a2w,.1g",".9,a2w,.1f",".9,a2x,.1e",".8,a2z,.1d",".7,a31,.1c",".6,a33,.1b",".5,a35,.1a",".5,a36,.19",".5,a37,.18",".4,a39,.17",".4,a3a,.16",".5,a3a,.15",".5,a3b,.14",".6,a3b,.13",".7,a3b,.12",".6,a3d,.11",".6,a3e,.10",".5,a3g,.z",".5,a3h,.y",".5,a3i,.x",".5,a3j,.w",".6,a3j,.v",".6,a3k,.u",".7,a3k,.t",".8,a3k,.s",".9,a3k,.r",".a,a3k,.q",".b,a3k,.p",".c,a3k,.o",".c,a3l,.n",".c,a3m,.m",".b,a3o,.l",".b,a3p,.k",".b,a3q,.j",".b,a3r,.i",".b,a3s,.h",".b,a3t,.g",".c,a3t,.f",".d,a3t,.e",".e,a3r,c,.e",".f,a3o,c4,.d",".g,a3m,c6,.c",".h,a30,cs,.b",".i,a2z,ct,.a",".h,a30,cu,.9",".g,a31,cv,.8",".f,a32,cw,.7",".e,a31,cz,.6",".d,a32,c10,.5",".c,a32,c12,.4",".c,a31,c14,.3",".b,a31,c16,.2",".b,a30,c18,.",".b,a2z,c1a",".b,a2z,c1a",".b,a2y,c1b",".b,a2x,c1c",".b,a2x,c1c",".a,a2x,c1d",".9,a2y,c1d",".8,a2y,c1e",".7,a2z,c1e",".6,a31,c1d",".6,a31,c1d",".6,a30,c1e",".6,a30,c1e",".6,a30,c1e",".6,a31,c1d",".6,a33,c1b",".7,a32,c1b",".7,a33,c1a",".8,a32,c1a",".7,be,a2p,c1a",".6,bh,a2o,c19",".5,bj,a12,b,a1l,c18",".4,bl,at,b,a3,b4,a1m,c18",".3,b1m,a1o,c17",".2,b1n,a1o,c17",".,b1o,a1o,c17","b1p,a1o,c17","b1o,a1p,c17","b1o,a1o,c18","b1p,a1n,c18","b1p,a1n,c18","b1q,a1m,c18","b1q,a1n,c17","b1r,a1l,c18","b1r,a1l,c18","b1s,a1k,c18","b1s,a1j,c19","b1s,a1i,c1a","b1t,a1h,c1a","b1u,a1a,c3,a3,c1a","b1v,av,c,ad,c3,a2,c1b","b1x,ar,c3,ac,c1h","b1y,ao,c6,aa,c1i","b1z,al,c8,a9,c1j","b1z,al,c9,a8,c1j","b1z,al,c9,a7,c1k","b1z,am,c8,a2,c,a4,c1k","b20,aj,ce,a,c1m","b21,ai,c21","b21,ai,c21","b21,ai,c21","b21,aj,c20","b21,ai,c21","b22,ag,c22","b22,ag,c22","b22,ag,c22","b23,af,c22","b23,ag,c21","b24,ae,c22","b24,af,c21","b25,ae,c21","b26,ae,c20","b2a,a5,e,a2,e3,c1z","b2b,a3,e8,c1y","b2c,a2,ea,c1w","b2c,a2,ea,c1w","b2f,e9,c1w","dg,b1v,a,b3,ea,c1v","dj,b1r,a4,eb,c1v","dl,b1n,a7,eb,c1u","dm,b1n,a6,ed,c1s","dn,b1o,a4,ee,c8,e3,c1g","dn,b1p,a3,ee,c6,e5,c1g","do,b1o,a,eg,c6,e6,c1f","dp,b1o,eh,c4,e9,c1d","dq,b1n,ej,c,ea,c1d","dp,b1o,eu,c1d","dp,b1o,eu,c1d","do,b1o,ev,c1d","dn,b1o,ev,c1e","dn,b1o,ev,c1e","dn,b1o,ew,c1d","dn,b1o,ew,c1d","dn,b1o,ey,c1b","dn,b1o,ey,c1b","dn,b1p,ex,c1b","dn,b1o,ex,c1c","dn,b1o,ex,c1c","dn,b1p,ex,c1b","do,b1o,ez,c19","dp,b1n,e11,c17","dr,b1k,e13,c16","ds,b1j,e12,c17","dt,b1e,e,b,e14,c17","du,b1d,e17,c16","dw,b2,d2,b17,e18,c15","d12,b15,e3,b,e14,c15","d17,b15,e13,c15","d19,b13,e13,c15","d19,b18,ey,c15","d1a,b16,ez,c15","d1a,b16,ez,c15","d1e,b11,e10,c15","d1g,bz,e10,c15","d1h,ba,d3,bl,e11,c14","d1i,b4,d8,b3,d,bh,eq,d2,e9,c14","d1z,bh,ep,d2,ea,c13","d1z,bg,eq,d,eb,c13","d20,be,e12,c14","d20,bf,ey,b,e2,c14","d20,be,ev,b,e3,b,e2,c14","d25,b,d3,e2,b,ex,b,e7,c13","d28,e19,c,e3,cz","d27,e1e,cz","d27,e1f,c,e2,cv","d27,e1n,cq","d2c,e1j,cp","d2d,e1i,cp","d2f,e1g,cp","d2e,e1h,c9,e2,ce","d2f,e1j,c3,e8,cb","d2f,e1w,c9","d2f,e1y,c7","d2f,e1y,c7","d2f,e25","d2g,e24","d2h,e23","d2i,e22","d2j,e21","d2m,e1y","d2n,e1x","d2n,e1x","d2o,e1w","d2o,e1w","d2o,e1w","d2o,e1w","d2p,e1v","d2p,e1v","d2q,e1u","d2r,e1t","d2s,e1s","d2t,e1r","d2u,e1q","d2v,e1p","d2v,e1p","d2w,e1o","d2x,e1n","d2y,e1m","d30,e1k","d31,e1j","d32,e1i","d33,e1h","d33,e1h","d34,e1g","d35,e1f","d35,e1f","d36,e1e","d36,e1e","d37,e1d","d37,e1d","d38,e1c",".,d37,e1c",".2,d36,e1c",".3,d36,e1b",".4,d36,e1a",".5,d35,e1a",".6,d35,e19",".7,d34,e19",".8,d34,e18",".9,d33,e18",".a,d32,e18",".b,d31,e18",".d,d2z,e18",".g,df,.,d2g,e18",".h,dd,.3,d2f,e18",".i,db,.5,d2e,e18",".k,d8,.7,d2d,e18",".m,d4,.a,d2c,e18",".11,d2b,e18",".12,d2a,e18",".13,d29,e18",".14,d28,e18",".15,d27,e18",".16,d26,.,e17",".1g,d1v,.3,e15,.",".1j,d1r,.5,e13,.2",".1k,d1p,.7,e11,.3",".1l,d1n,.9,ez,.4",".1m,d1l,.b,ex,.5"]};
@@ -222,13 +222,13 @@ function vinterNiva_(t, dew, typ) {
 function vinterNattSamman_(natt, ids, namn) {
   const rader = ids.map(id => ({ id, r: natt.st[id] })).filter(x => x.r);
   if (!rader.length) return null;
-  let forst = -1, hog = 0, min = null, minId = null, minH = null; const neder = {};
+  let forst = -1, hog = 0, min = null, minId = null, minH = null; const neder = {}, perTim = natt.h.map(() => 0);
   rader.forEach(x => {
     let harHog = false;
     x.r.forEach((v, i) => {
       if (!v) return;
       const n = vinterNiva_(v[0], v[1], v[2]);
-      if (n === 3) { harHog = true; if (forst < 0 || i < forst) forst = i; }
+      if (n === 3) { harHog = true; perTim[i]++; if (forst < 0 || i < forst) forst = i; }
       if (vinterTal_(v[0]) && (min == null || v[0] < min)) { min = v[0]; minId = x.id; minH = natt.h[i]; }
       if (v[2]) (neder[v[2]] = neder[v[2]] || new Set()).add(i);
     });
@@ -238,7 +238,8 @@ function vinterNattSamman_(natt, ids, namn) {
   const typ = Object.keys(neder).sort((a, b) => neder[b].size - neder[a].size)[0];
   let nedTxt = 'uppehåll';
   if (typ) { const t = [...neder[typ]].sort((a, b) => a - b); nedTxt = TYP[typ] + ' kl. ' + natt.h[t[0]] + '–' + ((+natt.h[t[t.length - 1]] + 1) % 24 + '').padStart(2, '0'); }
-  return { n: rader.length, hog, forst: forst >= 0 ? natt.h[forst] : null, min, minNamn: namn[minId] || minId, minH, neder: nedTxt };
+  const maxN = Math.max.apply(null, [0].concat(perTim)), maxI = perTim.indexOf(maxN);
+  return { n: rader.length, hog, forst: forst >= 0 ? natt.h[forst] : null, maxN, maxH: maxN ? natt.h[maxI] : null, perTim, min, minNamn: namn[minId] || minId, minH, neder: nedTxt };
 }
 
 // ---------- Nattbilder ----------
@@ -504,7 +505,7 @@ function vinterMejlHtml_(o) {
   const sum = [];
   if (vNamn.length) sum.push('<b style="color:#ffd27a">Oväder med namn:</b> ' + E(vNamn.map(x => x.namn + (x.varmland ? ' (berör Värmland)' : '')).join(', ')) + '.');
   if (o.varn.varmland.length) sum.push('<b style="color:#cfe3f3">SMHI varnar:</b> ' + E(vinterLista_(o.varn.varmland.slice(0, 3).map(v => v.nivaSv.toLowerCase() + ' varning för ' + v.typ.toLowerCase()))) + '.');
-  sum.push('<b style="color:#cfe3f3">Natten:</b> ' + E(o.ns ? (o.ns.hog ? o.ns.hog + ' av ' + o.ns.n + ' stationer hade hög risk, första gången kl. ' + o.ns.forst : 'ingen station hade hög risk') + '. Lägsta vägyta ' + T(o.ns.min) + ' (' + o.ns.minNamn + ' kl. ' + o.ns.minH + '). ' + o.ns.neder.charAt(0).toUpperCase() + o.ns.neder.slice(1) : 'inga sparade mätningar ännu') + '.');
+  sum.push('<b style="color:#cfe3f3">Natten:</b> ' + E(o.ns ? (o.ns.hog ? 'hög risk någon gång under natten vid ' + o.ns.hog + ' av ' + o.ns.n + ' stationer. Första kl. ' + o.ns.forst + ', flest samtidigt ' + o.ns.maxN + ' av ' + o.ns.n + ' kl. ' + o.ns.maxH : 'ingen station hade hög risk under natten') + '. Lägsta vägyta ' + T(o.ns.min) + ' (' + o.ns.minNamn + ' kl. ' + o.ns.minH + '). ' + o.ns.neder.charAt(0).toUpperCase() + o.ns.neder.slice(1) : 'inga sparade mätningar ännu') + '.');
   sum.push('<b style="color:#cfe3f3">Nu:</b> ' + E(hog ? 'hög risk på ' + hog + ' av ' + n + ' stationer' : forh ? 'förhöjd risk på ' + forh + ' av ' + n + ' stationer' : n ? 'ingen station har hög eller förhöjd risk' : 'inga stationer') + '.');
   const trolig = o.prog.filter(d => d.p >= 0.6).map(d => vinterDagNamn_(d.dk, o.idag).toLowerCase());
   sum.push('<b style="color:#cfe3f3">Prognos:</b> ' + E(trolig.length ? 'trolig halka ' + vinterLista_(trolig) : 'ingen trolig halka kommande 5 dygn') + '.');
@@ -527,9 +528,15 @@ function vinterMejlHtml_(o) {
         return '<td style="' + cell + 'background:' + bg + ';text-align:center;color:#fff;font-size:10px">' + (v && v[2] ? '●' : '') + '</td>';
       }).join('') + '</tr>';
     });
+    const ns = vinterNattSamman_(o.natt, nRader.map(x => x.w.id), o.namn);
+    t += '<tr><td style="' + F + 'font-size:11px;font-weight:700;color:#ab2836;padding:3px 8px 0 0;white-space:nowrap">Hög risk, antal</td>' + ns.perTim.map(c => '<td style="' + F + 'font-size:10px;font-weight:700;text-align:center;padding-top:3px;color:' + (c ? '#ab2836' : '#b7c4cb') + '">' + c + '</td>').join('') + '</tr>';
     t += '</table>';
     h += '<div style="overflow-x:auto">' + t + '</div>';
-    h += '<div style="' + F + 'font-size:12px;color:' + GRA + ';margin:6px 0 0">' + [3, 2, 1].map(i => '<span style="display:inline-block;width:10px;height:10px;background:' + VINTER_FARG[i] + ';border-radius:2px;margin:0 4px -1px 0"></span>' + VINTER_NIVA[i]).join(' &nbsp; ') + ' &nbsp; <span style="display:inline-block;width:10px;height:10px;background:#e8edf0;border-radius:2px;margin:0 4px -1px 0"></span>Mätning saknas</div>';
+    const def = [[VINTER_FARG[3], 'Hög risk', 'Ett halkvillkor är uppfyllt: nederbörd på vägyta 0 °C eller kallare, underkyld nederbörd eller frost.'],
+      [VINTER_FARG[2], 'Förhöjd risk', 'Nära gränsen: nederbörd på vägyta 0 till +1 °C, eller vägytan högst 1 grad över daggpunkten.'],
+      [VINTER_FARG[1], 'Låg risk', 'Inget halkvillkor uppfyllt. Betyder inte halkfritt, till exempel kan is eller snömodd ligga kvar.'],
+      ['#e8edf0', 'Grå', 'Mätning saknas den timmen.'], [null, 'Prick', 'Det föll nederbörd den timmen.']];
+    h += '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 0">' + def.map(d => '<tr><td valign="top" style="padding:2px 6px 2px 0"><span style="display:inline-block;width:11px;height:11px;border-radius:2px;background:' + (d[0] || '#fff') + ';' + (d[0] ? '' : 'border:1px solid #b7c4cb') + '"></span></td><td valign="top" style="' + F + 'font-size:12px;font-weight:700;padding:1px 8px 2px 0;white-space:nowrap">' + d[1] + '</td><td style="' + F + 'font-size:12px;color:' + GRA + ';padding:1px 0 2px">' + d[2] + '</td></tr>').join('') + '</table>';
   } else h += p('Natten har inga sparade mätningar ännu. Vinter.gs sparar varje timme från installationen.');
   // 3 Nu
   h += kap(3, 'Läget nu', 'Senaste mätningen vid driftområdets VViS-stationer.');
