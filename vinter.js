@@ -130,7 +130,9 @@
   const SIGMA=h=>Math.min(4,1.2+0.03*Math.max(0,h));
   function phi(z){const t=1/(1+0.2316419*Math.abs(z)),d=0.3989423*Math.exp(-z*z/2),q=d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-q:q}
   const dagKey=t=>new Date(t).toLocaleDateString('sv-SE',{timeZone:'Europe/Stockholm'});
-  function dygn(w,j,now){
+  const timmeSv=t=>+new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Stockholm',hour:'2-digit',hourCycle:'h23'}).format(new Date(t));
+  // kal = stationens inlärda skillnad vägyta–luft per timme på dygnet (från Vinter.gs), annars 0
+  function dygn(w,j,now,kal){
     const rows=(j?.timeSeries||j?.timeseries||[]).map(r=>({t:Date.parse(r.time),d:r.data||{}})).filter(r=>Number.isFinite(r.t)).sort((a,b)=>a.t-b.t);
     const surf=num(w.t)!=null&&valid(w.t)&&num(w.air)!=null&&valid(w.air),off0=surf?w.t-w.air:0;
     const out=new Map();let prev=null;
@@ -138,7 +140,7 @@
       const dt=prev==null?1:Math.max(1,Math.min(6,(r.t-prev)/3600000));prev=r.t;
       if(r.t<=now)continue;
       const d=r.d,air=num(d.air_temperature);if(air==null)continue;
-      const h=(r.t-now)/3600000,est=air+off0*Math.exp(-h/12),sd=SIGMA(h);
+      const h=(r.t-now)/3600000,kk=Math.exp(-h/12),hod=timmeSv(r.t),est=air+off0*kk+(1-kk)*(kal&&kal[hod]!=null?kal[hod]:0),sd=SIGMA(h);
       const code=num(d.predominant_precipitation_type_at_surface),pop=Math.max(0,Math.min(1,(num(d.probability_of_precipitation)??0)/100));
       const rate=num(d.precipitation_amount_mean)||0,frozen=Math.max(0,Math.min(1,(num(d.precipitation_frozen_part)??-9)/100));
       const dew=dewPoint(air,num(d.relative_humidity));
@@ -156,9 +158,10 @@
     return out;
   }
   const NIV=[[0.6,3,'Trolig halka'],[0.3,2,'Möjlig halka'],[0,1,'Liten risk']];
-  function dygnHtml(ws,fc,now){
+  function dygnHtml(ws,fc,now,prog){
     if(!fc)return `<h3>Kommande 5 dygn</h3><small>Hämtar SMHI:s prognos …</small>`;
-    const per=ws.map(w=>({w,m:dygn(w,fc.get(w.id),now)})).filter(x=>x.m.size);
+    const kalib=prog?.kalib||{},verif=Array.isArray(prog?.verif)?prog.verif:[];
+    const per=ws.map(w=>({w,m:dygn(w,fc.get(w.id),now,kalib[w.id])})).filter(x=>x.m.size);
     if(!per.length)return `<h3>Kommande 5 dygn</h3><small>SMHI:s prognos saknas för stationerna i urvalet.</small>`;
     let dagar=[...new Set(per.flatMap(x=>[...x.m.keys()]))].sort();
     const idag=dagKey(now);
@@ -174,7 +177,8 @@
       const ests=st.flatMap(x=>[x.d.estMin,x.d.estMax]).filter(v=>v!=null);
       const sno=Math.max(...st.map(x=>x.d.snoCm)),regn=Math.max(...st.map(x=>x.d.mm-x.d.snoCm)),popMax=Math.max(...st.map(x=>x.d.popMax));
       const hal=st.filter(x=>x.d.p>=0.5).length;
-      const sak=p>=0.85||p<=0.15?'Säker':p>=0.7||p<=0.3?'Ganska säker':'Osäker';
+      const lead=Math.round((Date.parse(k)-Date.parse(idag))/864e5),v=verif.find(x=>x.lead===lead);
+      const sak=v&&v.n>=20&&v.traff!=null?`Säkerhet ${v.traff} %`:p>=0.85||p<=0.15?'Säker':p>=0.7||p<=0.3?'Ganska säker':'Osäker';
       const neder=sno>=0.5?`Snö ca ${fmt(Math.max(1,Math.round(sno)))} cm`:regn>=0.5?`Regn ca ${fmt(Math.round(regn))} mm`:popMax>=0.3?'Lite nederbörd möjlig':'Uppehåll';
       const snoR=Math.round(sno),tips=snoR>=3?'Snöfall · bra dag att kontrollera plogning':p>=0.6?'Trolig halka · bra dag att kontrollera halkbekämpning':p>=0.3?'Möjlig halka · håll koll':'Lugnt';
       return {k,html:`<div class="wx-dag" style="--wx:${colors[niv[1]]}"><div class="wx-dag-n"><b>${esc(namn(k))}</b><small>${esc(String(+k.slice(8))+'/'+String(+k.slice(5,7)))}</small></div>
@@ -185,7 +189,15 @@
     const kontroll=rader.filter(r=>r.sno>=3||r.p>=0.6).sort((a,b)=>b.p-a.p).slice(0,3);
     return `<h3>Kommande 5 dygn</h3>${kontroll.length?`<div class="wx-uppm"><b>Förslag på kontrolldagar</b>${kontroll.map(r=>`<div><i style="background:${colors[r.p>=0.6?3:2]}"></i><span><b>${esc(r.namn)}</b> · ${r.sno>=3?`snö ca ${fmt(r.sno)} cm`:`halka ${pct(r.p)} %`}</span></div>`).join('')}</div>`:''}
       <div class="wx-dagar">${rader.map(r=>r.html).join('')}</div>
-      <small>Procenten är sannolikheten för halka någon gång under dygnet vid den station i urvalet där risken är störst. Den räknas från SMHI:s prognos för luft, fukt och nederbörd och den uppmätta vägytan, med en osäkerhet som växer för varje dygn. Det är en uppskattning: när BAS har jämfört sina egna prognoser med utfallet i några veckor kan osäkerheten mätas i stället för antas. Snö räknas som 1 cm per mm vatten.</small>`;
+      <small>Procenten är sannolikheten för halka någon gång under dygnet vid den station i urvalet där risken är störst. Den räknas från SMHI:s prognos för luft, fukt och nederbörd och den uppmätta vägytan, med en osäkerhet som växer för varje dygn. Snö räknas som 1 cm per mm vatten.</small>
+      <small>${kontrollText(verif,prog)}</small>`;
+  }
+  function kontrollText(verif,prog){
+    const ok=verif.filter(v=>v.n>=20&&v.traff!=null);
+    if(!prog)return 'Säkerhet i procent visas när Vinter.gs är installerad och har jämfört BAS prognoser med VViS i några dygn.';
+    if(!ok.length)return `BAS sparar sina prognoser sedan ${prog.sedan?esc(prog.sedan):'i dag'} och jämför dem med VViS. Säkerheten i procent visas när minst 20 stationsdygn per prognosdygn är kontrollerade.`;
+    const fel=ok.find(v=>v.lead===1)||ok[0];
+    return `Säkerhet = andelen stationsdygn där BAS bedömning (över eller under 50 %) stämde med VViS de senaste 14 dygnen: ${ok.map(v=>`${v.lead===0?'idag':v.lead===1?'i morgon':'dygn '+(v.lead+1)} ${v.traff} % (${v.n})`).join(', ')}. Lägsta vägytan har i snitt slagit fel med ${fmt(fel.fel)} °C ${fel.lead===1?'för i morgon':'för dygn '+(fel.lead+1)}.`;
   }
   function framStil(){
     if(document.getElementById('wx-fram-css'))return;
@@ -249,7 +261,7 @@
       out.innerHTML=`<h2>${title} · vinterläge</h2><small>Hämtat ${time(j.at)} · svensk tid · Trafikverket · upp till 5 min cache</small>
         ${j.errors.length?`<p class="bp-bad">Underlag saknas från ${esc(j.errors.join(', '))}</p>`:''}
         <section data-fram>${framHtml(ws,null,now)}</section>
-        <section data-dygn>${dygnHtml(ws,null,now)}</section>
+        <section data-dygn>${dygnHtml(ws,null,now,j.prognos)}</section>
         <section class="wx-grid">${overview(ws)}<div><h3>${ws.length} VViS-stationer</h3>
         ${[3,2,1,0].map(i=>`<p>${badge(i)} · ${ws.filter(w=>w.level===i).length}</p>`).join('')}
         <small>${all?'':'Urval efter närmaste väg i driftområdet. '}Punkterna visar lokala indikationer. Ingen träff betyder inte halkfritt. Kontrollera väglag och kameror.</small></div></section>
@@ -265,7 +277,7 @@
         <small>Underlag från Trafikverket och SMHI. Kontrollera mättider. Rapporten är ett ögonblicksfoto.</small>`;
       const nr=++drawNr,fram=$('[data-fram]');
       const dyg=$('[data-dygn]');
-      if(ws.length)fcAll(ws,fc=>{if(nr!==drawNr||!fram.isConnected)return;fram.innerHTML=framHtml(ws,fc,now);dyg.innerHTML=dygnHtml(ws,fc,now)});
+      if(ws.length)fcAll(ws,fc=>{if(nr!==drawNr||!fram.isConnected)return;fram.innerHTML=framHtml(ws,fc,now);dyg.innerHTML=dygnHtml(ws,fc,now,j.prognos)});
       if(ws.length){
         const place=$('[data-at]');
         place.onchange=()=>{const el=document.createElement('div');$('[data-forecast]').replaceChildren(el);forecast(ws[+place.value],el)};
@@ -294,5 +306,5 @@
     };
     load.click();
   }
-  g.BasWinter={open,risk,forecastRows,riskAhead,dewPoint,framHtml,dygn,dygnHtml,phi};
+  g.BasWinter={open,risk,forecastRows,riskAhead,dewPoint,framHtml,dygn,dygnHtml,phi,timmeSv};
 })(window);
