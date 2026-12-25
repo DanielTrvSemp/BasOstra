@@ -62,7 +62,7 @@ assert.equal(riskAhead(w, { timeSeries: [] }, now, now + 3 * 3600000).reason, 'P
 const ws = [{ ...w, level: 3, reason: 'Underkyld nederbörd', rain: 'freezingRain' }, { ...w, id: '2', name: 'Två', level: 1, reason: 'Inget' }];
 let html = framHtml(ws, null, now);
 assert.match(html, /Läget nu och framåt/);
-assert.match(html, /Hög risk/); assert.match(html, /Stationer: 1 hög · 1 utan träff \(av 2\)/);
+assert.match(html, /Hög risk/); assert.match(html, /1 av 2 stationer/);
 assert.match(html, /Hämtar SMHI/);
 assert.match(html, /Att uppmärksamma/);
 assert.match(html, /Underkylt regn vid 1 st/);
@@ -125,4 +125,20 @@ console.log('OK: vinterrapport · läget nu och framåt (daggpunkt, fönster, re
   for (const ord of ['Hög risk', 'Förhöjd risk', 'Ingen träff', 'Okänt', 'Daggpunkt', 'Procent per dygn', 'Kontrolldag', '0 °C eller kallare', 'Säkerhet'])
     assert.ok(f.includes(ord), 'förklaringen saknar ' + ord);
   console.log('OK: vinterrapport · samma halkregler i Nu och prognos, förklaringen finns');
+}
+
+// ---- Sammanfattningen överst ----
+{
+  const start = Date.parse('2026-12-25T11:00:00Z'), rows = [];
+  for (let h = 0; h < 144; h += h < 48 ? 1 : 3) rows.push({ time: new Date(start + h * 3600000).toISOString().replace('.000Z', 'Z'), h });
+  const snö = h => h >= 14 && h < 36;
+  const j = { timeSeries: rows.map(r => ({ time: r.time, data: { air_temperature: snö(r.h) ? -4 : 3, relative_humidity: 80, probability_of_precipitation: snö(r.h) ? 90 : 5, precipitation_amount_mean: snö(r.h) ? 0.5 : 0, precipitation_frozen_part: snö(r.h) ? 95 : -9, predominant_precipitation_type_at_surface: snö(r.h) ? 5 : 0 } })) };
+  const ws = [{ id: 'a', name: 'A', ll: [59.6, 13.5], t: -1, air: 0, time: new Date(start).toISOString(), level: 3 }, { id: 'b', name: 'B', ll: [59.7, 13.6], t: 1, air: 2, time: new Date(start).toISOString(), level: 1 }];
+  let html = BasWinter.sammanfattning(ws, null, start, null);
+  assert.match(html, /Nu:<\/b> hög risk på 1 av 2 stationer/);
+  assert.match(html, /hämtar SMHI/);
+  html = BasWinter.sammanfattning(ws, new Map([['a', j], ['b', j]]), start, null);
+  assert.match(html, /Trolig halka:<\/b> i morgon\./);
+  assert.match(html, /Kontrolldagar:<\/b> i morgon \(snö ca \d+ cm\)\./);
+  console.log('OK: vinterrapport · sammanfattning överst');
 }
