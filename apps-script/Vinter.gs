@@ -504,7 +504,7 @@ function vinterMejlHtml_(o) {
   const sum = [];
   if (vNamn.length) sum.push('<b style="color:#ffd27a">Oväder med namn:</b> ' + E(vNamn.map(x => x.namn + (x.varmland ? ' (berör Värmland)' : '')).join(', ')) + '.');
   if (o.varn.varmland.length) sum.push('<b style="color:#cfe3f3">SMHI varnar:</b> ' + E(vinterLista_(o.varn.varmland.slice(0, 3).map(v => v.nivaSv.toLowerCase() + ' varning för ' + v.typ.toLowerCase()))) + '.');
-  sum.push('<b style="color:#cfe3f3">Natten:</b> ' + E(o.ns ? (o.ns.hog ? 'hög risk från kl. ' + o.ns.forst + ' vid ' + o.ns.hog + ' av ' + o.ns.n + ' stationer' : 'ingen station hade hög risk') + ', lägsta vägyta ' + T(o.ns.min) + ' (' + o.ns.minNamn + ' kl. ' + o.ns.minH + '), ' + o.ns.neder : 'inga sparade mätningar ännu') + '.');
+  sum.push('<b style="color:#cfe3f3">Natten:</b> ' + E(o.ns ? (o.ns.hog ? o.ns.hog + ' av ' + o.ns.n + ' stationer hade hög risk, första gången kl. ' + o.ns.forst : 'ingen station hade hög risk') + '. Lägsta vägyta ' + T(o.ns.min) + ' (' + o.ns.minNamn + ' kl. ' + o.ns.minH + '). ' + o.ns.neder.charAt(0).toUpperCase() + o.ns.neder.slice(1) : 'inga sparade mätningar ännu') + '.');
   sum.push('<b style="color:#cfe3f3">Nu:</b> ' + E(hog ? 'hög risk på ' + hog + ' av ' + n + ' stationer' : forh ? 'förhöjd risk på ' + forh + ' av ' + n + ' stationer' : n ? 'ingen station har hög eller förhöjd risk' : 'inga stationer') + '.');
   const trolig = o.prog.filter(d => d.p >= 0.6).map(d => vinterDagNamn_(d.dk, o.idag).toLowerCase());
   sum.push('<b style="color:#cfe3f3">Prognos:</b> ' + E(trolig.length ? 'trolig halka ' + vinterLista_(trolig) : 'ingen trolig halka kommande 5 dygn') + '.');
@@ -568,6 +568,7 @@ function vinterMejlHtml_(o) {
   }
   // Sidfot
   h += '<div style="border-top:1px solid ' + LINJE + ';margin:22px 0 0;padding:12px 0 0">' + liten('Underlag: Trafikverket (VViS, kameror) och SMHI (prognos och varningar). Bedömningen är ett stöd för planering och ersätter inte kontroll på plats.') +
+    liten('Hur siffrorna räknas fram och hur mycket man kan lita på dem står i kapitel 7 i rapporten i BAS.') +
     liten('Du får mejlet eftersom du står på sändlistan i arket ”' + E(VINTER_SAND.namn) + '”. Utskick ' + E(vinterDagarText_(o.inst.dagar)) + ' kl. ' + String(o.inst.kl[0]).padStart(2, '0') + '.' + String(o.inst.kl[1]).padStart(2, '0') + '.') + '</div>';
   h += '</td></tr></table></div>';
   return h;

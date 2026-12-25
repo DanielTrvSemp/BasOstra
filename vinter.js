@@ -69,14 +69,14 @@
     const rows=(j?.timeSeries||j?.timeseries||[]).filter(r=>{const t=Date.parse(r.time);return t>from&&t<=to});
     if(!rows.length)return {level:0,reason:'Prognos saknas',est:null,typ:null};
     const surf=num(w.t)!=null&&valid(w.t)&&num(w.air)!=null&&valid(w.air);
-    let best={level:-1},estMin=null,estMax=null,typ=null,mm=0;
+    let best={level:-1},estMin=null,estMax=null,typer=[],mm=0;
     for(const r of rows){
       const d=r.data||{},air=num(d.air_temperature);
       if(air==null)continue;
       const est=Math.max(-40,Math.min(40,surf?w.t+(air-w.air):air)),dew=dewPoint(air,num(d.relative_humidity));
       estMin=estMin==null?est:Math.min(estMin,est);estMax=estMax==null?est:Math.max(estMax,est);
       const code=num(d.predominant_precipitation_type_at_surface),p=num(d.precipitation_amount_mean)||0,wet=p>=0.1&&code!==0;
-      if(wet){mm+=p;if(!typ||code===3||code===12)typ=PTYP[code]||'Nederbörd'}
+      if(wet){mm+=p;const t=PTYP[code]||'Nederbörd';if(!typer.includes(t))typer.push(t)}
       let x;
       if(wet&&(code===3||code===12))x=[3,'Underkyld nederbörd väntas'];
       else if(wet&&est<=0)x=[3,'Nederbörd på kall vägyta'];
@@ -87,6 +87,8 @@
       if(x[0]>best.level)best={level:x[0],reason:x[1],time:r.time};
     }
     if(best.level<0)return {level:0,reason:'Prognos saknas',est:null,typ:null};
+    // Typen i fönstret: underkyld först, annars i den ordning den kommer (”Duggregn, sedan snö”)
+    const fz=typer.find(t=>/^Underkyl/.test(t)),typ=fz||(typer.length?typer.slice(0,2).map((t,i)=>i?t.toLowerCase():t).join(', sedan '):null);
     return {...best,est:[estMin,estMax],typ,mm,basis:surf?'vägyta':'luft'};
   }
   const span=(a,b)=>a==null?'–':Math.abs(a-b)<0.05?temp(a):`${temp(a)} till ${temp(b)}`;
@@ -119,7 +121,7 @@
     });
     lista.sort((a,b)=>b.level-a.level||a.forst-b.forst||String(a.w.name).localeCompare(String(b.w.name),'sv'));
     const fel=fc&&ws.filter(w=>!fc.get(w.id)).length;
-    return `${kapitel(3,'Läget nu och närmaste timmarna','Mätt just nu, och beräknat 3 och 6 timmar framåt.')}<div class="wx-fram">${kort}</div>
+    return `${kapitel(3,'Läget nu och närmaste timmarna','Mätt just nu, och beräknat 3 och 6 timmar framåt.',[['matt',`Nu: VViS, ${mattTid(ws)}`],['berakn',`+3 och +6 tim: BAS på SMHI:s prognos${refTid(fc)?' från '+tidKl(refTid(fc)):''}`]])}<div class="wx-fram">${kort}</div>
       ${lista.length?`<div class="wx-uppm"><b>Att uppmärksamma</b>${lista.slice(0,6).map(x=>`<div><i style="background:${colors[x.level]}"></i><span><b>${esc(x.w.name)}</b> · ${esc(x.text)}</span></div>`).join('')}${lista.length>6?`<small>och ${lista.length-6} till i tabellen nedan</small>`:''}</div>`:''}
       ${fel?`<small class="bp-bad">SMHI:s prognos saknas för ${fel} av ${ws.length} stationer.</small>`:''}
       <small>Vad hög och förhöjd risk innebär står i kapitel 7. +3 och +6 tim är beräknade, eftersom Trafikverket inte har någon öppen prognos för vägytan.</small>`;
@@ -297,7 +299,7 @@
     if(typ){const t=[...neder[typ]].sort((a,b)=>a-b);ned=`${NTYP[typ]} kl. ${natt.h[t[0]]}–${String((+natt.h[t[t.length-1]]+1)%24).padStart(2,'0')}`}
     return {n:rader.length,hog,forst:forst>=0?natt.h[forst]:null,min,minNamn:minW?.name,minH,neder:ned};
   }
-  const nattRad=ns=>!ns?'inga sparade mätningar ännu':`${ns.hog?`hög risk från kl. ${ns.forst} vid ${ns.hog} av ${ns.n} stationer`:'ingen station hade hög risk'}, lägsta vägyta ${temp(ns.min)} (${ns.minNamn} kl. ${ns.minH}), ${ns.neder}`;
+  const nattRad=ns=>!ns?'inga sparade mätningar ännu':`${ns.hog?`${ns.hog} av ${ns.n} stationer hade hög risk, första gången kl. ${ns.forst}`:'ingen station hade hög risk'}. Lägsta vägyta ${temp(ns.min)} (${ns.minNamn} kl. ${ns.minH}). ${ns.neder.replace(/^./,m=>m.toUpperCase())}`;
   const RADAR_ARKIV='https://opendata-download-radar.smhi.se/api/version/latest/area/sweden/product/comp';
   function radarUrl(t){
     const d=new Date(Math.floor(t/300000)*300000),p=n=>String(n).padStart(2,'0'),Y=d.getUTCFullYear(),M=p(d.getUTCMonth()+1),D=p(d.getUTCDate());
@@ -317,7 +319,7 @@
   }
   function nattHtml(ws,natt,now,inst){
     const kl=inst?.natt||[18,7],p2=n=>String(n).padStart(2,'0');
-    const head=kapitel(2,'Natten',`Kl. ${p2(kl[0])}–${p2(kl[1])}${natt?.pagar?', pågår':''}: hur det har varit, timme för timme.`);
+    const head=kapitel(2,'Natten',`Kl. ${p2(kl[0])}–${p2(kl[1])}${natt?.pagar?', pågår':''}: hur det har varit, timme för timme.`,[['matt','VViS, sparat varje timme av BAS'],['matt','SMHI:s radar']]);
     if(!natt)return head+'<p class="wx-lead">Natten visas när Vinter.gs version 3 är installerad. Den sparar mätningarna varje timme.</p>';
     const ns=nattSamman(natt,ws),rader=ws.filter(w=>natt.st?.[w.id]);
     if(!rader.length)return head+'<p class="wx-lead">Inga sparade mätningar för natten ännu. Vinter.gs sparar varje timme från installationen.</p>';
@@ -387,7 +389,7 @@
   function snowFalt(tid,par){
     const k=tid+par,hit=faltCache.get(k);if(hit)return hit;
     const p=fetch(`${SNOW}/geotype/multipoint/time/${tid}/parameter/${par}/data.json?with-geo=false&downsample=${DS}`,{signal:AbortSignal.timeout(20000)}).then(r=>{if(!r.ok)throw Error('SMHI '+r.status);return r.json()})
-      .then(j=>{const t=j.timeSeries?.[0]||{};return {time:t.time,start:t.intervalParametersStartTime,v:(t.data?.[par]||[]).map(x=>x===9999?null:x)}});
+      .then(j=>{const t=j.timeSeries?.[0]||{};return {time:t.time,start:t.intervalParametersStartTime,ref:j.referenceTime||j.createdTime||null,v:(t.data?.[par]||[]).map(x=>x===9999?null:x)}});
     faltCache.set(k,p);p.catch(()=>faltCache.delete(k));
     return p;
   }
@@ -459,28 +461,72 @@
     return kedjor.filter(ch=>ch.p.length>=3);
   }
   const veckodag=t=>new Date(t).toLocaleDateString('sv-SE',{weekday:'short',timeZone:'Europe/Stockholm'}).replace('.','');
-  function skandSvg(k,ramar,grid,karta,valda,omr){
-    const [e0,e1,n0,n1]=karta.r,W=e1-e0,H=n1-n0,f=ramar[k];
+  // Orter för att hitta på kartan. 1 = syns i hela Skandinavien, 2 = bara i Värmland med omnejd.
+  const ORTER=[['Oslo',59.91,10.75,1],['Göteborg',57.71,11.97,1],['Stockholm',59.33,18.07,1],['Bergen',60.39,5.32,1],['Trondheim',63.43,10.40,1],['Köpenhamn',55.68,12.57,1],
+    ['Helsingfors',60.17,24.94,1],['Östersund',63.18,14.64,1],['Umeå',63.83,20.26,1],['Luleå',65.58,22.15,1],['Stavanger',58.97,5.73,1],['Tallinn',59.44,24.75,1],['Karlstad',59.38,13.50,1],
+    ['Hagfors',60.03,13.69,2],['Filipstad',59.71,14.17,2],['Arvika',59.65,12.59,2],['Charlottenberg',59.88,12.29,2],['Torsby',60.13,13.00,2],['Kristinehamn',59.31,14.11,2],
+    ['Säffle',59.13,12.93,2],['Sunne',59.84,13.14,2],['Kongsvinger',60.19,12.00,2],['Åmål',59.05,12.70,2],['Örebro',59.27,15.21,2],['Falun',60.61,15.63,2],['Malung',60.69,13.72,2],
+    ['Lillehammer',61.12,10.47,2],['Hamar',60.79,11.07,2],['Trollhättan',58.28,12.29,2],['Karlskoga',59.33,14.52,2]];
+  // Utsnitt i km (SWEREF99TM): hela kartan eller Värmland med omnejd
+  function skandVy(karta,vy){
+    if(vy!=='nara')return karta.r;
+    const ring=(g.DO_GRANSER?.lan||[]).map(ll=>sw(ll));
+    const cx=ring.length?ring.reduce((a,p)=>a+p[0],0)/ring.length/1000:400,cy=ring.length?ring.reduce((a,p)=>a+p[1],0)/ring.length/1000:6640;
+    return [cx-280,cx+280,cy-270,cy+270];
+  }
+  const klTxt=t=>`${veckodag(t)} ${String(timmeSv(t)).padStart(2,'0')}`;
+  function skandSvg(k,ramar,grid,karta,valda,omr,opt={}){
+    const [e0,e1,n0,n1]=opt.vy||karta.r,W=e1-e0,H=n1-n0,u=W/100,f=ramar[k],nara=W<1200,R=karta.r;
     const dec=a=>{const p=[];let x=0,y=0;for(let i=0;i<a.length;i+=2){x+=a[i];y+=a[i+1];p.push([x,-y])}return p};
     const land=karta.land.map(a=>'M'+dec(a).map(p=>p.join(',')).join('L')+'Z').join('');
     const grans=karta.grans.map(a=>'M'+dec(a).map(p=>p.join(',')).join('L')).join('');
-    const lan=(g.DO_GRANSER?.lan||[]).map(ll=>{const [E,N]=sw(ll);return [(E/1000).toFixed(0),(-N/1000).toFixed(0)].join(',')}).join('L');
-    const bana=valda.map(ch=>{const pts=ch.p.map(p=>`${p.x.toFixed(0)},${p.y.toFixed(0)}`).join(' ');const sist=ch.p[ch.p.length-1],fore=ch.p[ch.p.length-2];
-      const ang=Math.atan2(sist.y-fore.y,sist.x-fore.x)*180/Math.PI;
-      const dag=ch.p.filter((p,i)=>i&&timmeSv(p.t)>=12&&timmeSv(p.t)<18);
-      return `<polyline points="${pts}" fill="none" stroke="#123452" stroke-width="8" stroke-dasharray="22 14" stroke-linecap="round" opacity=".8"/>${ch.p.map(p=>`<circle cx="${p.x.toFixed(0)}" cy="${p.y.toFixed(0)}" r="${p.k===k?18:9}" fill="${p.k===k?'#ab2836':'#123452'}" stroke="#fff" stroke-width="4"/>`).join('')}
-        <path d="M0,-20 L40,0 L0,20 Z" fill="#123452" transform="translate(${sist.x.toFixed(0)},${sist.y.toFixed(0)}) rotate(${ang.toFixed(0)}) translate(14,0)"/>
-        ${dag.map(p=>`<text x="${(p.x+16).toFixed(0)}" y="${(p.y-22).toFixed(0)}" font-size="64" fill="#123452" stroke="#fff" stroke-width="13" paint-order="stroke" font-weight="700">${esc(veckodag(p.t))}</text>`).join('')}`}).join('');
-    const centra=(f.centra||[]).map(c=>`<g transform="translate(${c.x.toFixed(0)},${c.y.toFixed(0)})"><text text-anchor="middle" y="30" font-size="${c.typ==='L'?120:96}" font-weight="800" fill="${c.typ==='L'?'#ab2836':'#155a88'}" stroke="#fff" stroke-width="12" paint-order="stroke">${c.typ}</text><text text-anchor="middle" y="86" font-size="50" font-weight="600" fill="#123452" stroke="#fff" stroke-width="9" paint-order="stroke">${c.p}</text></g>`).join('');
-    const vk=(()=>{const ring=(g.DO_GRANSER?.lan||[]);if(!ring.length)return null;const pts=ring.map(ll=>sw(ll));return [pts.reduce((a,p)=>a+p[0],0)/pts.length/1000,-pts.reduce((a,p)=>a+p[1],0)/pts.length/1000]})();
-    return `<svg class="wx-skand-svg" viewBox="${e0} ${-n1} ${W} ${H}" role="img" aria-label="Prognoskarta ${esc(skandEtikett(f.t))}">
-      <rect x="${e0}" y="${-n1}" width="${W}" height="${H}" fill="#eef4f8"/>
-      <path d="${land}" fill="#fbfcfc" stroke="#9fb0b8" stroke-width="1.6" stroke-linejoin="round"/>
-      <path d="${grans}" fill="none" stroke="#c3ced3" stroke-width="1.4" stroke-dasharray="6 5"/>
-      ${f.bild?`<image href="${f.bild}" x="${e0}" y="${-n1}" width="${W}" height="${H}" preserveAspectRatio="none" opacity=".85"/>`:''}
-      ${f.iso?`<path d="${f.iso}" fill="none" stroke="#56707d" stroke-width="1.5" opacity=".7"/>`:''}
-      ${lan?`<path d="M${lan}Z" fill="none" stroke="#123452" stroke-width="3.5"/>`:''}
-      ${vk?`<text x="${(vk[0]+120).toFixed(0)}" y="${(vk[1]+14).toFixed(0)}" text-anchor="start" font-size="54" font-weight="700" fill="#123452" stroke="#fff" stroke-width="11" paint-order="stroke">${esc(omr)}</text>`:''}
+    const km=ll=>{const [E,N]=sw(ll);return [E/1000,-N/1000]};
+    const lan=(g.DO_GRANSER?.lan||[]).map(ll=>km(ll).map(v=>v.toFixed(1)).join(',')).join('L');
+    const inre=nara?(g.DO_GRANSER?.inre||[]).map(l=>'M'+l.map(ll=>km(ll).map(v=>v.toFixed(1)).join(',')).join('L')).join(''):'';
+    const T=(x,y,t,fs,o={})=>`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${fs.toFixed(1)}" text-anchor="${o.a||'start'}" font-weight="${o.w||500}" fill="${o.f||'#33464f'}" stroke="#fff" stroke-width="${(fs*0.22).toFixed(1)}" stroke-linejoin="round" paint-order="stroke">${esc(t)}</text>`;
+    // Orter: punkt och namn, utan att namnen krockar
+    const lagda=[],krock=b=>lagda.some(c=>b[0]<c[2]&&b[2]>c[0]&&b[1]<c[3]&&b[3]>c[1]);
+    let doNamn='';
+    if(nara){const e=(g.DO_GRANSER?.etiketter||[]).find(x=>x.namn===omr);if(e){const [x,y]=km([e.lat,e.lon]),fs=2.1*u,bw=fs*0.6*omr.length;lagda.push([x-bw/2,y-fs*0.8,x+bw/2,y+fs*0.3]);doNamn=T(x,y,omr.toUpperCase(),fs,{a:'middle',w:800,f:'#123452'})}}
+    // Lågtryckens banor: bara de som finns vid den här tiden. Heldragen hittills, streckad framåt.
+    // Saknas lågtrycket i just den här bilden (det syns inte varje gång) läggs det mitt emellan bilderna före och efter
+    const extraL=[];
+    const bana=valda.filter(ch=>ch.p[0].k<=k&&ch.p[ch.p.length-1].k>=k).map(ch=>{
+      let i=0;ch.p.forEach((p,j)=>{if(p.k<=k)i=j});
+      let nu=ch.p[i];
+      if(nu.k<k&&ch.p[i+1]){const a=ch.p[i],b=ch.p[i+1],q=(f.t-a.t)/(b.t-a.t);nu={x:a.x+(b.x-a.x)*q,y:a.y+(b.y-a.y)*q,p:Math.round(a.p+(b.p-a.p)*q),k,t:f.t};extraL.push(nu)}
+      const pts=a=>a.map(p=>`${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '),fram=[nu,...ch.p.slice(i+1)],hit=[...ch.p.slice(0,i+1),...(nu===ch.p[i]?[]:[nu])];
+      const sist=ch.p[ch.p.length-1],fore=ch.p[ch.p.length-2],ang=Math.atan2(sist.y-fore.y,sist.x-fore.x)*180/Math.PI;
+      const etik=fram.slice(1).filter(p=>{const h=timmeSv(p.t);return h>=12&&h<15});
+      const lbl=p=>{const t=klTxt(p.t),fs=2.5*u,bw=fs*0.55*t.length,vanster=p.x+0.9*u+bw>e1,x0=vanster?p.x-0.9*u-bw:p.x+0.9*u;lagda.push([x0,p.y-1.1*u-fs*0.8,x0+bw,p.y-1.1*u+fs*0.25]);return T(vanster?p.x-0.9*u:p.x+0.9*u,p.y-1.1*u,t,fs,{w:700,f:'#123452',a:vanster?'end':'start'})};
+      return (hit.length>1?`<polyline points="${pts(hit)}" fill="none" stroke="#123452" stroke-width="${(0.3*u).toFixed(1)}" stroke-linecap="round" opacity=".45"/>`:'')+
+        (fram.length>1?`<polyline points="${pts(fram)}" fill="none" stroke="#123452" stroke-width="${(0.36*u).toFixed(1)}" stroke-dasharray="${(1*u).toFixed(1)} ${(0.65*u).toFixed(1)}" stroke-linecap="round" opacity=".85"/>
+          ${fram.slice(1).map(p=>`<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${(0.42*u).toFixed(1)}" fill="#123452" stroke="#fff" stroke-width="${(0.15*u).toFixed(1)}"/>`).join('')}
+          <path d="M0,${(-0.9*u).toFixed(1)} L${(1.8*u).toFixed(1)},0 L0,${(0.9*u).toFixed(1)} Z" fill="#123452" transform="translate(${sist.x.toFixed(1)},${sist.y.toFixed(1)}) rotate(${ang.toFixed(0)}) translate(${(0.6*u).toFixed(1)},0)"/>
+          ${etik.map(lbl).join('')}`:'');
+    }).join('');
+    const centra=[...(f.centra||[]),...extraL.filter(e=>!(f.centra||[]).some(c=>c.typ==='L'&&Math.hypot(c.x-e.x,c.y-e.y)<300)).map(e=>({typ:'L',x:e.x,y:e.y,p:e.p}))].map(c=>{lagda.push([c.x-2.5*u,c.y-2.5*u,c.x+2.5*u,c.y+4.2*u]);return `<g transform="translate(${c.x.toFixed(1)},${c.y.toFixed(1)})">${T(0,1.6*u,c.typ,(c.typ==='L'?5:4)*u,{a:'middle',w:800,f:c.typ==='L'?'#ab2836':'#155a88'})}${T(0,3.9*u,String(c.p),2.1*u,{a:'middle',w:600,f:'#123452'})}</g>`}).join('');
+    const orter=ORTER.filter(o=>o[3]===1||nara).map(([n,la,lo,niv])=>{
+      const [x,y]=km([la,lo]);if(x<e0||x>e1||-y<n0||-y>n1)return '';
+      const fs=(niv===1?2.2:1.85)*u,bw=fs*0.52*n.length,d=0.7*u;
+      // Namnet till höger, vänster, över eller under punkten, där det inte krockar med ett annat namn
+      const lagen=[[x+d,y+fs*0.32,'start',[x+d,y-fs*0.75,x+d+bw,y+fs*0.3]],[x-d,y+fs*0.32,'end',[x-d-bw,y-fs*0.75,x-d,y+fs*0.3]],
+        [x,y-d-fs*0.15,'middle',[x-bw/2,y-d-fs*1.1,x+bw/2,y-d]],[x,y+d+fs*0.85,'middle',[x-bw/2,y+d,x+bw/2,y+d+fs*1.05]]];
+      const l=lagen.find(q=>!krock(q[3]))||(niv===1?lagen[0]:null);if(!l)return '';
+      lagda.push(l[3]);
+      return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(0.38*u).toFixed(1)}" fill="#33464f"/>`+T(l[0],l[1],n,fs,{a:l[2]});
+    }).join('');
+    const stn=nara?(opt.ws||[]).filter(w=>w.ll).map(w=>{const [x,y]=km(w.ll);return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(0.42*u).toFixed(1)}" fill="${colors[w.level]}" stroke="#fff" stroke-width="${(0.14*u).toFixed(1)}"/>`}).join(''):'';
+    return `<svg class="wx-skand-svg" viewBox="${e0.toFixed(1)} ${(-n1).toFixed(1)} ${W.toFixed(1)} ${H.toFixed(1)}" role="img" aria-label="Prognoskarta ${esc(skandEtikett(f.t))}">
+      <rect x="${e0.toFixed(1)}" y="${(-n1).toFixed(1)}" width="${W.toFixed(1)}" height="${H.toFixed(1)}" fill="#eef4f8"/>
+      <path d="${land}" fill="#fbfcfc" stroke="#9fb0b8" stroke-width="${(0.07*u).toFixed(2)}" stroke-linejoin="round"/>
+      <path d="${grans}" fill="none" stroke="#c3ced3" stroke-width="${(0.06*u).toFixed(2)}" stroke-dasharray="${(0.25*u).toFixed(1)} ${(0.2*u).toFixed(1)}"/>
+      ${f.bild?`<image href="${f.bild}" x="${R[0]}" y="${-R[3]}" width="${R[1]-R[0]}" height="${R[3]-R[2]}" preserveAspectRatio="none" opacity=".85"/>`:''}
+      ${f.iso?`<path d="${f.iso}" fill="none" stroke="#56707d" stroke-width="${(0.065*u).toFixed(2)}" opacity=".7"/>`:''}
+      ${inre?`<path d="${inre}" fill="none" stroke="#8aa3ae" stroke-width="${(0.09*u).toFixed(2)}" stroke-dasharray="${(0.5*u).toFixed(1)} ${(0.35*u).toFixed(1)}"/>`:''}
+      ${lan?`<path d="M${lan}Z" fill="none" stroke="#123452" stroke-width="${(0.15*u).toFixed(2)}"/>`:''}
+      ${stn}${orter}
+      ${doNamn}
       ${bana}${centra}
     </svg>`;
   }
@@ -497,29 +543,33 @@
     return ut.toDataURL('image/png');
   }
   // Bygger kartan i ett element: laddar rutnät, kustlinje och fälten, och kopplar reglaget
-  function skandKarta(el,ws,now,omr){
-    const tider=skandTider(now);let karta,grid,ramar=tider.map(x=>({...x})),k=0,spel=null,valda=[];
+  function skandKarta(el,ws,now,omr,onRef){
+    const tider=skandTider(now);let karta,grid,ramar=tider.map(x=>({...x})),k=0,spel=null,valda=[],vy='sk';
     el.innerHTML='<small>Hämtar SMHI:s prognoskarta …</small>';
     const rita=()=>{
       const svg=el.querySelector('.wx-skand-karta'),lbl=el.querySelector('[data-tid]');if(!svg)return;
-      svg.innerHTML=skandSvg(k,ramar,grid,karta,valda,omr);lbl.textContent=skandEtikett(ramar[k].t);
+      svg.innerHTML=skandSvg(k,ramar,grid,karta,valda,omr,{vy:skandVy(karta,vy),ws});lbl.textContent=skandEtikett(ramar[k].t);
       el.querySelector('input').value=k;
+      el.querySelectorAll('[data-vy]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.vy===vy)));
     };
     const klar=f=>f.bild!==undefined;
     Promise.all([snowGrid(),kust()]).then(async([gr,ka])=>{
       grid=gr;karta=ka;
       const hamta=async f=>{
         const [p,pr,fz]=await Promise.all(['air_pressure_at_mean_sea_level','precipitation_amount_mean','precipitation_frozen_part'].map(par=>snowFalt(f.id,par)));
-        f.iso=isobarer(grid,p.v);f.centra=tryckCentra(grid,p.v,karta.r);f.bild=precipBild(grid,karta,pr.v,fz.v,pr.start,pr.time);
+        f.iso=isobarer(grid,p.v);f.centra=tryckCentra(grid,p.v,karta.r);f.bild=precipBild(grid,karta,pr.v,fz.v,pr.start,pr.time);f.ref=p.ref;
       };
       await hamta(ramar[0]);
       if(!el.isConnected)return;
-      el.innerHTML=`<div class="wx-skand"><div class="wx-skand-karta"></div>
+      if(onRef)onRef(ramar[0].ref||false);
+      el.innerHTML=`<div class="wx-skand"><div class="wx-skand-vy" role="group" aria-label="Utsnitt"><button type="button" data-vy="sk">Skandinavien</button><button type="button" data-vy="nara">Värmland med omnejd</button></div>
+        <div class="wx-skand-karta"></div>
         <div class="wx-skand-styr"><button type="button" data-spela aria-label="Spela upp">▶</button><input type="range" min="0" max="${ramar.length-1}" value="0" aria-label="Tid"><span data-tid></span></div>
-        <div class="wx-legend"><span><i style="background:${PFARG.sno[2]}"></i>Snö</span><span><i style="background:${PFARG.bland[2]}"></i>Snöblandat</span><span><i style="background:${PFARG.regn[2]}"></i>Regn</span><span><i class="linje"></i>Lufttryck var 4 hPa</span><span><b style="color:#ab2836">L</b> lågtryck · <b style="color:#155a88">H</b> högtryck</span><span><i class="bana"></i>Lågtryckets beräknade bana</span></div></div>
+        <div class="wx-legend"><span><i style="background:${PFARG.sno[2]}"></i>Snö</span><span><i style="background:${PFARG.bland[2]}"></i>Snöblandat</span><span><i style="background:${PFARG.regn[2]}"></i>Regn</span><span><i class="linje"></i>Lufttryck var 4 hPa</span><span><b style="color:#ab2836">L</b> lågtryck · <b style="color:#155a88">H</b> högtryck</span><span><i class="bana-hit"></i>Lågtryckets väg hittills</span><span><i class="bana"></i>Beräknad fortsättning, ”tis 13” = där det väntas vara tisdag kl. 13</span></div></div>
         <div class="wx-skand-print"></div>`;
       rita();
       const inp=el.querySelector('input'),btn=el.querySelector('[data-spela]');
+      el.querySelectorAll('[data-vy]').forEach(b=>{b.onclick=()=>{vy=b.dataset.vy;rita()}});
       inp.oninput=()=>{k=+inp.value;if(klar(ramar[k]))rita()};
       btn.onclick=()=>{if(spel){clearInterval(spel);spel=null;btn.textContent='▶';return}
         btn.textContent='❚❚';spel=setInterval(()=>{if(!el.isConnected){clearInterval(spel);return}let n=(k+1)%ramar.length;if(!klar(ramar[n]))return;k=n;rita()},700)};
@@ -530,12 +580,24 @@
       const vk=sw([59.7,13.3]).map((v,i)=>i?-v/1000:v/1000);
       valda=banor(ramar).filter(ch=>ch.p.some(p=>Math.hypot(p.x-vk[0],p.y-vk[1])<1500)).sort((a,b)=>Math.min(...a.p.map(p=>p.p))-Math.min(...b.p.map(p=>p.p))).slice(0,3);
       rita();
-      // Utskrift: fyra lägen bredvid varandra
-      const pick=[0,...[24,72,120].map(h=>{let b=0;ramar.forEach((f,i)=>{if(Math.abs(f.t-now-h*3600000)<Math.abs(ramar[b].t-now-h*3600000))b=i});return b})];
-      el.querySelector('.wx-skand-print').innerHTML=[...new Set(pick)].map(i=>`<figure>${skandSvg(i,ramar,grid,karta,valda,omr)}<figcaption>${esc(skandEtikett(ramar[i].t))}</figcaption></figure>`).join('')+`<div class="wx-legend">${el.querySelector('.wx-skand .wx-legend').innerHTML}</div>`;
+      // Utskrift: nu och kl. 13 dygn 2, 3 och 5 i hela Skandinavien, och Värmland med omnejd nu och i morgon kl. 13
+      const kl13=d=>{const mal=dagKey(now+d*864e5);let b=-1;ramar.forEach((f,i)=>{if(dagKey(f.t)===mal&&(b<0||Math.abs(timmeSv(f.t)-13)<Math.abs(timmeSv(ramar[b].t)-13)))b=i});return b};
+      const sk=[0,kl13(1),kl13(2),kl13(4)].filter(i=>i>=0),na=[0,kl13(1)].filter(i=>i>=0);
+      const fig=(i,v,txt)=>`<figure>${skandSvg(i,ramar,grid,karta,valda,omr,{vy:skandVy(karta,v),ws})}<figcaption>${esc(txt+skandEtikett(ramar[i].t))}</figcaption></figure>`;
+      el.querySelector('.wx-skand-print').innerHTML=[...new Set(sk)].map(i=>fig(i,'sk','')).join('')+[...new Set(na)].map(i=>fig(i,'nara','Värmland med omnejd · ')).join('')+`<div class="wx-legend">${el.querySelector('.wx-skand .wx-legend').innerHTML}</div>`;
     }).catch(e=>{if(el.isConnected)el.innerHTML=`<small>Prognoskartan kunde inte hämtas från SMHI (${esc(e.message)}).</small>`});
   }
-  const prognosHuvud=omr=>kapitel(4,'Prognos',`Vädret som är på väg över Skandinavien, och sannolikheten för halka i ${esc(omr)} de kommande 5 dygnen.`);
+  function kallorHtml(j,ws,natten,bilder,kt){
+    const nb=Object.values(bilder||{}).map(b=>b?.tid).filter(Boolean).sort()[0];
+    const rad=(a,b)=>`<dt>${a}</dt><dd>${b}</dd>`;
+    return rad('Trafikverket','VViS, kameror, väglag och trafikhändelser, hämtat '+time(j.at)+'. Stationerna '+mattTid(ws)+'.')+
+      rad('SMHI, prognos per station',kt.punkt?'Referenstid '+time(kt.punkt)+'.':'Hämtas …')+
+      rad('SMHI, prognoskarta',kt.karta?'Referenstid '+time(kt.karta)+'.':kt.karta===false?'Hämtad. Referenstiden saknas i svaret.':'Hämtas …')+
+      rad('SMHI, radar','Senaste bilden och nattens bilder från SMHI:s arkiv. Ny bild var 5:e minut.')+
+      rad('SMHI, varningar',kt.varn?'Hämtade '+time(kt.varn)+'.':'Hämtas …')+
+      rad('BAS (Vinter.gs)',natten?`Natten ${time(natten.fran)}–${time(natten.till)}${nb?', nattbilder från '+time(nb):''}.`:'Inte installerad, natten och nattbilderna saknas.');
+  }
+  const prognosHuvud=omr=>kapitel(4,'Prognos',`Vädret som är på väg över Skandinavien, och sannolikheten för halka i ${esc(omr)} de kommande 5 dygnen.`,[['myndighet','Varningar'],['modell','Kartan'],['berakn','5 dygn och luftprognos per station']]);
   // Närmast i vindriktningen: VViS-stationer i den riktning vädret kommer ifrån (de närmaste timmarna)
   function narmastHtml(ws,andra,fc,now,omr){
     if(!fc)return '';
@@ -546,32 +608,66 @@
         <div class="wx-upp-l"><b style="color:${colors[w.level]}">${w.level===3?'Hög risk':w.level===2?'Förhöjd risk':w.level===1?'Ingen träff':'Okänt'}</b><small>${esc(nedTxt(w))} · vägyta ${temp(w.t)}</small><small>${!t?'Rör sig långsamt':w.level>=2?'Kan nå '+esc(omr)+' '+t:'Ca '+t.replace(/^om ca /,'').replace(/^inom /,'')+' bort'}</small></div></div>`}).join('');
     return `<h4 class="wx-h4">Närmast i vindriktningen</h4><p class="wx-lead">Vädret kommer från <b>${riktning(upp.vind.fran)}</b>${upp.vind.fart<3?' och rör sig långsamt':`, ca ${Math.round(upp.vind.fart*3.6/5)*5} km/h`}. Så här är det vid stationerna i den riktningen just nu.</p><div class="wx-upplista">${rad}</div>`;
   }
-  // Kapitelrubrik: nummer, titel och en rad om vad kapitlet svarar på
-  const kapitel=(nr,titel,lead)=>`<div class="wx-kap" data-kap="${nr}"><span>${nr}</span><div><h3>${titel}</h3>${lead?`<small>${lead}</small>`:''}</div></div>`;
+  // Kapitelrubrik: nummer, titel, en rad om vad kapitlet svarar på, och vad siffrorna bygger på
+  const TILLIT={matt:'Mätt',rapp:'Rapporterat',myndighet:'SMHI:s bedömning',modell:'Prognosmodell',berakn:'Beräknat',grov:'Grov uppskattning'};
+  const tillit=t=>`<span class="wx-tillit wx-t-${t}">${TILLIT[t]}</span>`;
+  const kapitel=(nr,titel,lead,kalla)=>`<div class="wx-kap" data-kap="${nr}"><span>${nr}</span><div><h3>${titel}</h3>${lead?`<small>${lead}</small>`:''}${kalla?.length?`<div class="wx-kalla">${kalla.map(([t,txt])=>`<span>${tillit(t)} ${txt}</span>`).join('')}</div>`:''}</div></div>`;
+  const tidKl=t=>{const v=typeof t==='number'?t:Date.parse(t);return Number.isFinite(v)?new Date(v).toLocaleTimeString('sv-SE',{timeZone:'Europe/Stockholm',hour:'2-digit',minute:'2-digit'}):'–'};
+  const mattTid=ws=>{const t=ws.map(w=>Date.parse(w.time)).filter(Number.isFinite);if(!t.length)return 'mättid saknas';const a=tidKl(Math.min(...t)),b=tidKl(Math.max(...t));return a===b?`mätt ${a}`:`mätt ${a}–${b}`};
+  const refTid=fc=>{for(const j of fc?.values?.()||[])if(j?.referenceTime)return j.referenceTime;return null};
 
   // ---------- Så bedöms halkrisken (förklaring för läsaren) ----------
+  // ---------- Så räknas det fram (för den som vill granska) ----------
   function forklaring(){
     const niva=(i,rubrik,rader)=>`<div class="wx-niva" style="--wx:${colors[i]}"><b style="color:${colors[i]}">${rubrik}</b><ul>${rader.map(r=>`<li>${r}</li>`).join('')}</ul></div>`;
-    return `${kapitel(7,'Så bedöms halkrisken','Villkoren och gränserna bakom nivåerna, och vad orden i rapporten betyder.')}
-      <p class="wx-forkl-ingress">BAS jämför vägytans temperatur med nederbörd och daggpunkt. Det räcker att ett av villkoren gäller.</p>
-      ${niva(3,'Hög risk',['Underkylt regn eller duggregn, vilken temperatur vägytan än har.','Regn, duggregn, snöblandat eller snö, och vägytan är 0 °C eller kallare.','Vägytan är under 0 °C och lika kall som daggpunkten eller kallare. Då bildas frost eller rimfrost på vägen.'])}
-      ${niva(2,'Förhöjd risk',['Nederbörd, och vägytan är mellan 0 och +1 °C.','Vägytan är högst +1 °C och högst 1 grad varmare än daggpunkten. Det är nära att frost bildas.'])}
-      ${niva(1,'Ingen träff',['Inget av villkoren ovan gäller. Det betyder inte att vägen är halkfri: is, snömodd och kvarliggande väta syns inte i mätningen.'])}
-      ${niva(0,'Okänt',['Mätningen är äldre än 30 minuter, eller vägyta eller daggpunkt saknas.'])}
-      <dl class="wx-ord">
-        <dt>Siffrorna i rutorna</dt><dd>Varje station bedöms för sig. Rubriken är den högsta nivån någon station har, och under står hur många stationer som har den nivån. ”Hög risk, 8 av 10 stationer” betyder att 8 stationer uppfyller villkoren för hög risk. Det är inget medelvärde och ingen skala.</dd>
-        <dt>Daggpunkt</dt><dd>Den temperatur där luftens fukt fälls ut. Är vägytan kallare än daggpunkten blir den fuktig, och under 0 °C blir fukten frost.</dd>
-        <dt>Nu</dt><dd>Senaste mätningen från Trafikverkets VViS-stationer, högst 30 minuter gammal.</dd>
-        <dt>+3 och +6 tim</dt><dd>Samma regler, men på en beräknad vägyta: mätt vägyta plus SMHI:s ändring i lufttemperatur, och SMHI:s prognos för nederbörd (minst 0,1 mm per timme) och fukt.</dd>
-        <dt>Procent per dygn</dt><dd>Sannolikheten att villkoren för hög risk inträffar någon gång under dygnet, vid den station där risken är störst. Från 60 % står det Trolig halka, 30–59 % Möjlig halka och under 30 % Liten risk. Osäkerheten i den beräknade vägytan räknas in: cirka ±1,5 °C de första timmarna och upp till ±4 °C dygn 5.</dd>
-        <dt>Säkerhet</dt><dd>Andelen dygn de senaste 14 dygnen där BAS bedömning (över eller under 50 %) stämde med vad VViS sedan mätte.</dd>
-        <dt>Kontrolldag</dt><dd>Ett dygn med trolig halka (minst 60 %) eller minst 3 cm snö. Snö räknas som 1 cm per mm nederbörd.</dd>
-        <dt>Natten</dt><dd>Vinter.gs sparar VViS-mätningarna varje timme. Rutorna visar risken timme för timme med samma regler som Läget nu. Kamerans nattbild sparas kl. 04 och raderas efter 3 dygn.</dd>
-        <dt>Prognoskartan</dt><dd>SMHI:s prognosmodell för hela Skandinavien. Färgen är nederbörd (blå snö, turkos snöblandat, grön regn, starkare färg vid mer nederbörd). De tunna linjerna är lufttrycket var 4 hPa. Täta linjer betyder hård vind. L är lågtryck och H högtryck. Den streckade linjen är lågtryckets beräknade bana. Dra i reglaget eller tryck ▶ för att se 5 dygn framåt.</dd>
-        <dt>Närmast i vindriktningen</dt><dd>VViS-stationer 20–180 km bort i den riktning vädret kommer ifrån, även i grannlänen. Riktningen och farten kommer från SMHI:s vindprognos. Tiden är grov.</dd>
-        <dt>Oväder med namn</dt><dd>SMHI, MET Norge och DMI namnger oväder som väntas ge stora konsekvenser. Namnet hämtas ur SMHI:s varningstext.</dd>
-      </dl>
-      <small>Saltning och vägens friktion ingår inte. Bedömningen är ett stöd för planering och ersätter inte kontroll på plats.</small>`;
+    const tab=(head,rows)=>`<div class="wx-table wx-metod-tab"><table><thead><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(v=>`<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    const del=(nr,rubrik,html)=>`<h4 class="wx-h4 wx-metod-h">7.${nr} ${rubrik}</h4>${html}`;
+    const f=t=>`<code class="wx-formel">${t}</code>`;
+    return `${kapitel(7,'Så räknas det fram','Underlaget, beräkningarna och hur mycket man kan lita på varje del.')}
+      <p class="wx-forkl-ingress">Varje kapitel har en etikett som talar om vad siffrorna bygger på: ${tillit('matt')} kommer direkt från en givare, ${tillit('rapp')} är inrapporterat av Trafikverket, ${tillit('myndighet')} är SMHI:s egen bedömning, ${tillit('modell')} är SMHI:s prognosmodell, ${tillit('berakn')} är räknat av BAS ur mätningar och prognos, och ${tillit('grov')} är en enkel tumregel.</p>
+      ${del(1,'Underlaget',tab(['Uppgift','Källa','Hur ofta','Används i'],[
+        ['Vägyta, luft, daggpunkt, nederbördstyp','Trafikverket, VViS-stationer (öppna API:t)','Flera gånger i timmen. Äldre än 30 min räknas som okänt.','2, 3, 6'],
+        ['Kamerabilder','Trafikverkets väglagskameror','Senaste bilden. Nattbilden sparas av BAS kl. 04.','3'],
+        ['Väglag och trafikhändelser','Trafikverket','Löpande','5'],
+        ['Punktprognos vid varje station','SMHI:s prognosmodell (öppna data)','Flera gånger per dygn. Timvis till ca 55 tim, sedan 3 och 6 tim.','3, 4'],
+        ['Prognoskartan','SMHI:s prognosmodell, hela kartfält, var 15:e punkt (ca 36 km mellan punkterna)','Som punktprognosen. Bilder var 6:e timme i 5 dygn.','4'],
+        ['Radar','SMHI, sammansatt radarbild för Sverige, 2 km per bildpunkt','Var 5:e minut','2'],
+        ['Varningar','SMHI','När SMHI ändrar dem','1, 4']]))}
+      ${del(2,'Halkreglerna','<p class="wx-forkl-ingress">Samma regler används för natten, läget nu, +3 och +6 tim och de 5 dygnen. Det räcker att ett villkor gäller.</p>'+
+        niva(3,'Hög risk',['Underkylt regn eller duggregn, vilken temperatur vägytan än har.','Regn, duggregn, snöblandat eller snö, och vägytan är 0 °C eller kallare.','Vägytan är under 0 °C och lika kall som daggpunkten eller kallare. Då bildas frost eller rimfrost på vägen.'])+
+        niva(2,'Förhöjd risk',['Nederbörd, och vägytan är mellan 0 och +1 °C.','Vägytan är högst +1 °C och högst 1 grad varmare än daggpunkten. Det är nära att frost bildas.'])+
+        niva(1,'Ingen träff',['Inget av villkoren ovan gäller. Det betyder inte att vägen är halkfri: is, snömodd och kvarliggande väta syns inte i mätningen.'])+
+        niva(0,'Okänt',['Mätningen är äldre än 30 minuter, eller vägyta eller daggpunkt saknas.'])+
+        `<dl class="wx-ord"><dt>Daggpunkt</dt><dd>Den temperatur där luftens fukt fälls ut. Är vägytan kallare än daggpunkten blir den fuktig, och under 0 °C blir fukten frost.</dd>
+        <dt>Siffrorna i rutorna</dt><dd>Varje station bedöms för sig. Rubriken är den högsta nivån någon station har, och under står hur många stationer som har den nivån. ”Hög risk, 8 av 10 stationer” betyder att 8 stationer uppfyller villkoren för hög risk. Det är inget medelvärde och ingen skala.</dd></dl>`)}
+      ${del(3,'Natten',`<p>Vinter.gs hämtar VViS en gång i timmen och sparar den senaste mätningen från varje station. En ruta är alltså ett ögonblicksvärde den timmen, inte ett medelvärde. Grå ruta betyder att mätningen saknas. Radarbilderna visar var det föll nederbörd vid just den tiden. Radarn skiljer inte på snö och regn och kan missa lätt snöfall långt från radarn. Nattbilden från kameran sparas kl. 04 och raderas efter 3 dygn.</p>`)}
+      ${del(4,'+3 och +6 timmar',`<p>Trafikverket har ingen öppen prognos för vägytan, så BAS räknar fram den:</p>${f('vägyta(t) ≈ vägyta nu + (SMHI:s luft vid t − luft nu)')}
+        <p>Daggpunkten räknas ur SMHI:s lufttemperatur och relativa fuktighet (Magnus formel). Nederbörd räknas när SMHI ger minst 0,1 mm under tidssteget. Saknar stationen vägyta används luftens temperatur. Rubriken i rutan är högsta nivån under hela fönstret (0–3 eller 3–6 timmar framåt).</p>`)}
+      ${del(5,'Procent per dygn',`<p>För varje station och prognostimme h:</p>
+        ${f('vägyta(h) = luft(h) + skillnad nu · e^(−h/12) + vanlig skillnad · (1 − e^(−h/12))')}
+        <p>”Skillnad nu” är vägyta minus luft just nu. ”Vanlig skillnad” är stationens medel för samma klockslag de senaste 14 dygnen, inlärd av Vinter.gs (minst 3 mätningar per klockslag, annars 0). Den uppskattade vägytan antas vara normalfördelad med spridningen</p>
+        ${f('σ(h) = 1,2 °C + 0,03 °C per timme, högst 4 °C')}
+        ${f('P(kall) = sannolikheten att vägytan är 0 °C eller kallare')}
+        ${f('P(halka) = högst av: underkyld nederbörd, P(nederbörd) · P(kall), frost')}
+        <p>Frost = P(kall) · P(vägytan under daggpunkten) · (1 − P(nederbörd)), där spridningen för skillnaden vägyta–daggpunkt är mindre (0,8–2 °C). P(nederbörd) är SMHI:s sannolikhet. Dygnets procent är den högsta timmen. Driftområdets procent är stationen med högst procent. Siffran är alltså sannolikheten att halkvillkoren inträffar någon gång under dygnet någonstans i driftområdet, inte hur stor del av vägnätet som blir halt.</p>
+        <dl class="wx-ord"><dt>Nivåerna</dt><dd>Från 60 % står det Trolig halka, 30–59 % Möjlig halka och under 30 % Liten risk.</dd>
+        <dt>Snö i cm</dt><dd>SMHI:s nederbördsmängd gånger andelen som faller fryst, och 1 mm vatten räknas som 1 cm snö. Verklig nysnö kan bli både lättare och tyngre.</dd>
+        <dt>Kontrolldag</dt><dd>Ett dygn med minst 60 % (trolig halka) eller minst 3 cm snö.</dd>
+        <dt>Säkerhet</dt><dd>Varje morgon kl. 06 sparar BAS sin prognos. När dygnet har gått jämförs den med vad VViS mätte: stämde bedömningen (över eller under 50 %) med om halkvillkoren faktiskt inträffade? Säkerheten är andelen träffar de senaste 14 dygnen, per prognosdygn, och visas när minst 20 stationsdygn är kontrollerade. Innan dess står ett ord: Säker (minst 85 % eller högst 15 %), Ganska säker (70–84 % eller 16–30 %) och Osäker däremellan.</dd></dl>`)}
+      ${del(6,'Prognoskartan',`<p>Kartan visar SMHI:s prognosmodell för hela Skandinavien: nästa hela timme och sedan var 6:e timme i 5 dygn. Knappen Värmland med omnejd visar samma data närmare.</p>
+        <dl class="wx-ord"><dt>Färgen</dt><dd>Nederbörd per timme under tidssteget. Blå när minst 70 % faller som snö, turkos vid 30–70 %, grön annars. Ljusast från 0,1 mm per timme, mörkast över 3 mm per timme.</dd>
+        <dt>Linjerna</dt><dd>Lufttryck vid havsytan var 4 hPa. Täta linjer betyder hård vind.</dd>
+        <dt>L och H</dt><dd>L är där trycket är lägst inom ca 150 km och minst 1,5 hPa lägre än i en ring ca 250 km ut. H på samma sätt för högtryck. Siffran under är trycket i hPa.</dd>
+        <dt>Lågtryckets bana</dt><dd>Samma lågtryck följs från bild till bild om det har flyttat högst 110 km i timmen. Bara banor som passerar inom ca 1 500 km från Värmland visas, och bara när lågtrycket finns på bilden. Heldragen linje är vägen hittills och streckad den beräknade fortsättningen. Etiketten ”tis 13” är där lågtrycket väntas vara tisdag kl. 13.</dd></dl>`)}
+      ${del(7,'Närmast i vindriktningen',`<p>Vindriktningen är medelvinden enligt SMHI de närmaste 3 timmarna vid driftområdets stationer, vriden 20° medurs, och farten är gånger 1,6. Det motsvarar ungefär vinden några hundra meter upp, som flyttar vädret. Stationer 20–180 km bort inom ±40° från den riktningen visas, även i grannlänen. Tiden är avståndet delat med farten, visad som ett intervall (0,7–1,4 gånger). Norska stationer finns inte i Trafikverkets data.</p>`)}
+      ${del(8,'Hur mycket kan man lita på det?',tab(['Del','Bygger på','Bedömning'],[
+        [`Natten, Läget nu, Mätdata`,tillit('matt'),'Gäller platsen där givaren sitter. En station visar inte hela vägsträckan. Svackor, broar och skogspartier kan vara kallare.'],
+        [`+3 och +6 tim`,tillit('berakn'),'Vägytan följer luften. Vid klart väder på natten och vid väderomslag kan felet bli flera grader.'],
+        [`Kommande 5 dygn`,tillit('berakn'),'Bäst de första två dygnen, en riktning längre fram. Använd säkerheten i procent när den finns.'],
+        [`Prognoskartan`,tillit('modell'),'Visar storskaligt väder. Lågtryckens läge och tid blir osäkrare för varje dygn. Lokala snöbyar syns inte.'],
+        [`Närmast i vindriktningen`,tillit('grov'),'Tiden kan slå fel med hälften. Bra för att se vad som är på väg, inte när det kommer.'],
+        [`Varningar`,tillit('myndighet'),'SMHI:s egen bedömning. Gäller före BAS beräkning.']]))}
+      ${del(9,'Det som inte ingår',`<p>Saltning, plogning, friktion, trafik och is från smältvatten som fryser på nytt syns inte i underlaget. Ingen träff betyder inte halkfritt. Bedömningen är ett stöd för planering och ersätter inte kontroll på plats.</p>`)}`;
   }
   function framStil(){
     if(document.getElementById('wx-fram-css'))return;
@@ -616,6 +712,8 @@ section[data-sum],section[data-fram],section[data-prognos],.wx-dialog article>se
 .wx-skand-styr{display:flex;align-items:center;gap:10px;margin:8px 0 2px}.wx-skand-styr button{all:unset;cursor:pointer;flex:none;width:38px;height:38px;border-radius:50%;background:#123452;color:#fff;display:grid;place-items:center;font-size:14px}
 .wx-skand-styr input{flex:1;min-width:0;accent-color:#123452}.wx-skand-styr span{flex:none;font-size:13px;font-weight:600;color:#123452;min-width:150px;text-align:right}
 .wx-skand-print{display:none}
+.wx-skand-vy{display:flex;gap:6px;margin:0 0 6px}.wx-skand-vy button{all:unset;cursor:pointer;font-size:13px;padding:6px 12px;border-radius:999px;background:#eef3f5;color:#123452}.wx-skand-vy button[aria-pressed=true]{background:#123452;color:#fff}
+.wx-legend i.bana-hit{height:0;border-top:3px solid #123452;opacity:.5;border-radius:0;width:18px;vertical-align:3px}
 .wx-plats{display:block;font-size:13px;color:#5b6b78;margin:0 0 6px}.wx-plats select{margin-left:8px}
 .wx-ovr{margin:6px 0 0;font-size:14px}.wx-ovr summary{cursor:pointer;color:#123452;font-weight:600;padding:6px 0}
 .wx-kap{scroll-margin-top:8px}
@@ -631,6 +729,16 @@ section[data-sum],section[data-fram],section[data-prognos],.wx-dialog article>se
 .wx-sum b{color:#cfe3f3}
 @media print{.wx-print .wx-sum{background:#123452!important;color:#fff!important;break-inside:avoid}}
 .wx-forkl-ingress{margin:0 0 8px;font-size:14px}
+.wx-intro{font-size:14px;color:#33464f;margin:8px 0 0;max-width:62ch}
+.wx-kalla{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:5px;font-size:12px;color:#5b6b78}
+.wx-tillit{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.02em;border-radius:999px;padding:1px 8px;border:1px solid currentColor;margin-right:2px;white-space:nowrap}
+.wx-t-matt{color:#1f6b3a}.wx-t-rapp{color:#3d5a6b}.wx-t-myndighet{color:#7a5c00}.wx-t-modell{color:#155a88}.wx-t-berakn{color:#ac5e00}.wx-t-grov{color:#6b6b6b}
+.wx-metod-h{margin-top:18px!important;color:#123452}
+.wx-formel{display:block;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;background:#f2f6f8;border-radius:8px;padding:6px 10px;margin:4px 0 6px;white-space:pre-wrap}
+.wx-metod-tab td,.wx-metod-tab th{font-size:13px;vertical-align:top}
+.wx-kallor{margin-top:22px}.wx-kallor dl{font-size:13px;margin:0}.wx-kallor dt{font-weight:700;margin-top:6px}.wx-kallor dd{margin:1px 0 0;color:#33464f}
+.wx-slut{font-size:13px;color:#5b6b78;border-top:1px solid #dfe7ea;margin:14px 0 0;padding-top:8px}
+@media print{.wx-print .wx-metod-tab,.wx-print .wx-formel,.wx-print .wx-kallor{break-inside:avoid}.wx-print .wx-metod-h{break-after:avoid}}
 .wx-niva{border-left:5px solid var(--wx);background:#f7fafb;border-radius:10px;padding:8px 12px;margin:0 0 6px}
 .wx-niva b{font-size:15px}.wx-niva ul{margin:4px 0 0;padding-left:18px;font-size:14px}.wx-niva li{margin:2px 0}
 .wx-ord{margin:10px 0 6px;font-size:14px}.wx-ord dt{font-weight:700;margin-top:8px}.wx-ord dd{margin:2px 0 0}
@@ -688,8 +796,9 @@ section[data-sum],section[data-fram],section[data-prognos],.wx-dialog article>se
       const egna=new Set(ws.map(w=>w.id));
       const andra=[...j.stations.filter(w=>!egna.has(w.id)),...(Array.isArray(j.grannar)?j.grannar:[])].map(w=>({...w,level:risk(w,now)[0]}));
       const inst=j.installningar||null,natten=j.natten||null,bilder=j.nattbilder||{};
-      const inneh=[[1,'Sammanfattning'],[2,'Natten'],[3,'Läget nu'],[4,'Prognos'],[5,'Väglag'],[6,'Underlag'],[7,'Så bedöms risken']];
+      const inneh=[[1,'Sammanfattning'],[2,'Natten'],[3,'Läget nu'],[4,'Prognos'],[5,'Väglag'],[6,'Mätdata'],[7,'Så räknas det fram']];
       out.innerHTML=`<h2>${title} · vinterläge</h2><small>Hämtat ${time(j.at)} · svensk tid · Trafikverket och SMHI</small>
+        <p class="wx-intro">Rapporten läses uppifrån. Först det viktigaste, sedan natten, läget nu och prognosen. Sist finns mätdatan och hur allt räknas fram, så att du själv kan bedöma hur mycket du kan lita på siffrorna.</p>
         <nav class="wx-inneh" aria-label="Kapitel">${inneh.map(([n,t])=>`<button type="button" data-till="${n}"><span>${n}</span>${t}</button>`).join('')}</nav>
         ${j.errors.length?`<p class="bp-bad">Underlag saknas från ${esc(j.errors.join(', '))}</p>`:''}
         <section data-sum>${sammanfattning(ws,null,now,j.prognos,andra,omr,{natten})}</section>
@@ -703,19 +812,20 @@ section[data-sum],section[data-fram],section[data-prognos],.wx-dialog article>se
           <h4 class="wx-h4">Kommande 5 dygn i ${esc(omr)}</h4><div data-dygn>${dygnHtml(ws,null,now,j.prognos)}</div>
           ${ws.length?`<h4 class="wx-h4">Nästa dygn per station · luft och vind</h4><label class="wx-plats">Prognosplats<select data-at>${ws.map((w,i)=>`<option value="${i}">${esc(w.name)}</option>`).join('')}</select></label><div data-forecast></div>`:''}
           <div data-narmast></div></section>
-        <section>${kapitel(5,'Väglag och trafikhändelser','Det som Trafikverket har rapporterat, driftområdet först.')}<h4 class="wx-h4">Rapporterat väglag</h4>${lines(j.roads,true)}<h4 class="wx-h4">Trafikhändelser och planerade arbeten</h4>${lines(j.events,false)}</section>
-        <section>${kapitel(6,'Underlag','Mätningarna per station och tjälen, för den som vill granska.')}<h4 class="wx-h4">Mätningar per station · °C</h4>${ws.length?table(['Station','Mätt','Vägyta','Luft','Dagg','Nederbörd','Risk'],ws.map(w=>[
+        <section>${kapitel(5,'Väglag och trafikhändelser','Det som Trafikverket har rapporterat, driftområdet först.',[['rapp',`Trafikverket, hämtat ${tidKl(j.at)}`]])}<h4 class="wx-h4">Rapporterat väglag</h4>${lines(j.roads,true)}<h4 class="wx-h4">Trafikhändelser och planerade arbeten</h4>${lines(j.events,false)}</section>
+        <section>${kapitel(6,'Mätdata','Mätningarna per station och tjälen, för den som vill granska.',[['matt',`VViS, ${mattTid(ws)} · tjälmätare`]])}<h4 class="wx-h4">Mätningar per station · °C</h4>${ws.length?table(['Station','Mätt','Vägyta','Luft','Dagg','Nederbörd','Risk'],ws.map(w=>[
           esc(w.id+' '+w.name),time(w.time),temp(w.t),temp(w.air),temp(w.dew),esc(({no:'Ingen',rain:'Regn',snow:'Snö',drizzle:'Duggregn',sleet:'Snöblandat',freezingRain:'Underkylt regn',freezingDrizzle:'Underkylt duggregn'})[w.rain]||w.rain||'–'),badge(w.level)+`<small>${esc(w.reason)}</small>`])):'Inga mätstationer i urvalet.'}
         <h4 class="wx-h4">Tjälmätare · Värmlands län</h4><small>Uppmätt marktemperatur per djup. Ingen beräkning av tjälgräns.</small>
         ${nearby.map(f=>`<div class="wx-line"><b>${esc(f.name)}</b> · ${time(f.time)}<div class="wx-depth">${f.profile.filter(([z])=>Number.isFinite(z)).map(([z,v])=>`<span>${fmt(z)} cm<b style="color:${valid(v)&&v<0?'#0068a9':'#654520'}">${temp(v)}</b></span>`).join('')}</div></div>`).join('')||'Inga mätare med koordinater i länet.'}</section>
         <section class="wx-forkl">${forklaring()}</section>
-        <small>Underlag från Trafikverket (VViS, kameror, väglag, trafikhändelser) och SMHI (prognos, prognoskarta, radar och varningar). Kontrollera mättiderna. Rapporten är ett ögonblicksfoto.</small>`;
+        <section class="wx-kallor"><h4 class="wx-h4">Källor och tider</h4><dl data-kallor>${kallorHtml(j,ws,natten,bilder,{})}</dl><p class="wx-slut">Slut på rapporten. Den är ett ögonblicksfoto: hämta den igen för nya värden.</p></section>`;
       const nr=++drawNr,fram=$('[data-fram]'),dyg=$('[data-dygn]'),sum=$('[data-sum]'),narm=$('[data-narmast]'),varnEl=$('[data-varn]');
-      let fcSist=null,varnSist=null;
+      let fcSist=null,varnSist=null;const kt={};
+      const kallor=()=>{const el=$('[data-kallor]');if(el)el.innerHTML=kallorHtml(j,ws,natten,bilder,kt)};
       const sumRita=()=>{sum.innerHTML=sammanfattning(ws,fcSist,now,j.prognos,andra,omr,{natten,varn:varnSist})};
-      if(ws.length)fcAll(ws,fc=>{if(nr!==drawNr||!fram.isConnected)return;fcSist=fc;fram.innerHTML=framHtml(ws,fc,now);dyg.innerHTML=dygnHtml(ws,fc,now,j.prognos);narm.innerHTML=narmastHtml(ws,andra,fc,now,omr);sumRita()});
-      varnFetch().then(v=>{if(nr!==drawNr||!varnEl.isConnected)return;varnSist=v;varnEl.innerHTML=varnHtml(v);sumRita()}).catch(()=>{if(varnEl.isConnected)varnEl.innerHTML='<small>SMHI:s varningar kunde inte hämtas.</small>'});
-      skandKarta($('[data-skand]'),ws,now,omr);
+      if(ws.length)fcAll(ws,fc=>{if(nr!==drawNr||!fram.isConnected)return;fcSist=fc;fram.innerHTML=framHtml(ws,fc,now);dyg.innerHTML=dygnHtml(ws,fc,now,j.prognos);narm.innerHTML=narmastHtml(ws,andra,fc,now,omr);sumRita();kt.punkt=refTid(fc);kallor()});
+      varnFetch().then(v=>{if(nr!==drawNr||!varnEl.isConnected)return;varnSist=v;varnEl.innerHTML=varnHtml(v);sumRita();kt.varn=new Date().toISOString();kallor()}).catch(()=>{if(varnEl.isConnected)varnEl.innerHTML='<small>SMHI:s varningar kunde inte hämtas.</small>'});
+      skandKarta($('[data-skand]'),ws,now,omr,ref=>{kt.karta=ref;kallor()});
       if(ws.length){
         const place=$('[data-at]');
         place.onchange=()=>{const el=document.createElement('div');$('[data-forecast]').replaceChildren(el);forecast(ws[+place.value],el)};

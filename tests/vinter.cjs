@@ -122,7 +122,7 @@ console.log('OK: vinterrapport · läget nu och framåt (daggpunkt, fönster, re
   assert.equal(lv({ rain: 'rain', t: 0 }), 3, 'regn vid exakt 0 °C ger hög');
   assert.equal(lv({ rain: 'no', t: -0.5, dew: -0.4 }), 3, 'frost: vägyta under daggpunkten');
   const f = BasWinter.forklaring();
-  for (const ord of ['Hög risk', 'Förhöjd risk', 'Ingen träff', 'Okänt', 'Daggpunkt', 'Procent per dygn', 'Kontrolldag', '0 °C eller kallare', 'Säkerhet'])
+  for (const ord of ['Hög risk', 'Förhöjd risk', 'Ingen träff', 'Okänt', 'Daggpunkt', 'Procent per dygn', 'Kontrolldag', '0 °C eller kallare', 'Säkerhet', 'Underlaget', 'σ(h)', 'Hur mycket kan man lita på det?', 'Lågtryckets bana', 'Det som inte ingår'])
     assert.ok(f.includes(ord), 'förklaringen saknar ' + ord);
   console.log('OK: vinterrapport · samma halkregler i Nu och prognos, förklaringen finns');
 }
@@ -196,7 +196,7 @@ console.log('OK: vinterrapport · läget nu och framåt (daggpunkt, fönster, re
   assert.deepEqual({ n: ns.n, hog: ns.hog, forst: ns.forst, min: ns.min, minNamn: ns.minNamn }, { n: 3, hog: 2, forst: '23', min: -1.5, minNamn: 'Filipstad' });
   assert.equal(ns.neder, 'snö kl. 23–07');
   let html = B.nattHtml(ws, natt, fran + 14 * 36e5, { natt: [18, 7], bildKl: 4 });
-  assert.match(html, /data-kap="2"><span>2</); assert.match(html, /Hög risk från kl\. 23 vid 2 av 3 stationer, lägsta vägyta −1,5° \(Filipstad kl\. 23\), snö kl\. 23–07/);
+  assert.match(html, /data-kap="2"><span>2</); assert.match(html, /2 av 3 stationer hade hög risk, första gången kl\. 23\. Lägsta vägyta −1,5° \(Filipstad kl\. 23\)\. Snö kl\. 23–07\./);
   assert.equal((html.match(/<i style="background:[^"]*" title=/g) || []).length, 3 * 13, 'en ruta per station och timme');
   assert.match(html, /radar_2612272100\.png/, 'radar kl. 22 svensk tid = 21 UTC');
   assert.match(html, /radar_2612280300\.png/); assert.doesNotMatch(html, /Hagfors <i>/);
@@ -204,7 +204,7 @@ console.log('OK: vinterrapport · läget nu och framåt (daggpunkt, fönster, re
   assert.equal(B.radarUrl(Date.parse('2026-12-25T03:02:10Z')), 'https://opendata-download-radar.smhi.se/api/version/latest/area/sweden/product/comp/2026/12/25/radar_2612250300.png');
   // Sammanfattningen tar med natten
   html = B.sammanfattning(ws, null, fran + 14 * 36e5, null, [], 'Östra', { natten: natt });
-  assert.match(html, /<b>Natten:<\/b> hög risk från kl\. 23 vid 2 av 3 stationer/);
+  assert.match(html, /<b>Natten:<\/b> 2 av 3 stationer hade hög risk, första gången kl\. 23\./);
   // Kamerabilder: nattbild bara som data-URL, nu från Trafikverket
   html = B.kameraPar(ws, { a: { tid: new Date(fran + 11 * 36e5).toISOString(), src: 'data:image/jpeg;base64,AAAA' }, b: { tid: 'x', src: 'javascript:alert(1)' } }, fran + 14 * 36e5, { bildKl: 4, bildDo: ['Östra'] });
   assert.match(html, /Kamerabilder natt och nu/); assert.match(html, /src="data:image\/jpeg;base64,AAAA"/);
@@ -248,6 +248,43 @@ console.log('OK: vinterrapport · läget nu och framåt (daggpunkt, fönster, re
   assert.equal(b.length, 1); assert.equal(b[0].p.length, 5); assert.ok(b[0].p[4].x > b[0].p[0].x, 'banan går österut');
   const karta = { r: [0, 2000, 0, 2000], land: [[0, 0, 500, 0, 0, 500]], grans: [] };
   const svg = B.skandSvg(2, ramar.map(f => ({ ...f, iso: 'M0,0L1,1', bild: 'data:image/png;base64,AA' })), grid, karta, b, 'Östra');
-  assert.match(svg, /<polyline points=/); assert.match(svg, />L<\/text>/); assert.match(svg, /Östra/); assert.match(svg, /data:image\/png;base64,AA/);
+  assert.match(svg, /<polyline points=/); assert.match(svg, />L<\/text>/); assert.match(svg, /data:image\/png;base64,AA/);
   console.log('OK: vinterrapport · prognoskartan (tider, nederbördsfärger, isobarer, lågtryck och bana)');
+}
+
+// ---- Kartans orter, utsnitt och banor som följer tiden ----
+{
+  const B = BasWinter, now = Date.parse('2026-12-28T07:00:00Z');
+  const nx = 40, ny = 40, xy = []; for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) xy.push([-700 + c * 60, -(5800 + r * 55)]);
+  const grid = { nx, ny, xy }, falt = cx => xy.map(([x, y]) => 1012 - 30 * Math.exp(-((x - cx) ** 2 + (y + 6700) ** 2) / (2 * 300 ** 2)));
+  const ramar = Array.from({ length: 12 }, (_, k) => ({ t: now + k * 6 * 36e5, centra: B.tryckCentra(grid, falt(-300 + k * 120), null), iso: '', bild: null }));
+  const b = B.banor(ramar);
+  const karta = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'vinter-karta.json'), 'utf8'));
+  let svg = B.skandSvg(0, ramar, grid, karta, b, 'Östra');
+  for (const ort of ['Oslo', 'Stockholm', 'Göteborg', 'Karlstad']) assert.match(svg, new RegExp('>' + ort + '<'));
+  assert.doesNotMatch(svg, />Arvika</, 'lokala orter bara i närbilden');
+  svg = B.skandSvg(0, ramar, grid, karta, b, 'Östra', { vy: [120, 680, 6370, 6910], ws: [{ id: 'a', ll: [59.71, 14.17], level: 3 }] });
+  for (const ort of ['Arvika', 'Charlottenberg', 'Karlstad', 'Hagfors']) assert.match(svg, new RegExp('>' + ort + '<'));
+  assert.match(svg, /fill="#ab2836" stroke="#fff"/, 'stationer i närbilden');
+  assert.match(svg, />ÖSTRA</, 'driftområdets namn i närbilden');
+  // Banan: streckad framåt med etiketter som "tis 13", heldragen bakåt, bara när lågtrycket finns
+  svg = B.skandSvg(4, ramar, grid, karta, b, 'Östra');
+  assert.match(svg, /stroke-dasharray/); assert.match(svg, />(mån|tis|ons|tor|fre) 1[34]</); assert.match(svg, /opacity="\.45"/);
+  const sen = ramar.map(f => ({ ...f, centra: [] }));
+  assert.doesNotMatch(B.skandSvg(11, [...ramar.slice(0, 11), { ...ramar[11], centra: [] }], grid, karta, b.map(ch => ({ p: ch.p.filter(p => p.k < 6) })), 'Östra'), /<polyline/, 'ingen bana när lågtrycket är borta');
+  // Saknas lågtrycket i en bild läggs det mellan bilderna före och efter
+  const lucka = ramar.map((f, i) => i === 5 ? { ...f, centra: [] } : f), bl = B.banor(lucka);
+  assert.equal(bl.length, 1); assert.ok(!bl[0].p.some(p => p.k === 5));
+  assert.match(B.skandSvg(5, lucka, grid, karta, bl, 'Östra'), />L<\/text>/, 'lågtrycket syns även i bilden där det saknades');
+  console.log('OK: vinterrapport · kartans orter, Värmland med omnejd och banor som följer tiden');
+}
+
+// ---- +3/+6: båda nederbördstyperna i fönstret ----
+{
+  const now = Date.parse('2026-12-28T07:00:00Z'), w = { id: 'a', name: 'A', t: -1, air: -0.5, time: new Date(now).toISOString() };
+  const j = { timeSeries: [1, 2, 3].map(h => ({ time: new Date(now + h * 36e5).toISOString(), data: { air_temperature: -0.5, relative_humidity: 90, probability_of_precipitation: 90, precipitation_amount_mean: 0.4, predominant_precipitation_type_at_surface: h < 3 ? 11 : 5 } })) };
+  assert.equal(BasWinter.riskAhead(w, j, now, now + 3 * 36e5).typ, 'Duggregn, sedan snö');
+  j.timeSeries[1].data.predominant_precipitation_type_at_surface = 12;
+  assert.equal(BasWinter.riskAhead(w, j, now, now + 3 * 36e5).typ, 'Underkylt duggregn');
+  console.log('OK: vinterrapport · +3/+6 visar nederbördens typer i ordning');
 }
