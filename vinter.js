@@ -40,13 +40,13 @@
   // ---------- Läget nu och framåt (Claude) ----------
   // SMHI:s punktprognos för luft och nederbörd vid varje VViS-station. Vägytan framåt uppskattas som mätt vägyta
   // plus SMHI:s ändring i lufttemperatur. Trafikverket har ingen öppen prognos för vägytan, så det är en uppskattning.
-  const SMHI_PARAM='air_temperature,wind_speed,relative_humidity,precipitation_amount_mean,precipitation_frozen_part,predominant_precipitation_type_at_surface';
+  const SMHI_PARAM='air_temperature,wind_speed,relative_humidity,precipitation_amount_mean,precipitation_amount_max,probability_of_precipitation,precipitation_frozen_part,predominant_precipitation_type_at_surface';
   const PTYP={1:'Regn',3:'Underkylt regn',5:'Snö',6:'Blötsnö',7:'Snöblandat regn',8:'Iskorn',9:'Kornsnö',10:'Hagel',11:'Duggregn',12:'Underkylt duggregn'};
   const fcCache=new Map();
   function fcFetch(w){
     const [y,x]=w.ll, k=y.toFixed(2)+','+x.toFixed(2), hit=fcCache.get(k);
     if(hit&&Date.now()-hit.at<1200000)return hit.p;
-    const p=fetch(`https://opendata-download-metfcst.smhi.se/api/category/snow1g/version/1/geotype/point/lon/${x.toFixed(5)}/lat/${y.toFixed(5)}/data.json?timeseries=27&parameters=${SMHI_PARAM}`,{signal:AbortSignal.timeout(14000)})
+    const p=fetch(`https://opendata-download-metfcst.smhi.se/api/category/snow1g/version/1/geotype/point/lon/${x.toFixed(5)}/lat/${y.toFixed(5)}/data.json?timeseries=84&parameters=${SMHI_PARAM}`,{signal:AbortSignal.timeout(14000)})
       .then(r=>{if(!r.ok)throw Error('SMHI '+r.status);return r.json()});
     fcCache.set(k,{at:Date.now(),p});
     p.catch(()=>fcCache.delete(k));
@@ -123,6 +123,70 @@
       ${fel?`<small class="bp-bad">SMHI:s prognos saknas för ${fel} av ${ws.length} stationer.</small>`:''}
       <small>Nu = senaste VViS-mätningen. +3 och +6 tim är en uppskattning för stationernas platser: SMHI:s prognos för luft och nederbörd, och vägytan räknad som mätt vägyta plus SMHI:s ändring i lufttemperatur. Trafikverket har ingen öppen prognos för vägytan. Saltning och friktion ingår inte.</small>`;
   }
+  // ---------- Kommande 5 dygn med sannolikhet (Claude, steg 1) ----------
+  // Sannolikheten räknas per timme: P(vägyta ≤ 0 °C) från en normalfördelning runt den uppskattade vägytan,
+  // gånger SMHI:s sannolikhet för nederbörd, eller sannolikheten för frost. Spridningen växer med tiden
+  // (antagande tills BAS har mätt sina egna fel i steg 2). Dygnets sannolikhet = högsta timmen, områdets = högsta stationen.
+  const SIGMA=h=>Math.min(4,1.2+0.03*Math.max(0,h));
+  function phi(z){const t=1/(1+0.2316419*Math.abs(z)),d=0.3989423*Math.exp(-z*z/2),q=d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-q:q}
+  const dagKey=t=>new Date(t).toLocaleDateString('sv-SE',{timeZone:'Europe/Stockholm'});
+  function dygn(w,j,now){
+    const rows=(j?.timeSeries||j?.timeseries||[]).map(r=>({t:Date.parse(r.time),d:r.data||{}})).filter(r=>Number.isFinite(r.t)).sort((a,b)=>a.t-b.t);
+    const surf=num(w.t)!=null&&valid(w.t)&&num(w.air)!=null&&valid(w.air),off0=surf?w.t-w.air:0;
+    const out=new Map();let prev=null;
+    for(const r of rows){
+      const dt=prev==null?1:Math.max(1,Math.min(6,(r.t-prev)/3600000));prev=r.t;
+      if(r.t<=now)continue;
+      const d=r.d,air=num(d.air_temperature);if(air==null)continue;
+      const h=(r.t-now)/3600000,est=air+off0*Math.exp(-h/12),sd=SIGMA(h);
+      const code=num(d.predominant_precipitation_type_at_surface),pop=Math.max(0,Math.min(1,(num(d.probability_of_precipitation)??0)/100));
+      const rate=num(d.precipitation_amount_mean)||0,frozen=Math.max(0,Math.min(1,(num(d.precipitation_frozen_part)??-9)/100));
+      const dew=dewPoint(air,num(d.relative_humidity));
+      const pCold=phi((0-est)/sd),pFz=code===3||code===12?pop:0,pWet=pop*pCold;
+      // Frost: vägytan under 0 °C och under daggpunkten. Felet i skillnaden yta–daggpunkt är mindre än i själva temperaturen.
+      const pFrost=dew!=null?phi((0-est)/sd)*phi((dew-est)/Math.min(2,0.8+0.01*h))*(1-pop):0;
+      const p=Math.max(pFz,pWet,pFrost);
+      const k=dagKey(r.t),x=out.get(k)||{p:0,orsak:'',estMin:null,estMax:null,mm:0,snoCm:0,popMax:0,typ:null,timmar:0};
+      if(p>x.p){x.p=p;x.orsak=pFz>=pWet&&pFz>=pFrost?'underkyld nederbörd':pWet>=pFrost?'nederbörd på kall vägyta':'frost'}
+      x.estMin=x.estMin==null?est:Math.min(x.estMin,est);x.estMax=x.estMax==null?est:Math.max(x.estMax,est);
+      const mm=rate*dt;x.mm+=mm;x.snoCm+=mm*(code===5||code===6||code===7||code===8||code===9?Math.max(frozen,code===5?0.9:0.5):frozen);
+      x.popMax=Math.max(x.popMax,pop);if(rate>=0.1&&code&&(!x.typ||code===3||code===12))x.typ=PTYP[code]||'Nederbörd';
+      x.timmar+=dt;out.set(k,x);
+    }
+    return out;
+  }
+  const NIV=[[0.6,3,'Trolig halka'],[0.3,2,'Möjlig halka'],[0,1,'Liten risk']];
+  function dygnHtml(ws,fc,now){
+    if(!fc)return `<h3>Kommande 5 dygn</h3><small>Hämtar SMHI:s prognos …</small>`;
+    const per=ws.map(w=>({w,m:dygn(w,fc.get(w.id),now)})).filter(x=>x.m.size);
+    if(!per.length)return `<h3>Kommande 5 dygn</h3><small>SMHI:s prognos saknas för stationerna i urvalet.</small>`;
+    let dagar=[...new Set(per.flatMap(x=>[...x.m.keys()]))].sort();
+    const idag=dagKey(now);
+    if(dagar[0]===idag&&(per[0].m.get(idag)?.timmar||0)<6)dagar=dagar.slice(1);
+    dagar=dagar.slice(0,5);
+    const namn=k=>{const diff=Math.round((Date.parse(k)-Date.parse(idag))/864e5);if(diff===0)return 'Idag';if(diff===1)return 'I morgon';
+      return new Date(k+'T12:00:00Z').toLocaleDateString('sv-SE',{weekday:'long',timeZone:'UTC'}).replace(/^./,m=>m.toUpperCase())};
+    const pct=p=>Math.round(p*100);
+    const rader=dagar.map(k=>{
+      const st=per.map(x=>({w:x.w,d:x.m.get(k)})).filter(x=>x.d);
+      if(!st.length)return '';
+      const max=st.reduce((a,b)=>b.d.p>a.d.p?b:a),p=max.d.p,niv=NIV.find(n=>p>=n[0]);
+      const ests=st.flatMap(x=>[x.d.estMin,x.d.estMax]).filter(v=>v!=null);
+      const sno=Math.max(...st.map(x=>x.d.snoCm)),regn=Math.max(...st.map(x=>x.d.mm-x.d.snoCm)),popMax=Math.max(...st.map(x=>x.d.popMax));
+      const hal=st.filter(x=>x.d.p>=0.5).length;
+      const sak=p>=0.85||p<=0.15?'Säker':p>=0.7||p<=0.3?'Ganska säker':'Osäker';
+      const neder=sno>=0.5?`Snö ca ${fmt(Math.max(1,Math.round(sno)))} cm`:regn>=0.5?`Regn ca ${fmt(Math.round(regn))} mm`:popMax>=0.3?'Lite nederbörd möjlig':'Uppehåll';
+      const snoR=Math.round(sno),tips=snoR>=3?'Snöfall · bra dag att kontrollera plogning':p>=0.6?'Trolig halka · bra dag att kontrollera halkbekämpning':p>=0.3?'Möjlig halka · håll koll':'Lugnt';
+      return {k,html:`<div class="wx-dag" style="--wx:${colors[niv[1]]}"><div class="wx-dag-n"><b>${esc(namn(k))}</b><small>${esc(String(+k.slice(8))+'/'+String(+k.slice(5,7)))}</small></div>
+        <div class="wx-dag-p" style="color:${colors[niv[1]]}"><b>${pct(p)} %</b><small>${niv[2]}</small></div>
+        <div class="wx-dag-i"><span>${esc(neder)} · vägyta ca ${span(Math.min(...ests),Math.max(...ests))}</span><small>${hal?`${hal} av ${st.length} stationer över 50 %`:`Högst vid ${esc(max.w.name)}`}${p>=0.3?' · '+esc(max.d.orsak):''} · ${sak}</small><small class="wx-dag-t">${esc(tips)}</small></div></div>`,
+        p,sno:snoR,namn:namn(k)};
+    }).filter(Boolean);
+    const kontroll=rader.filter(r=>r.sno>=3||r.p>=0.6).sort((a,b)=>b.p-a.p).slice(0,3);
+    return `<h3>Kommande 5 dygn</h3>${kontroll.length?`<div class="wx-uppm"><b>Förslag på kontrolldagar</b>${kontroll.map(r=>`<div><i style="background:${colors[r.p>=0.6?3:2]}"></i><span><b>${esc(r.namn)}</b> · ${r.sno>=3?`snö ca ${fmt(r.sno)} cm`:`halka ${pct(r.p)} %`}</span></div>`).join('')}</div>`:''}
+      <div class="wx-dagar">${rader.map(r=>r.html).join('')}</div>
+      <small>Procenten är sannolikheten för halka någon gång under dygnet vid den station i urvalet där risken är störst. Den räknas från SMHI:s prognos för luft, fukt och nederbörd och den uppmätta vägytan, med en osäkerhet som växer för varje dygn. Det är en uppskattning: när BAS har jämfört sina egna prognoser med utfallet i några veckor kan osäkerheten mätas i stället för antas. Snö räknas som 1 cm per mm vatten.</small>`;
+  }
   function framStil(){
     if(document.getElementById('wx-fram-css'))return;
     const st=document.createElement('style');st.id='wx-fram-css';
@@ -140,8 +204,16 @@
 .wx-uppm>b{display:block;margin-bottom:6px}
 .wx-uppm div{display:flex;gap:8px;align-items:flex-start;padding:3px 0}
 .wx-uppm i{flex:none;width:10px;height:10px;border-radius:50%;margin-top:5px}
+.wx-dagar{display:grid;gap:6px;margin:0 0 8px}
+.wx-dag{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;border:1px solid #dfe7ea;border-left:5px solid var(--wx,#647483);border-radius:12px;padding:9px 12px;background:#fff}
+.wx-dag-n b{font-size:16px}.wx-dag-n small{color:#5b6b78;font-size:13px;margin-left:6px}
+.wx-dag-p{display:flex;align-items:baseline;gap:7px;justify-content:flex-end}
+.wx-dag-p b{font-size:22px;line-height:1.05;font-variant-numeric:tabular-nums}.wx-dag-p small{font-size:12px;font-weight:600}
+.wx-dag-i{grid-column:1/-1}.wx-dag-i span{display:block;font-size:14px;font-weight:600}.wx-dag-i small{display:block;color:#5b6b78;font-size:12px}
+.wx-dag-t{color:#123452!important;margin-top:2px}
+@media (min-width:700px){.wx-dag{grid-template-columns:150px 150px 1fr}.wx-dag-p{justify-content:flex-start}.wx-dag-i{grid-column:auto}}
 @media (max-width:360px){.wx-fram{grid-template-columns:1fr}}
-@media print{.wx-print .wx-fram{grid-template-columns:repeat(3,1fr)}.wx-print .wx-kort,.wx-print .wx-uppm{break-inside:avoid}.wx-print .wx-kort-risk{font-size:14pt}}`;
+@media print{.wx-print .wx-dag{break-inside:avoid}.wx-print .wx-fram{grid-template-columns:repeat(3,1fr)}.wx-print .wx-kort,.wx-print .wx-uppm{break-inside:avoid}.wx-print .wx-kort-risk{font-size:14pt}}`;
     document.head.append(st);
   }
   async function forecast(w,target){
@@ -177,6 +249,7 @@
       out.innerHTML=`<h2>${title} · vinterläge</h2><small>Hämtat ${time(j.at)} · svensk tid · Trafikverket · upp till 5 min cache</small>
         ${j.errors.length?`<p class="bp-bad">Underlag saknas från ${esc(j.errors.join(', '))}</p>`:''}
         <section data-fram>${framHtml(ws,null,now)}</section>
+        <section data-dygn>${dygnHtml(ws,null,now)}</section>
         <section class="wx-grid">${overview(ws)}<div><h3>${ws.length} VViS-stationer</h3>
         ${[3,2,1,0].map(i=>`<p>${badge(i)} · ${ws.filter(w=>w.level===i).length}</p>`).join('')}
         <small>${all?'':'Urval efter närmaste väg i driftområdet. '}Punkterna visar lokala indikationer. Ingen träff betyder inte halkfritt. Kontrollera väglag och kameror.</small></div></section>
@@ -191,7 +264,8 @@
         <section><h3>Trafikhändelser och planerade arbeten · hela länet</h3>${lines(j.events,false)}</section>
         <small>Underlag från Trafikverket och SMHI. Kontrollera mättider. Rapporten är ett ögonblicksfoto.</small>`;
       const nr=++drawNr,fram=$('[data-fram]');
-      if(ws.length)fcAll(ws,fc=>{if(nr===drawNr&&fram.isConnected)fram.innerHTML=framHtml(ws,fc,now)});
+      const dyg=$('[data-dygn]');
+      if(ws.length)fcAll(ws,fc=>{if(nr!==drawNr||!fram.isConnected)return;fram.innerHTML=framHtml(ws,fc,now);dyg.innerHTML=dygnHtml(ws,fc,now)});
       if(ws.length){
         const place=$('[data-at]');
         place.onchange=()=>{const el=document.createElement('div');$('[data-forecast]').replaceChildren(el);forecast(ws[+place.value],el)};
@@ -220,5 +294,5 @@
     };
     load.click();
   }
-  g.BasWinter={open,risk,forecastRows,riskAhead,dewPoint,framHtml};
+  g.BasWinter={open,risk,forecastRows,riskAhead,dewPoint,framHtml,dygn,dygnHtml,phi};
 })(window);

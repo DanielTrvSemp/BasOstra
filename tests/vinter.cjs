@@ -77,3 +77,38 @@ html = framHtml([{ ...ws[0], name: '<img src=x onerror=alert(1)>' }], null, now)
 assert.doesNotMatch(html, /<img src=x/);
 
 console.log('OK: vinterrapport · läget nu och framåt (daggpunkt, fönster, regler, rutor)');
+
+// ---- Kommande 5 dygn ----
+{
+  const { dygn, dygnHtml, phi } = BasWinter;
+  assert.ok(Math.abs(phi(0) - 0.5) < 1e-6 && phi(3) > 0.998 && phi(-3) < 0.002);
+  // Timvis 48 tim, sedan var 3:e timme till 6 dygn. Dygn 2 (i morgon, svensk tid) får snö på kall väg.
+  const start = Date.parse('2026-12-25T11:00:00Z'), rows = [];
+  for (let h = 0; h < 144; h += h < 48 ? 1 : 3) rows.push({ time: new Date(start + h * 3600000).toISOString().replace('.000Z', 'Z'), h });
+  const mk = fn => ({ timeSeries: rows.map(r => ({ time: r.time, data: fn(r.h) })) });
+  const imorgon = h => h >= 14 && h < 36;   // 26 dec svensk tid ungefär
+  const j = mk(h => ({ air_temperature: imorgon(h) ? -4 : 3, relative_humidity: 80, probability_of_precipitation: imorgon(h) ? 90 : 5,
+    precipitation_amount_mean: imorgon(h) ? 0.5 : 0, precipitation_frozen_part: imorgon(h) ? 95 : -9, predominant_precipitation_type_at_surface: imorgon(h) ? 5 : 0 }));
+  const st = { id: 'a', name: 'Alfa', ll: [59.6, 13.5], t: 2, air: 3, time: new Date(start).toISOString() };
+  const m = dygn(st, j, start);
+  const d26 = m.get('2026-12-26'), d28 = m.get('2026-12-28');
+  assert.ok(d26.p > 0.8, 'snö på kall väg ger hög sannolikhet: ' + d26.p);
+  assert.ok(d28.p < 0.1, 'plusgrader och uppehåll ger låg sannolikhet: ' + d28.p);
+  assert.ok(d26.snoCm > 8 && d26.snoCm < 12, 'snö i cm: ' + d26.snoCm);   // 0,5 mm/h i ca 22 tim × 0,95
+  assert.equal(d26.typ, 'Snö');
+  // Osäkerheten växer: samma läge (luft −0,5, regn 60 %) ger mer utjämnad sannolikhet längre fram
+  const nära = mk(h => ({ air_temperature: -0.5, relative_humidity: 80, probability_of_precipitation: 60, precipitation_amount_mean: 0.3, predominant_precipitation_type_at_surface: 1, precipitation_frozen_part: 0 }));
+  const md = dygn({ ...st, t: -0.5, air: -0.5 }, nära, start);
+  const ps = [...md.values()].map(x => x.p);
+  assert.ok(ps[1] > ps[4], 'sannolikheten närmar sig 50 % med tiden: ' + ps.map(p => p.toFixed(2)));
+  // Rutorna: fem dygn, kontrolldag föreslås, inget som HTML från stationsnamn
+  const html = dygnHtml([{ ...st, name: '<b>x</b>' }], new Map([['a', j]]), start);
+  assert.match(html, /Kommande 5 dygn/);
+  assert.equal((html.match(/class="wx-dag"/g) || []).length, 5);
+  assert.match(html, /Förslag på kontrolldagar/);
+  assert.match(html, /I morgon/);
+  assert.match(html, /Snö ca 1\d cm|Snö ca \d cm/);
+  assert.doesNotMatch(html, /<b>x<\/b>/);
+  assert.match(dygnHtml([st], null, start), /Hämtar/);
+  console.log('OK: vinterrapport · kommande 5 dygn (sannolikhet, snö, kontrolldagar)');
+}
