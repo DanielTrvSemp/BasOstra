@@ -12,10 +12,10 @@
     const p=String(w.rain??'').toLowerCase().replace(/[\s_-]/g,''),t=w.t;
     if(/^freezing(rain|drizzle)$/.test(p))return [3,'Underkyld nederbörd'];
     if(!valid(t))return [0,'Vägyta saknas'];
-    const wet=['rain','drizzle','sleet','rainandsnow','mixed','rainandsnowmixed'].includes(p);
-    if(t<0&&wet)return [3,'Nederbörd på kall vägyta'];
-    if(t<0&&valid(w.dew)&&t<=w.dew)return [3,'Under fryspunkten och vid eller under daggpunkten'];
-    if(t<=1&&(wet||p==='snow'))return [2,'Nederbörd nära fryspunkten'];
+    const wet=['rain','drizzle','sleet','snow','rainandsnow','mixed','rainandsnowmixed'].includes(p);
+    if(t<=0&&wet)return [3,'Nederbörd på kall vägyta'];
+    if(t<0&&valid(w.dew)&&t<=w.dew)return [3,'Vägytan under 0 °C och vid daggpunkten: frost'];
+    if(t<=1&&wet)return [2,'Nederbörd nära fryspunkten'];
     if(t<=1&&valid(w.dew)&&t-w.dew<=1)return [2,'Nära frostutfällning'];
     if(!valid(w.dew)||!['no','none','snow'].includes(p)&&!wet)return [0,'Ofullständiga mätvärden'];
     return [1,'Inget av de kontrollerade villkoren uppfylls'];
@@ -121,7 +121,7 @@
     return `<h3>Läget nu och framåt</h3><div class="wx-fram">${kort}</div>
       ${lista.length?`<div class="wx-uppm"><b>Att uppmärksamma</b>${lista.slice(0,6).map(x=>`<div><i style="background:${colors[x.level]}"></i><span><b>${esc(x.w.name)}</b> · ${esc(x.text)}</span></div>`).join('')}${lista.length>6?`<small>och ${lista.length-6} till i tabellen nedan</small>`:''}</div>`:''}
       ${fel?`<small class="bp-bad">SMHI:s prognos saknas för ${fel} av ${ws.length} stationer.</small>`:''}
-      <small>Nu = senaste VViS-mätningen. +3 och +6 tim är en uppskattning för stationernas platser: SMHI:s prognos för luft och nederbörd, och vägytan räknad som mätt vägyta plus SMHI:s ändring i lufttemperatur. Trafikverket har ingen öppen prognos för vägytan. Saltning och friktion ingår inte.</small>`;
+      <small>Vad hög och förhöjd risk innebär står under Så bedöms halkrisken. +3 och +6 tim är beräknade, eftersom Trafikverket inte har någon öppen prognos för vägytan.</small>`;
   }
   // ---------- Kommande 5 dygn med sannolikhet (Claude, steg 1) ----------
   // Sannolikheten räknas per timme: P(vägyta ≤ 0 °C) från en normalfördelning runt den uppskattade vägytan,
@@ -186,10 +186,10 @@
         <div class="wx-dag-i"><span>${esc(neder)} · vägyta ca ${span(Math.min(...ests),Math.max(...ests))}</span><small>${hal?`${hal} av ${st.length} stationer över 50 %`:`Högst vid ${esc(max.w.name)}`}${p>=0.3?' · '+esc(max.d.orsak):''} · ${sak}</small><small class="wx-dag-t">${esc(tips)}</small></div></div>`,
         p,sno:snoR,namn:namn(k)};
     }).filter(Boolean);
-    const kontroll=rader.filter(r=>r.sno>=3||r.p>=0.6).sort((a,b)=>b.p-a.p).slice(0,3);
+    const kontroll=rader.filter(r=>r.sno>=3||r.p>=0.6).sort((a,b)=>b.p-a.p);
     return `<h3>Kommande 5 dygn</h3>${kontroll.length?`<div class="wx-uppm"><b>Förslag på kontrolldagar</b>${kontroll.map(r=>`<div><i style="background:${colors[r.p>=0.6?3:2]}"></i><span><b>${esc(r.namn)}</b> · ${r.sno>=3?`snö ca ${fmt(r.sno)} cm`:`halka ${pct(r.p)} %`}</span></div>`).join('')}</div>`:''}
       <div class="wx-dagar">${rader.map(r=>r.html).join('')}</div>
-      <small>Procenten är sannolikheten för halka någon gång under dygnet vid den station i urvalet där risken är störst. Den räknas från SMHI:s prognos för luft, fukt och nederbörd och den uppmätta vägytan, med en osäkerhet som växer för varje dygn. Snö räknas som 1 cm per mm vatten.</small>
+      <small>Procenten och kontrolldagarna förklaras under Så bedöms halkrisken.</small>
       <small>${kontrollText(verif,prog)}</small>`;
   }
   function kontrollText(verif,prog){
@@ -198,6 +198,25 @@
     if(!ok.length)return `BAS sparar sina prognoser sedan ${prog.sedan?esc(prog.sedan):'i dag'} och jämför dem med VViS. Säkerheten i procent visas när minst 20 stationsdygn per prognosdygn är kontrollerade.`;
     const fel=ok.find(v=>v.lead===1)||ok[0];
     return `Säkerhet = andelen stationsdygn där BAS bedömning (över eller under 50 %) stämde med VViS de senaste 14 dygnen: ${ok.map(v=>`${v.lead===0?'idag':v.lead===1?'i morgon':'dygn '+(v.lead+1)} ${v.traff} % (${v.n})`).join(', ')}. Lägsta vägytan har i snitt slagit fel med ${fmt(fel.fel)} °C ${fel.lead===1?'för i morgon':'för dygn '+(fel.lead+1)}.`;
+  }
+  // ---------- Så bedöms halkrisken (förklaring för läsaren) ----------
+  function forklaring(){
+    const niva=(i,rubrik,rader)=>`<div class="wx-niva" style="--wx:${colors[i]}"><b style="color:${colors[i]}">${rubrik}</b><ul>${rader.map(r=>`<li>${r}</li>`).join('')}</ul></div>`;
+    return `<h3>Så bedöms halkrisken</h3>
+      <p class="wx-forkl-ingress">BAS jämför vägytans temperatur med nederbörd och daggpunkt. Det räcker att ett av villkoren gäller.</p>
+      ${niva(3,'Hög risk',['Underkylt regn eller duggregn, vilken temperatur vägytan än har.','Regn, duggregn, snöblandat eller snö, och vägytan är 0 °C eller kallare.','Vägytan är under 0 °C och lika kall som daggpunkten eller kallare. Då bildas frost eller rimfrost på vägen.'])}
+      ${niva(2,'Förhöjd risk',['Nederbörd, och vägytan är mellan 0 och +1 °C.','Vägytan är högst +1 °C och högst 1 grad varmare än daggpunkten. Det är nära att frost bildas.'])}
+      ${niva(1,'Ingen träff',['Inget av villkoren ovan gäller. Det betyder inte att vägen är halkfri: is, snömodd och kvarliggande väta syns inte i mätningen.'])}
+      ${niva(0,'Okänt',['Mätningen är äldre än 30 minuter, eller vägyta eller daggpunkt saknas.'])}
+      <dl class="wx-ord">
+        <dt>Daggpunkt</dt><dd>Den temperatur där luftens fukt fälls ut. Är vägytan kallare än daggpunkten blir den fuktig, och under 0 °C blir fukten frost.</dd>
+        <dt>Nu</dt><dd>Senaste mätningen från Trafikverkets VViS-stationer, högst 30 minuter gammal.</dd>
+        <dt>+3 och +6 tim</dt><dd>Samma regler, men på en beräknad vägyta: mätt vägyta plus SMHI:s ändring i lufttemperatur, och SMHI:s prognos för nederbörd (minst 0,1 mm per timme) och fukt.</dd>
+        <dt>Procent per dygn</dt><dd>Sannolikheten att villkoren för hög risk inträffar någon gång under dygnet, vid den station där risken är störst. Från 60 % står det Trolig halka, 30–59 % Möjlig halka och under 30 % Liten risk. Osäkerheten i den beräknade vägytan räknas in: cirka ±1,5 °C de första timmarna och upp till ±4 °C dygn 5.</dd>
+        <dt>Säkerhet</dt><dd>Andelen dygn de senaste 14 dygnen där BAS bedömning (över eller under 50 %) stämde med vad VViS sedan mätte.</dd>
+        <dt>Kontrolldag</dt><dd>Ett dygn med trolig halka (minst 60 %) eller minst 3 cm snö. Snö räknas som 1 cm per mm nederbörd.</dd>
+      </dl>
+      <small>Saltning och vägens friktion ingår inte. Bedömningen är ett stöd för planering och ersätter inte kontroll på plats.</small>`;
   }
   function framStil(){
     if(document.getElementById('wx-fram-css'))return;
@@ -212,6 +231,10 @@
 .wx-kort dt{color:#5b6b78;font-size:11px;text-transform:uppercase;letter-spacing:.03em;margin-top:4px}
 .wx-kort dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .wx-vantar{opacity:.7;border-top-color:#c7d2da}
+.wx-forkl-ingress{margin:0 0 8px;font-size:14px}
+.wx-niva{border-left:5px solid var(--wx);background:#f7fafb;border-radius:10px;padding:8px 12px;margin:0 0 6px}
+.wx-niva b{font-size:15px}.wx-niva ul{margin:4px 0 0;padding-left:18px;font-size:14px}.wx-niva li{margin:2px 0}
+.wx-ord{margin:10px 0 6px;font-size:14px}.wx-ord dt{font-weight:700;margin-top:8px}.wx-ord dd{margin:2px 0 0}
 .wx-uppm{background:#f4f8f9;border-radius:12px;padding:10px 12px;margin:0 0 8px;font-size:14px}
 .wx-uppm>b{display:block;margin-bottom:6px}
 .wx-uppm div{display:flex;gap:8px;align-items:flex-start;padding:3px 0}
@@ -225,7 +248,7 @@
 .wx-dag-t{color:#123452!important;margin-top:2px}
 @media (min-width:700px){.wx-dag{grid-template-columns:150px 150px 1fr}.wx-dag-p{justify-content:flex-start}.wx-dag-i{grid-column:auto}}
 @media (max-width:360px){.wx-fram{grid-template-columns:1fr}}
-@media print{.wx-print .wx-dag{break-inside:avoid}.wx-print .wx-fram{grid-template-columns:repeat(3,1fr)}.wx-print .wx-kort,.wx-print .wx-uppm{break-inside:avoid}.wx-print .wx-kort-risk{font-size:14pt}}`;
+@media print{.wx-print .wx-niva,.wx-print .wx-ord dd{break-inside:avoid}.wx-print .wx-dag{break-inside:avoid}.wx-print .wx-fram{grid-template-columns:repeat(3,1fr)}.wx-print .wx-kort,.wx-print .wx-uppm{break-inside:avoid}.wx-print .wx-kort-risk{font-size:14pt}}`;
     document.head.append(st);
   }
   async function forecast(w,target){
@@ -261,13 +284,14 @@
       out.innerHTML=`<h2>${title} · vinterläge</h2><small>Hämtat ${time(j.at)} · svensk tid · Trafikverket · upp till 5 min cache</small>
         ${j.errors.length?`<p class="bp-bad">Underlag saknas från ${esc(j.errors.join(', '))}</p>`:''}
         <section data-fram>${framHtml(ws,null,now)}</section>
+        <section class="wx-forkl">${forklaring()}</section>
         <section data-dygn>${dygnHtml(ws,null,now,j.prognos)}</section>
         <section class="wx-grid">${overview(ws)}<div><h3>${ws.length} VViS-stationer</h3>
         ${[3,2,1,0].map(i=>`<p>${badge(i)} · ${ws.filter(w=>w.level===i).length}</p>`).join('')}
         <small>${all?'':'Urval efter närmaste väg i driftområdet. '}Punkterna visar lokala indikationer. Ingen träff betyder inte halkfritt. Kontrollera väglag och kameror.</small></div></section>
         <section><h3>Observationer · °C</h3>${ws.length?table(['Station','Mätt','Vägyta','Luft','Dagg','Nederbörd','Indikation'],ws.map(w=>[
           esc(w.id+' '+w.name),time(w.time),temp(w.t),temp(w.air),temp(w.dew),esc(({no:'Ingen',rain:'Regn',snow:'Snö',drizzle:'Duggregn',sleet:'Snöblandat',freezingRain:'Underkylt regn',freezingDrizzle:'Underkylt duggregn'})[w.rain]||w.rain||'–'),badge(w.level)+`<small>${esc(w.reason)}</small>`])):'Inga mätstationer i urvalet.'}
-        <small>BAS bedömer aktuell nederbörd, vägyta och daggpunkt enligt förenklade regler. Under 0 °C med regn eller vägyta vid eller under daggpunkten ger hög indikation, liksom rapporterat underkylt regn. Högst +1 °C med nederbörd eller högst en grad över daggpunkten ger förhöjd indikation. Efter 30 minuter visas okänt. Historisk väta, saltning och faktisk friktion ingår inte.</small></section>
+        <small>Nivåerna förklaras under Så bedöms halkrisken.</small></section>
         <section><h3>Kameror · ${cameras.length}</h3><div class="wx-photos">${cameras.map(w=>`<figure><figcaption>${esc(w.name)} · ${badge(w.level)}<small>Bildtid ${time(w.photoTime)} ${!(now-Date.parse(w.photoTime)<1800000)?'· kontrollera ålder':''}</small></figcaption><a target="_blank" rel="noopener noreferrer" href="${esc(w.photo)}"><img alt="Öppna kameran" referrerpolicy="no-referrer" src="${esc(w.photo)}"></a></figure>`).join('')}</div>${!cameras.length?'Inga kameror i urvalet.':''}</section>
         <section><h3>Tjälmätare · Värmlands län</h3><small>Uppmätt marktemperatur per djup. Ingen beräkning av tjälgräns.</small>
         ${nearby.map(f=>`<div class="wx-line"><b>${esc(f.name)}</b> · ${time(f.time)}<div class="wx-depth">${f.profile.filter(([z])=>Number.isFinite(z)).map(([z,v])=>`<span>${fmt(z)} cm<b style="color:${valid(v)&&v<0?'#0068a9':'#654520'}">${temp(v)}</b></span>`).join('')}</div></div>`).join('')||'Inga mätare med koordinater i länet.'}</section>
@@ -306,5 +330,5 @@
     };
     load.click();
   }
-  g.BasWinter={open,risk,forecastRows,riskAhead,dewPoint,framHtml,dygn,dygnHtml,phi,timmeSv};
+  g.BasWinter={open,risk,forecastRows,riskAhead,dewPoint,framHtml,dygn,dygnHtml,phi,timmeSv,forklaring};
 })(window);

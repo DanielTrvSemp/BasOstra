@@ -112,3 +112,17 @@ console.log('OK: vinterrapport · läget nu och framåt (daggpunkt, fönster, re
   assert.match(dygnHtml([st], null, start), /Hämtar/);
   console.log('OK: vinterrapport · kommande 5 dygn (sannolikhet, snö, kontrolldagar)');
 }
+
+// ---- Samma regler överallt, och förklaringen ----
+{
+  const now = Date.now(), w = { time: new Date(now).toISOString(), t: -0.5, dew: -3 };
+  const lv = p => BasWinter.risk({ ...w, ...p }, now)[0];
+  assert.equal(lv({ rain: 'snow' }), 3, 'snö på vägyta under 0 °C ger hög');
+  assert.equal(lv({ rain: 'snow', t: 0.5 }), 2, 'snö på vägyta 0–1 °C ger förhöjd');
+  assert.equal(lv({ rain: 'rain', t: 0 }), 3, 'regn vid exakt 0 °C ger hög');
+  assert.equal(lv({ rain: 'no', t: -0.5, dew: -0.4 }), 3, 'frost: vägyta under daggpunkten');
+  const f = BasWinter.forklaring();
+  for (const ord of ['Hög risk', 'Förhöjd risk', 'Ingen träff', 'Okänt', 'Daggpunkt', 'Procent per dygn', 'Kontrolldag', '0 °C eller kallare', 'Säkerhet'])
+    assert.ok(f.includes(ord), 'förklaringen saknar ' + ord);
+  console.log('OK: vinterrapport · samma halkregler i Nu och prognos, förklaringen finns');
+}
