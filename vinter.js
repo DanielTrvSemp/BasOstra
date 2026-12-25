@@ -37,13 +37,118 @@
     return (j.timeSeries||j.timeseries||[]).filter(r=>Date.parse(r.time)>=now&&Date.parse(r.time)<=now+86400000)
       .filter((_,i)=>i%3===0).map(r=>[time(r.time),temp(r.data?.air_temperature),valid(r.data?.wind_speed,0,100)?fmt(r.data.wind_speed,' m/s'):'–']);
   }
+  // ---------- Läget nu och framåt (Claude) ----------
+  // SMHI:s punktprognos för luft och nederbörd vid varje VViS-station. Vägytan framåt uppskattas som mätt vägyta
+  // plus SMHI:s ändring i lufttemperatur. Trafikverket har ingen öppen prognos för vägytan, så det är en uppskattning.
+  const SMHI_PARAM='air_temperature,wind_speed,relative_humidity,precipitation_amount_mean,precipitation_frozen_part,predominant_precipitation_type_at_surface';
+  const PTYP={1:'Regn',3:'Underkylt regn',5:'Snö',6:'Blötsnö',7:'Snöblandat regn',8:'Iskorn',9:'Kornsnö',10:'Hagel',11:'Duggregn',12:'Underkylt duggregn'};
+  const fcCache=new Map();
+  function fcFetch(w){
+    const [y,x]=w.ll, k=y.toFixed(2)+','+x.toFixed(2), hit=fcCache.get(k);
+    if(hit&&Date.now()-hit.at<1200000)return hit.p;
+    const p=fetch(`https://opendata-download-metfcst.smhi.se/api/category/snow1g/version/1/geotype/point/lon/${x.toFixed(5)}/lat/${y.toFixed(5)}/data.json?timeseries=27&parameters=${SMHI_PARAM}`,{signal:AbortSignal.timeout(14000)})
+      .then(r=>{if(!r.ok)throw Error('SMHI '+r.status);return r.json()});
+    fcCache.set(k,{at:Date.now(),p});
+    p.catch(()=>fcCache.delete(k));
+    return p;
+  }
+  async function fcAll(ws,onDone){
+    const res=new Map(),queue=[...ws];
+    const work=async()=>{while(queue.length){const w=queue.shift();try{res.set(w.id,await fcFetch(w))}catch{res.set(w.id,null)}}};
+    await Promise.all(Array.from({length:Math.min(6,ws.length)},work));
+    onDone(res);
+  }
+  const num=v=>Number.isFinite(v)&&v!==9999?v:null;
+  function dewPoint(t,rh){
+    if(num(t)==null||!(rh>0&&rh<=100))return null;
+    const a=17.62,b=243.12,g2=Math.log(rh/100)+a*t/(b+t);
+    return b*g2/(a-g2);
+  }
+  // Högsta indikation för en station i tidsfönstret (from, to] enligt samma regler som för mätningen nu
+  function riskAhead(w,j,from,to){
+    const rows=(j?.timeSeries||j?.timeseries||[]).filter(r=>{const t=Date.parse(r.time);return t>from&&t<=to});
+    if(!rows.length)return {level:0,reason:'Prognos saknas',est:null,typ:null};
+    const surf=num(w.t)!=null&&valid(w.t)&&num(w.air)!=null&&valid(w.air);
+    let best={level:-1},estMin=null,estMax=null,typ=null,mm=0;
+    for(const r of rows){
+      const d=r.data||{},air=num(d.air_temperature);
+      if(air==null)continue;
+      const est=Math.max(-40,Math.min(40,surf?w.t+(air-w.air):air)),dew=dewPoint(air,num(d.relative_humidity));
+      estMin=estMin==null?est:Math.min(estMin,est);estMax=estMax==null?est:Math.max(estMax,est);
+      const code=num(d.predominant_precipitation_type_at_surface),p=num(d.precipitation_amount_mean)||0,wet=p>=0.1&&code!==0;
+      if(wet){mm+=p;if(!typ||code===3||code===12)typ=PTYP[code]||'Nederbörd'}
+      let x;
+      if(wet&&(code===3||code===12))x=[3,'Underkyld nederbörd väntas'];
+      else if(wet&&est<=0)x=[3,'Nederbörd på kall vägyta'];
+      else if(dew!=null&&est<0&&est<=dew)x=[3,'Frost på vägytan möjlig'];
+      else if(wet&&est<=1)x=[2,'Nederbörd nära fryspunkten'];
+      else if(dew!=null&&est<=1&&est-dew<=1)x=[2,'Nära frostutfällning'];
+      else x=[1,'Inget av villkoren väntas'];
+      if(x[0]>best.level)best={level:x[0],reason:x[1],time:r.time};
+    }
+    if(best.level<0)return {level:0,reason:'Prognos saknas',est:null,typ:null};
+    return {...best,est:[estMin,estMax],typ,mm,basis:surf?'vägyta':'luft'};
+  }
+  const span=(a,b)=>a==null?'–':Math.abs(a-b)<0.05?temp(a):`${temp(a)} till ${temp(b)}`;
+  function framKort(rubrik,tid,poster,nu){
+    const ok=poster.filter(x=>x.level>0),max=ok.reduce((m,x)=>Math.max(m,x.level),0);
+    const c=[3,2,1].map(i=>ok.filter(x=>x.level===i).length);
+    const ests=ok.flatMap(x=>x.est||[]).filter(v=>v!=null);
+    const blot=poster.filter(x=>x.typ),typer=[...new Set(blot.map(x=>x.typ))];
+    const head=!ok.length?'Okänt':c[0]?`${c[0]} hög`:c[1]?`${c[1]} förhöjd`:'Ingen träff';
+    const sub=!ok.length?(nu?'Inga färska mätningar':'Prognos saknas'):[c[0]&&c[1]?`${c[1]} förhöjd`:'',`${c[2]} utan träff`].filter(Boolean).join(' · ');
+    const neder=!ok.length?'–':blot.length?`${typer.slice(0,2).join(', ').replace(/^./,m=>m.toUpperCase())} vid ${blot.length} st`:'Ingen';
+    return `<div class="wx-kort" style="--wx:${colors[max]}"><div class="wx-kort-h"><b>${rubrik}</b><small>${tid}</small></div>
+      <div class="wx-kort-risk" style="color:${colors[max]}">${head}</div><small class="wx-kort-sub">${sub}</small>
+      <dl><dt>${nu?'Vägyta':'Vägyta ca'}</dt><dd>${ests.length?span(Math.min(...ests),Math.max(...ests)):'–'}</dd><dt>Nederbörd</dt><dd>${esc(neder)}</dd></dl></div>`;
+  }
+  function framHtml(ws,fc,now){
+    const nu=ws.map(w=>({level:w.level,reason:w.reason,est:valid(w.t)?[w.t,w.t]:null,typ:w.level>0&&!['no','none',''].includes(String(w.rain??'').toLowerCase())&&w.rain?(({rain:'Regn',snow:'Snö',drizzle:'Duggregn',sleet:'Snöblandat',freezingRain:'Underkylt regn',freezingDrizzle:'Underkylt duggregn'})[w.rain]||'Nederbörd'):null}));
+    const hh=t=>new Date(t).toLocaleTimeString('sv-SE',{timeZone:'Europe/Stockholm',hour:'2-digit',minute:'2-digit'});
+    const step=[[now,now+3*3600000],[now+3*3600000,now+6*3600000]];
+    const ahead=fc?step.map(([a,b])=>ws.map(w=>riskAhead(w,fc.get(w.id),a,b))):null;
+    const kort=framKort('Nu',`kl. ${hh(now)}`,nu,true)+(ahead?framKort('+3 tim',`till ${hh(step[0][1])}`,ahead[0])+framKort('+6 tim',`till ${hh(step[1][1])}`,ahead[1]):
+      [['+3 tim',step[0][1]],['+6 tim',step[1][1]]].map(([r,t])=>`<div class="wx-kort wx-vantar"><div class="wx-kort-h"><b>${r}</b><small>till ${hh(t)}</small></div><small>Hämtar SMHI:s prognos …</small></div>`).join(''));
+    // Att uppmärksamma: stationer med hög eller förhöjd indikation nu eller framåt
+    const lista=[];
+    ws.forEach((w,i)=>{
+      const steg=[[w.level,w.reason,'nu']].concat(ahead?ahead.map((a,k)=>[a[i].level,a[i].reason,k?'om 3–6 tim':'närmaste 3 tim']):[]);
+      const top=steg.filter(x=>x[0]>=2).sort((a,b)=>b[0]-a[0])[0];
+      if(top)lista.push({w,level:top[0],text:`${labels[top[0]]} ${top[2]} · ${top[1].replace(/^./,m=>m.toLowerCase())}`,forst:steg.indexOf(top)});
+    });
+    lista.sort((a,b)=>b.level-a.level||a.forst-b.forst||String(a.w.name).localeCompare(String(b.w.name),'sv'));
+    const fel=fc&&ws.filter(w=>!fc.get(w.id)).length;
+    return `<h3>Läget nu och framåt</h3><div class="wx-fram">${kort}</div>
+      ${lista.length?`<div class="wx-uppm"><b>Att uppmärksamma</b>${lista.slice(0,6).map(x=>`<div><i style="background:${colors[x.level]}"></i><span><b>${esc(x.w.name)}</b> · ${esc(x.text)}</span></div>`).join('')}${lista.length>6?`<small>och ${lista.length-6} till i tabellen nedan</small>`:''}</div>`:''}
+      ${fel?`<small class="bp-bad">SMHI:s prognos saknas för ${fel} av ${ws.length} stationer.</small>`:''}
+      <small>Nu = senaste VViS-mätningen. +3 och +6 tim är en uppskattning för stationernas platser: SMHI:s prognos för luft och nederbörd, och vägytan räknad som mätt vägyta plus SMHI:s ändring i lufttemperatur. Trafikverket har ingen öppen prognos för vägytan. Saltning och friktion ingår inte.</small>`;
+  }
+  function framStil(){
+    if(document.getElementById('wx-fram-css'))return;
+    const st=document.createElement('style');st.id='wx-fram-css';
+    st.textContent=`.wx-fram{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 10px}
+.wx-kort{border:1px solid #dfe7ea;border-top:5px solid var(--wx,#647483);border-radius:12px;padding:9px 10px;background:#fff;min-width:0}
+.wx-kort-h{display:flex;flex-direction:column;gap:1px;text-transform:uppercase;font-size:12px;letter-spacing:.03em}
+.wx-kort-h small{text-transform:none;letter-spacing:0;color:#5b6b78}
+.wx-kort-risk{font-size:19px;font-weight:700;margin:6px 0 0;line-height:1.15}
+.wx-kort-sub{display:block;color:#5b6b78;font-size:12px;min-height:15px}
+.wx-kort dl{margin:8px 0 0;display:grid;grid-template-columns:1fr;gap:1px;font-size:13px}
+.wx-kort dt{color:#5b6b78;font-size:11px;text-transform:uppercase;letter-spacing:.03em;margin-top:4px}
+.wx-kort dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.wx-vantar{opacity:.7;border-top-color:#c7d2da}
+.wx-uppm{background:#f4f8f9;border-radius:12px;padding:10px 12px;margin:0 0 8px;font-size:14px}
+.wx-uppm>b{display:block;margin-bottom:6px}
+.wx-uppm div{display:flex;gap:8px;align-items:flex-start;padding:3px 0}
+.wx-uppm i{flex:none;width:10px;height:10px;border-radius:50%;margin-top:5px}
+@media (max-width:360px){.wx-fram{grid-template-columns:1fr}}
+@media print{.wx-print .wx-fram{grid-template-columns:repeat(3,1fr)}.wx-print .wx-kort,.wx-print .wx-uppm{break-inside:avoid}.wx-print .wx-kort-risk{font-size:14pt}}`;
+    document.head.append(st);
+  }
   async function forecast(w,target){
     if(!w)return;
     target.textContent='Hämtar SMHI:s luftprognos …';
-    const [y,x]=w.ll;
     try{
-      const response=await fetch(`https://opendata-download-metfcst.smhi.se/api/category/snow1g/version/1/geotype/point/lon/${x.toFixed(5)}/lat/${y.toFixed(5)}/data.json`,{signal:AbortSignal.timeout(14000)});
-      const j=await response.json(),rows=forecastRows(j,Date.now());
+      const j=await fcFetch(w),rows=forecastRows(j,Date.now());
       if(!rows.length||rows.every(r=>r[1]==='–'))throw Error();
       target.innerHTML=`<small>SMHI · prognos vid ${esc(w.name)} · referenstid ${time(j.referenceTime)}. Avser luft, inte vägyta.</small>`+table(['Tid','Luft','Vind'],rows);
     }catch{target.textContent='SMHI:s punktprognos kunde inte hämtas.'}
@@ -56,7 +161,8 @@
     d.classList.add('bp-dialog','wx-dialog');
     const $=s=>d.querySelector(s),select=$('select'),out=$('article'),status=$('[role=status]'),print=$('[data-print]');
     select.value=area||'alla';
-    let j;
+    let j,drawNr=0;
+    framStil();
     function draw(){
       if(!j)return;
       const area=select.value,all=area==='alla',now=Date.now();
@@ -70,6 +176,7 @@
       const lines=(items,road)=>items.map(x=>`<div class="wx-line"><b>${esc(arr(x.road))} ${esc(x.name)}</b> · ${esc(arr(x.text))} ${esc(arr(x.info))}<small>${road?'Uppdaterad':'Start'} ${time(x.time)}${x.end?' · slut '+time(x.end):''}</small></div>`).join('')||'<p>Inga uppgifter i svaret.</p>';
       out.innerHTML=`<h2>${title} · vinterläge</h2><small>Hämtat ${time(j.at)} · svensk tid · Trafikverket · upp till 5 min cache</small>
         ${j.errors.length?`<p class="bp-bad">Underlag saknas från ${esc(j.errors.join(', '))}</p>`:''}
+        <section data-fram>${framHtml(ws,null,now)}</section>
         <section class="wx-grid">${overview(ws)}<div><h3>${ws.length} VViS-stationer</h3>
         ${[3,2,1,0].map(i=>`<p>${badge(i)} · ${ws.filter(w=>w.level===i).length}</p>`).join('')}
         <small>${all?'':'Urval efter närmaste väg i driftområdet. '}Punkterna visar lokala indikationer. Ingen träff betyder inte halkfritt. Kontrollera väglag och kameror.</small></div></section>
@@ -83,6 +190,8 @@
         <section><h3>Rapporterat väglag · hela länet</h3>${lines(j.roads,true)}</section>
         <section><h3>Trafikhändelser och planerade arbeten · hela länet</h3>${lines(j.events,false)}</section>
         <small>Underlag från Trafikverket och SMHI. Kontrollera mättider. Rapporten är ett ögonblicksfoto.</small>`;
+      const nr=++drawNr,fram=$('[data-fram]');
+      if(ws.length)fcAll(ws,fc=>{if(nr===drawNr&&fram.isConnected)fram.innerHTML=framHtml(ws,fc,now)});
       if(ws.length){
         const place=$('[data-at]');
         place.onchange=()=>{const el=document.createElement('div');$('[data-forecast]').replaceChildren(el);forecast(ws[+place.value],el)};
@@ -111,5 +220,5 @@
     };
     load.click();
   }
-  g.BasWinter={open,risk,forecastRows};
+  g.BasWinter={open,risk,forecastRows,riskAhead,dewPoint,framHtml};
 })(window);
