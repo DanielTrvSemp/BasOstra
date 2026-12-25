@@ -97,7 +97,7 @@
     const blot=poster.filter(x=>x.typ),typer=[...new Set(blot.map(x=>x.typ))];
     const head=!ok.length?'Okänt':c[0]?`${c[0]} hög`:c[1]?`${c[1]} förhöjd`:'Ingen träff';
     const sub=!ok.length?(nu?'Inga färska mätningar':'Prognos saknas'):[c[0]&&c[1]?`${c[1]} förhöjd`:'',`${c[2]} utan träff`].filter(Boolean).join(' · ');
-    const neder=!ok.length?'–':blot.length?`${typer.slice(0,2).join(', ').replace(/^./,m=>m.toUpperCase())} vid ${blot.length} st`:'Ingen';
+    const neder=!ok.length?'–':blot.length?`${typer.slice(0,2).map((x,i)=>i?x.toLowerCase():x).join(', ')} vid ${blot.length} st`:'Ingen';
     return `<div class="wx-kort" style="--wx:${colors[max]}"><div class="wx-kort-h"><b>${rubrik}</b><small>${tid}</small></div>
       <div class="wx-kort-risk" style="color:${colors[max]}">${head}</div><small class="wx-kort-sub">${sub}</small>
       <dl><dt>${nu?'Vägyta':'Vägyta ca'}</dt><dd>${ests.length?span(Math.min(...ests),Math.max(...ests)):'–'}</dd><dt>Nederbörd</dt><dd>${esc(neder)}</dd></dl></div>`;
@@ -266,7 +266,7 @@
         ${[3,2,1,0].map(i=>`<p>${badge(i)} · ${ws.filter(w=>w.level===i).length}</p>`).join('')}
         <small>${all?'':'Urval efter närmaste väg i driftområdet. '}Punkterna visar lokala indikationer. Ingen träff betyder inte halkfritt. Kontrollera väglag och kameror.</small></div></section>
         <section><h3>Observationer · °C</h3>${ws.length?table(['Station','Mätt','Vägyta','Luft','Dagg','Nederbörd','Indikation'],ws.map(w=>[
-          esc(w.id+' '+w.name),time(w.time),temp(w.t),temp(w.air),temp(w.dew),esc(({no:'Ingen',rain:'Regn',snow:'Snö',drizzle:'Duggregn',sleet:'Snöblandat',freezingRain:'Underkylt regn'})[w.rain]||w.rain||'–'),badge(w.level)+`<small>${esc(w.reason)}</small>`])):'Inga mätstationer i urvalet.'}
+          esc(w.id+' '+w.name),time(w.time),temp(w.t),temp(w.air),temp(w.dew),esc(({no:'Ingen',rain:'Regn',snow:'Snö',drizzle:'Duggregn',sleet:'Snöblandat',freezingRain:'Underkylt regn',freezingDrizzle:'Underkylt duggregn'})[w.rain]||w.rain||'–'),badge(w.level)+`<small>${esc(w.reason)}</small>`])):'Inga mätstationer i urvalet.'}
         <small>BAS bedömer aktuell nederbörd, vägyta och daggpunkt enligt förenklade regler. Under 0 °C med regn eller vägyta vid eller under daggpunkten ger hög indikation, liksom rapporterat underkylt regn. Högst +1 °C med nederbörd eller högst en grad över daggpunkten ger förhöjd indikation. Efter 30 minuter visas okänt. Historisk väta, saltning och faktisk friktion ingår inte.</small></section>
         <section><h3>Kameror · ${cameras.length}</h3><div class="wx-photos">${cameras.map(w=>`<figure><figcaption>${esc(w.name)} · ${badge(w.level)}<small>Bildtid ${time(w.photoTime)} ${!(now-Date.parse(w.photoTime)<1800000)?'· kontrollera ålder':''}</small></figcaption><a target="_blank" rel="noopener noreferrer" href="${esc(w.photo)}"><img alt="Öppna kameran" referrerpolicy="no-referrer" src="${esc(w.photo)}"></a></figure>`).join('')}</div>${!cameras.length?'Inga kameror i urvalet.':''}</section>
         <section><h3>Tjälmätare · Värmlands län</h3><small>Uppmätt marktemperatur per djup. Ingen beräkning av tjälgräns.</small>
