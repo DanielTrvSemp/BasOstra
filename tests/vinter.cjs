@@ -62,7 +62,7 @@ assert.equal(riskAhead(w, { timeSeries: [] }, now, now + 3 * 3600000).reason, 'P
 const ws = [{ ...w, level: 3, reason: 'Underkyld nederbörd', rain: 'freezingRain' }, { ...w, id: '2', name: 'Två', level: 1, reason: 'Inget' }];
 let html = framHtml(ws, null, now);
 assert.match(html, /Läget nu och framåt/);
-assert.match(html, /1 hög/);
+assert.match(html, /Hög risk/); assert.match(html, /Stationer: 1 hög · 1 utan träff \(av 2\)/);
 assert.match(html, /Hämtar SMHI/);
 assert.match(html, /Att uppmärksamma/);
 assert.match(html, /Underkylt regn vid 1 st/);

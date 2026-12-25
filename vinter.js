@@ -95,8 +95,10 @@
     const c=[3,2,1].map(i=>ok.filter(x=>x.level===i).length);
     const ests=ok.flatMap(x=>x.est||[]).filter(v=>v!=null);
     const blot=poster.filter(x=>x.typ),typer=[...new Set(blot.map(x=>x.typ))];
-    const head=!ok.length?'Okänt':c[0]?`${c[0]} hög`:c[1]?`${c[1]} förhöjd`:'Ingen träff';
-    const sub=!ok.length?(nu?'Inga färska mätningar':'Prognos saknas'):[c[0]&&c[1]?`${c[1]} förhöjd`:'',`${c[2]} utan träff`].filter(Boolean).join(' · ');
+    // Rubriken är högsta nivån. Siffrorna under är antal stationer per nivå, ingen skala.
+    const head=!ok.length?'Okänt':['','Ingen träff','Förhöjd risk','Hög risk'][max];
+    const okand=poster.length-ok.length;
+    const sub=!ok.length?(nu?'Inga färska mätningar':'Prognos saknas'):`Stationer: ${[c[0]?`${c[0]} hög`:'',c[1]?`${c[1]} förhöjd`:'',c[2]?`${c[2]} utan träff`:'',okand?`${okand} okänt`:''].filter(Boolean).join(' · ')} (av ${poster.length})`;
     const neder=!ok.length?'–':blot.length?`${typer.slice(0,2).map((x,i)=>i?x.toLowerCase():x).join(', ')} vid ${blot.length} st`:'Ingen';
     return `<div class="wx-kort" style="--wx:${colors[max]}"><div class="wx-kort-h"><b>${rubrik}</b><small>${tid}</small></div>
       <div class="wx-kort-risk" style="color:${colors[max]}">${head}</div><small class="wx-kort-sub">${sub}</small>
@@ -209,6 +211,7 @@
       ${niva(1,'Ingen träff',['Inget av villkoren ovan gäller. Det betyder inte att vägen är halkfri: is, snömodd och kvarliggande väta syns inte i mätningen.'])}
       ${niva(0,'Okänt',['Mätningen är äldre än 30 minuter, eller vägyta eller daggpunkt saknas.'])}
       <dl class="wx-ord">
+        <dt>Siffrorna i rutorna</dt><dd>Rubriken i rutorna Nu, +3 och +6 tim är den högsta nivån någon station har. Siffrorna under är hur många av driftområdets stationer som har varje nivå, till exempel 8 hög och 2 förhöjd av 10. Det är ingen skala.</dd>
         <dt>Daggpunkt</dt><dd>Den temperatur där luftens fukt fälls ut. Är vägytan kallare än daggpunkten blir den fuktig, och under 0 °C blir fukten frost.</dd>
         <dt>Nu</dt><dd>Senaste mätningen från Trafikverkets VViS-stationer, högst 30 minuter gammal.</dd>
         <dt>+3 och +6 tim</dt><dd>Samma regler, men på en beräknad vägyta: mätt vägyta plus SMHI:s ändring i lufttemperatur, och SMHI:s prognos för nederbörd (minst 0,1 mm per timme) och fukt.</dd>
