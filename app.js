@@ -795,6 +795,8 @@
       + PRIO.map(x => `<span class="lg-item"><i class="lg-prick lg-ring" style="border-color:${x.f}"></i>${x.n}</span>`).join('');
   }
   let invPts = [], invKorning = 0, invKartVal = null;
+  map.createPane('invWorkLines').style.zIndex = 425;
+  const invKartLinjerRenderer = L.svg({ pane: 'invWorkLines', padding: 0.5 });
   const invKartLinjer = new Map();
   const invLinjekant = { color: '#fff', weight: 11, opacity: 0.95, lineCap: 'round', interactive: false };
   const invLinjekantVald = { color: '#ffc145', weight: 16, opacity: 1 };
@@ -1106,9 +1108,9 @@
         for (const [j, seg] of partSegments.entries()) {
           const side = drawnSides[j], key = JSON.stringify([id, workKey, side]);
           const color = invArbFarg(part.type);
-          const edge = L.polyline(seg, { ...invLinjekant, ...(invKartVal?.key === key ? invLinjekantVald : {}) }).addTo(invLayer);
+          const edge = L.polyline(seg, { renderer: invKartLinjerRenderer, ...invLinjekant, ...(invKartVal?.key === key ? invLinjekantVald : {}) }).addTo(invLayer);
           invKartLinjer.set(key, edge);
-          bindInventory(L.polyline(seg, { color, weight: 7, lineCap: 'round', bubblingMouseEvents: false }).addTo(invLayer), { key, id, work: part, workKey, side });
+          bindInventory(L.polyline(seg, { renderer: invKartLinjerRenderer, color, weight: 7, lineCap: 'round', bubblingMouseEvents: false }).addTo(invLayer), { key, id, work: part, workKey, side });
         }
         if (partSegments.length) invAddWorkLabel(map, invLayer, partSegments[0], part.type);
       }
