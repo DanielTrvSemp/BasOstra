@@ -287,6 +287,9 @@ for (const [dk, p, est, sno, , mm] of server) {
 const html = BasWinter.dygnHtml([w], new Map([['1701', j]]), SIMNU, { ...sam, verif: v.map(x => ({ ...x, n: 40 })) });
 assert.match(html, /Säkerhet \d+ %/);
 assert.match(BasWinter.dygnHtml([w], new Map([['1701', j]]), SIMNU, null), /när Vinter\.gs är installerad/);
+const forecast = new Map([['1701', j]]);
+assert.match(BasWinter.dygnHtml([w], forecast, SIMNU, { ...sam, sedan: null, dygn: 0, at: null, verif: [] }), /Sparad prognoshistorik saknas/);
+assert.match(BasWinter.dygnHtml([w], forecast, SIMNU, { ...sam, sedan: '2026-12-20', verif: [] }), /har sparade prognoser sedan 2026-12-20/);
 // 13. Avinstallera tar bort båda triggrarna
 kor('vinterAvinstallera()');
 assert.equal(triggers.length, 0);
