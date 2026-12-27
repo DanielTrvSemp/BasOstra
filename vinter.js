@@ -220,7 +220,8 @@
   function kontrollText(verif,prog){
     const ok=verif.filter(v=>v.n>=20&&v.traff!=null);
     if(!prog)return 'Säkerhet i procent visas när Vinter.gs är installerad och har jämfört BAS prognoser med VViS i några dygn.';
-    if(!ok.length)return `BAS sparar sina prognoser sedan ${prog.sedan?esc(prog.sedan):'i dag'} och jämför dem med VViS. Säkerheten i procent visas när minst 20 stationsdygn per prognosdygn är kontrollerade.`;
+    if(!ok.length&&!prog.sedan)return 'Sparad prognoshistorik saknas. Träffsäkerhet i procent visas när minst 20 stationsdygn per prognosdygn har jämförts med VViS.';
+    if(!ok.length)return `BAS har sparade prognoser sedan ${esc(prog.sedan)}. Träffsäkerhet i procent visas när minst 20 stationsdygn per prognosdygn har jämförts med VViS.`;
     const fel=ok.find(v=>v.lead===1)||ok[0];
     return `Säkerhet = andelen stationsdygn där BAS bedömning (över eller under 50 %) stämde med VViS de senaste 14 dygnen: ${ok.map(v=>`${v.lead===0?'idag':v.lead===1?'i morgon':'dygn '+(v.lead+1)} ${v.traff} % (${v.n})`).join(', ')}. Lägsta vägytan har i snitt slagit fel med ${fmt(fel.fel)} °C ${fel.lead===1?'för i morgon':'för dygn '+(fel.lead+1)}.`;
   }
@@ -328,10 +329,10 @@
   }
   function nattHtml(ws,natt,now,inst){
     const kl=inst?.natt||[18,7],p2=n=>String(n).padStart(2,'0');
-    const head=kapitel(2,'Natten',`Kl. ${p2(kl[0])}–${p2(kl[1])}${natt?.pagar?', pågår':''}: hur det har varit, timme för timme.`,[['matt','VViS, sparat varje timme av BAS'],['matt','SMHI:s radar']]);
-    if(!natt)return head+'<p class="wx-lead">Natten visas när Vinter.gs version 3 är installerad. Den sparar mätningarna varje timme.</p>';
+    const head=kapitel(2,'Natten',`Kl. ${p2(kl[0])}–${p2(kl[1])}${natt?.pagar?', pågår':''}: hur det har varit, timme för timme.`,[['matt','VViS, timmätningar'],['matt','SMHI:s radar']]);
+    if(!natt)return head+'<p class="wx-lead">Nattens mätningar kräver Vinter.gs version 3 eller senare och aktiv timinsamling.</p>';
     const ns=nattSamman(natt,ws),rader=ws.filter(w=>natt.st?.[w.id]);
-    if(!rader.length)return head+'<p class="wx-lead">Inga sparade mätningar för natten ännu. Vinter.gs sparar varje timme från installationen.</p>';
+    if(!rader.length)return head+'<p class="wx-lead">Inga sparade mätningar för natten. BAS sparar en mätning per timme när timinsamlingen är aktiv.</p>';
     const fran=Date.parse(natt.fran),idx=h=>natt.h.indexOf(h),tider=[['22','kl. 22'],['01','kl. 01'],['04','kl. 04']].filter(([h])=>idx(h)>=0);
     const grid=`<div class="wx-natt" style="--n:${natt.h.length}"><span></span>${natt.h.map((h,i)=>`<span class="wx-natt-h">${i%2?'':h}</span>`).join('')}
       ${rader.map(w=>`<span class="wx-natt-namn">${esc(w.name)}</span>${natt.st[w.id].map((v,i)=>{const n=nivaTimme(v);return `<i style="background:${v?colors[n]:'#e8edf0'}" title="${esc(w.name)} kl. ${natt.h[i]} · ${v?labels[n]+' risk · vägyta '+temp(v[0])+(v[2]?' · '+NTYP[v[2]]:''):'mätning saknas'}">${v&&v[2]?'<b></b>':''}</i>`}).join('')}`).join('')}
@@ -350,7 +351,7 @@
     const bild=(src,tid,txt,lank)=>src?`<div><a target="_blank" rel="noopener noreferrer" href="${esc(lank||src)}"><img alt="${esc(txt)}" referrerpolicy="no-referrer" src="${esc(src)}"></a><small>${esc(txt)} · ${time(tid)}</small></div>`:`<div class="wx-ingen"><span>${esc(txt)}: ingen bild</span></div>`;
     return `<h4 class="wx-h4">Kamerabilder natt och nu</h4><div class="wx-par">${par.map(w=>{const b=bilder?.[w.id];
       return `<figure><figcaption><b>${esc(w.name)}</b> · <b style="color:${colors[w.level]}">${labels[w.level]}</b></figcaption><div class="wx-par-b">${bild(b&&/^data:image\/jpeg;base64,/.test(b.src)?b.src:null,b?.tid,'Natten')}${bild(w.photo,w.photoTime,'Nu',w.photo)}</div></figure>`}).join('')}</div>
-      ${harNatt?'<small>Jämför bilderna: är vägen plogad och sandad/saltad sedan natten?</small>':`<small>${inst?`Nattbilden sparas kl. ${String(inst.bildKl).padStart(2,'0')} för ${esc((inst.bildDo||['Östra']).join(', '))}. Den syns från första natten efter installationen.`:'Nattbilden visas när Vinter.gs version 3 är installerad.'}</small>`}`;
+      ${harNatt?'<small>Jämför bilderna: är vägen plogad och sandad/saltad sedan natten?</small>':`<small>${inst?`Ingen sparad nattbild. När timinsamlingen är aktiv sparas bilden från kl. ${String(inst.bildKl).padStart(2,'0')} för ${esc((inst.bildDo||['Östra']).join(', '))}.`:'Nattbilder kräver Vinter.gs version 3 eller senare och aktiv timinsamling.'}</small>`}`;
   }
   // ---------- SMHI:s varningar och oväder med namn (samma tolkning som Vinter.gs) ----------
   function varnLas(lista){
@@ -641,7 +642,7 @@
       <p class="wx-forkl-ingress">Varje kapitel har en etikett som talar om vad siffrorna bygger på: ${tillit('matt')} kommer direkt från en givare, ${tillit('rapp')} är inrapporterat av Trafikverket, ${tillit('myndighet')} är SMHI:s egen bedömning, ${tillit('modell')} är SMHI:s prognosmodell, ${tillit('berakn')} är räknat av BAS ur mätningar och prognos, och ${tillit('grov')} är en enkel tumregel.</p>
       ${del(1,'Underlaget',tab(['Uppgift','Källa','Hur ofta','Används i'],[
         ['Vägyta, luft, daggpunkt, nederbördstyp','Trafikverket, VViS-stationer (öppna API:t)','Flera gånger i timmen. Äldre än 30 min räknas som okänt.','2, 3, 6'],
-        ['Kamerabilder','Trafikverkets väglagskameror','Senaste bilden. Nattbilden sparas av BAS kl. 04.','3'],
+        ['Kamerabilder','Trafikverkets väglagskameror','Senaste bilden. När timinsamlingen är aktiv sparar BAS också nattbilder.','3'],
         ['Väglag och trafikhändelser','Trafikverket','Löpande','5'],
         ['Punktprognos vid varje station','SMHI:s prognosmodell (öppna data)','Flera gånger per dygn. Timvis till ca 55 tim, sedan 3 och 6 tim.','3, 4'],
         ['Prognoskartan','SMHI:s prognosmodell, hela kartfält, var 15:e punkt (ca 36 km mellan punkterna)','Som punktprognosen. Bilder var 6:e timme i 5 dygn.','4'],
@@ -654,7 +655,7 @@
         niva(0,'Okänt',['Mätningen är äldre än 30 minuter, eller vägyta eller daggpunkt saknas.'])+
         `<dl class="wx-ord"><dt>Daggpunkt</dt><dd>Den temperatur där luftens fukt fälls ut. Är vägytan kallare än daggpunkten blir den fuktig, och under 0 °C blir fukten frost.</dd>
         <dt>Siffrorna i rutorna</dt><dd>Varje station bedöms för sig. Rubriken är den högsta nivån någon station har, och under står hur många stationer som har den nivån. ”Hög risk, 8 av 10 stationer” betyder att 8 stationer uppfyller villkoren för hög risk. Det är inget medelvärde och ingen skala.</dd></dl>`)}
-      ${del(3,'Natten',`<p>Vinter.gs hämtar VViS en gång i timmen och sparar den senaste mätningen från varje station. En ruta är alltså ett ögonblicksvärde den timmen, inte ett medelvärde. Grå ruta betyder att mätningen saknas. Radarbilderna visar var det föll nederbörd vid just den tiden. Radarn skiljer inte på snö och regn och kan missa lätt snöfall långt från radarn. Nattbilden från kameran sparas kl. 04 och raderas efter 3 dygn.</p>`)}
+      ${del(3,'Natten',`<p>När timinsamlingen är aktiv hämtar BAS VViS en gång i timmen och sparar den senaste mätningen från varje station. En ruta är alltså ett ögonblicksvärde den timmen, inte ett medelvärde. Grå ruta betyder att mätningen saknas. Radarbilderna visar var det föll nederbörd vid just den tiden. Radarn skiljer inte på snö och regn och kan missa lätt snöfall långt från radarn. Sparade nattbilder raderas efter 3 dygn.</p>`)}
       ${del(4,'+3 och +6 timmar',`<p>Trafikverket har ingen öppen prognos för vägytan, så BAS räknar fram den:</p>${f('vägyta(t) ≈ vägyta nu + (SMHI:s luft vid t − luft nu)')}
         <p>Daggpunkten räknas ur SMHI:s lufttemperatur och relativa fuktighet (Magnus formel). Nederbörd räknas när SMHI ger minst 0,1 mm under tidssteget. Saknar stationen vägyta används luftens temperatur. Rubriken i rutan är högsta nivån under hela fönstret (0–3 eller 3–6 timmar framåt).</p>`)}
       ${del(5,'Procent per dygn',`<p>För varje station och prognostimme h:</p>
@@ -667,7 +668,7 @@
         <dl class="wx-ord"><dt>Nivåerna</dt><dd>Från 60 % står det Trolig halka, 30–59 % Möjlig halka och under 30 % Liten risk.</dd>
         <dt>Snö i cm</dt><dd>SMHI:s nederbördsmängd gånger andelen som faller fryst, och 1 mm vatten räknas som 1 cm snö. Verklig nysnö kan bli både lättare och tyngre.</dd>
         <dt>Kontrolldag</dt><dd>Ett dygn med minst 60 % (trolig halka) eller minst 3 cm snö.</dd>
-        <dt>Säkerhet</dt><dd>Varje morgon kl. 06 sparar BAS sin prognos. När dygnet har gått jämförs den med vad VViS mätte: stämde bedömningen (över eller under 50 %) med om halkvillkoren faktiskt inträffade? Säkerheten är andelen träffar de senaste 14 dygnen, per prognosdygn, och visas när minst 20 stationsdygn är kontrollerade. Innan dess står ett ord: Säker (minst 85 % eller högst 15 %), Ganska säker (70–84 % eller 16–30 %) och Osäker däremellan.</dd></dl>`)}
+        <dt>Säkerhet</dt><dd>När timinsamlingen är aktiv sparar BAS sin prognos från kl. 06. När dygnet har gått jämförs den med vad VViS mätte: stämde bedömningen (över eller under 50 %) med om halkvillkoren faktiskt inträffade? Säkerheten är andelen träffar de senaste 14 dygnen, per prognosdygn, och visas när minst 20 stationsdygn är kontrollerade. Innan dess står ett ord: Säker (minst 85 % eller högst 15 %), Ganska säker (70–84 % eller 16–30 %) och Osäker däremellan.</dd></dl>`)}
       ${del(6,'Prognoskartan',`<p>Kartan visar SMHI:s prognosmodell för hela Skandinavien: nästa hela timme och sedan var 6:e timme i 5 dygn. Knappen Värmland med omnejd visar samma data närmare.</p>
         <dl class="wx-ord"><dt>Färgen</dt><dd>Nederbörd per timme under tidssteget. Blå när minst 70 % faller som snö, turkos vid 30–70 %, grön annars. Ljusast från 0,1 mm per timme, mörkast över 3 mm per timme.</dd>
         <dt>Linjerna</dt><dd>Lufttryck vid havsytan var 4 hPa. Täta linjer betyder hård vind.</dd>
