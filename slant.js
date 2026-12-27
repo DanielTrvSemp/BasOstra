@@ -29,7 +29,7 @@
   function point(p,side,c){
     const edge=num(p.roadWidth)&&p.roadWidth>0?p.roadWidth/2:null;
     const start=c.edge?(edge==null?null:Math.round(edge+c.offset)):c.offset;
-    const x={...p,side,start,grade:null,level:0};
+    const x={...p,side,edge,start,grade:null,level:0};
     if(start==null||start+c.width>25)return x;
     const grade=sample(p.h,side,start,c.width);
     if(grade==null)return x;
@@ -148,8 +148,7 @@
       if(!r||!ms.length||w.a<0||w.b>r.lm)throw Error('Kontrollera vägens start och slut.');
       if(force)blockedUntil=0;
       if(file&&file.size>12582912)throw Error('Välj en XYZ-fil på högst 12 MB.');
-      const text=file?await file.text():null;
-      if(cfg.edge)await RoadInfo.ensure(road);
+      const [text]=await Promise.all([file?file.text():null,RoadInfo.ensure(road)]);
       async function batch(list){
         for(let i=0;i<list.length&&current();i+=2){
           const pair=await Promise.all(list.slice(i,i+2).map(async m=>{
@@ -209,18 +208,23 @@
     const low=Math.min(...good), span=Math.max(1,Math.max(...good)-low);
     const x=i=>24+14*i,y=v=>122-(v-low)/span*76;
     const line=h.map((z,i)=>num(z)?(num(h[i-1])?'L':'M')+x(i)+' '+y(z):'').join(' ');
-    const a=p.start, edge=p.roadWidth/2;
+    const {start:a,edge}=p, showEdge=edge>0&&edge<25;
+    const edgeText=edge==null?'Vägkant visas när registrerad vägbredd finns.'
+      :showEdge?`Uppskattad vägkant ≈ ${fmt(edge,' m')} från vägmitt · registrerad vägbredd ${fmt(p.roadWidth,' m')}.`
+      :'Beräknad vägkant ligger vid eller utanför profilens slut.';
     return `<svg class="sl-section" viewBox="0 0 400 160" role="img" aria-label="Markprofil utåt från vägmitt på ${sideName(p.side).toLowerCase()} sida">
-      ${p.level?`<rect x="${x(a)}" y="29" width="${14*c.width}" height="99" rx="4" fill="#dbeaf8"/>`:''}
-      ${num(edge)&&edge>0&&edge<25?`<path d="M${x(edge)} 26V130" stroke="#718193" stroke-dasharray="3 3"/><text x="${x(edge)}" y="18" text-anchor="middle">≈ kant</text>`:''}
+      ${showEdge?`<rect class="sl-road-surface" x="${x(0)}" y="29" width="${14*edge}" height="99" rx="4" fill="#eceeea"/>`:''}
+      ${p.level?`<rect x="${x(a)}" y="29" width="${14*c.width}" height="99" rx="4" fill="#dbeaf8" fill-opacity=".85"/>`:''}
+      ${showEdge?`<path class="sl-road-edge" d="M${x(edge)} 26V130" stroke="#8b5918" stroke-width="1.5" stroke-dasharray="4 3"/><text x="${x(edge)}" y="18" text-anchor="middle" fill="#704708">Vägkant ≈</text>`:''}
       <path d="${line}" fill="none" stroke="#596c67" stroke-width="2.8"/>
       ${p.level?`<path d="M${x(a)} ${y(h[a])}L${x(a+c.width)} ${y(h[a+c.width])}" stroke="${colors[p.level]}" stroke-width="4" stroke-linecap="round"/>`:''}
       ${[0,5,10,15,20,25].map(i=>`<text x="${x(i)}" y="149" text-anchor="middle">${i?i+' m':'Mitt'}</text>`).join('')}</svg>
       <small>${sideName(p.side)} i MED-riktningen · ${p.level?`${a}–${a+c.width} m från mitt · höjdskillnad ${fmt(p.grade*c.width/100)} m`:'Kontrollera mätområdets bredd och höjddata.'}
-      ${num(p.clear)?' · fri bredd '+(p.clear===c.width?'minst ':'')+p.clear+' m':''} · höjdskalan är anpassad.</small>`;
+      ${num(p.clear)?' · fri bredd '+(p.clear===c.width?'minst ':'')+p.clear+' m':''} · höjdskalan är anpassad.</small><small class="sl-edge-note">${edgeText}</small>`;
   }
-  function open(ctx,selected){
+  function open(ctx,selected,side){
     const {road,w}=ctx,id=workKey(road,w);
+    const shownSides=sides(w).filter(s=>!side||s===side);
     const d=dialog('Släntanalys','Väg '+road+' · '+w.type+' · MED '+w.a+'–'+w.b,`<div class="bd-scroll">
       <div class="bp-actions"><button data-config>Inställningar</button><button data-run>Hämta igen</button><button data-file>Välj XYZ</button>
       <input hidden style="display:none" type="file" accept=".xyz,.csv,.txt"></div>
@@ -240,7 +244,7 @@
         <small>Start ${c.offset} m ${place}. ${esc(src)}</small>
         ${!num(c.limit)?'<p>Ingen gräns för hylla är angiven. Blå prov visar mätvärden utan bedömning.</p>':`<small>Gräns ${fmt(c.limit)} % · förslag mellan röda prov, minst ${c.minLength} m.</small>`}
         ${reason?`<small>${esc(BasData.heightError(reason))} Du kan även välja XYZ.</small>`:''}</section>`;
-      for(const s of sides(w)){
+      for(const s of shownSides){
         const box=document.createElement('section'),pts=bySide(j,s),values=pts.filter(p=>p.level);
         const sum=values.reduce((n,p)=>n+p.grade,0),max=Math.max(...values.map(p=>p.grade));
         const active=selected?.side===s?pts.find(p=>p.m===selected.m):null;
@@ -308,16 +312,16 @@
     file.onchange=()=>{if(file.files[0])start({file:file.files[0]});file.value=''};
     start();
   }
-  function attach(el,ctx){
+  function attach(el,ctx,side){
     if(!eligible(ctx.w))return;
     const b=document.createElement('button');
     b.type='button';b.className='sl-open';b.dataset.slant=workKey(ctx.road,ctx.w);
     b.textContent=summary(jobs.get(b.dataset.slant));b.onclick=()=>{
-      const form=b.closest('.gvi-row,#invRecentDetails');
+      const form=b.closest('.gvi-row,#invRecentDetails,.inv-map-popup');
       if(form&&[...form.querySelectorAll('input')].some(i=>i.value!==i.defaultValue)){
         alert('Spara dina ändrade sektioner innan du öppnar släntanalysen.');return;
       }
-      open(ctx);
+      open(ctx,null,sides(ctx.w).includes(side)?side:null);
     };
     el.appendChild(b);
   }
