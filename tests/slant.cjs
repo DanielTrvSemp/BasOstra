@@ -19,6 +19,8 @@ function testThresholds(){
   assert.equal(B.point(p,'Vä',{...config,limit:50}).level,3);
   assert.equal(B.point(p,'Hö',{...config,warn:12.5}).level,2);
   assert.equal(B.point(p,'Vä',{...config,limit:null}).level,4);
+  assert.equal(B.point(p,'Hö',config).edge,5);
+  assert.equal(B.point({...p,roadWidth:null},'Vä',config).edge,null);
   assert.equal(B.point({...p,roadWidth:null},'Vä',{...config,edge:true}).level,0);
   assert.equal(B.point(p,'Vä',{...config,edge:true,offset:1}).start,6);
   const hole={h:[...heights]};

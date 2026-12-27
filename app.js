@@ -794,7 +794,20 @@
       + `<small class="lg-inv-not">Ringen runt ID-numret visar kritisk nivå:</small>`
       + PRIO.map(x => `<span class="lg-item"><i class="lg-prick lg-ring" style="border-color:${x.f}"></i>${x.n}</span>`).join('');
   }
-  let invPts = [], invKorning = 0;
+  let invPts = [], invKorning = 0, invKartVal = null;
+  const invKartLinjer = new Map();
+  const invLinjekant = { color: '#fff', weight: 11, opacity: 0.95, lineCap: 'round', interactive: false };
+  const invLinjekantVald = { color: '#ffc145', weight: 16, opacity: 1 };
+  function invValjKartlinje(val = null) {
+    if (invKartVal) invKartLinjer.get(invKartVal.key)?.setStyle(invLinjekant);
+    invKartVal = val;
+    if (val) invKartLinjer.get(val.key)?.setStyle(invLinjekantVald);
+  }
+  map.on('click', () => {
+    if (!invKartVal) return;
+    invValjKartlinje();
+    if (invLage) invRecentRita();
+  });
   const invForhandsLager = L.layerGroup();
   let invForhandsKalla = '';
   function invForhandsvisa(R, ranges, kalla) {
@@ -821,7 +834,10 @@
     if (R && R.name !== invRoad) invSetRoad(R.name);
     invRecentSel = p.invGroup ? 'g:' + p.invGroup.uid : 'p:' + p.id;
     invRecentRita();
-    if(window.BasSlope&&R){BasSlope.auto(R.name,invPunktArbeten(p));invRitaKarta()}
+    if (window.BasSlope && R) {
+      BasSlope.auto(R.name, invKartVal?.id === invRecentSel ? [invKartVal.work] : invPunktArbeten(p));
+      invRitaKarta();
+    }
     const box = $('invRecent');
     if (box) { box.classList.remove('vald'); void box.offsetWidth; box.classList.add('vald'); }
   }
@@ -1015,8 +1031,8 @@
     if (pfOppen()) renderInvLager();
   }
   function invRitaKarta() {
-    invClearWorkText(invLayer); invLayer.clearLayers(); invPts = [];
-    if (!invReady || LAGER.inv !== 'pa') { map.removeLayer(invLayer); return; }
+    invClearWorkText(invLayer); invLayer.clearLayers(); invKartLinjer.clear(); invPts = [];
+    if (!invReady || LAGER.inv !== 'pa') { invKartVal = null; map.removeLayer(invLayer); return; }
     invLayer.addTo(map);
     const rows = [...invLista(), ...invLocalPoints()];
     invNrRakna(rows);
@@ -1028,8 +1044,18 @@
       const visibleParts = parts.filter(x => !invAvArb.has(x.type) || (invHighlighted(p) && invReveal.types.includes(x.type)));
       if (!visibleParts.length) { invPts.pop(); continue; }
       const f = invArbFarg(visibleParts[0] && visibleParts[0].type);
+      const id = p.invGroup ? 'g:' + p.invGroup.uid : 'p:' + p.id;
       const vidOppning = ev => {
         const el = ev.popup.getElement();
+        const val = invKartVal?.id === id ? invKartVal : null;
+        const pos = val ? parts.findIndex(work => invFingerprint([work]) === val.workKey) : -1;
+        if (pos >= 0) {
+          const row = el.querySelector(`[data-range-a="${pos}"]`).closest('.inv-map-range');
+          row.classList.add('inv-work-selected');
+          row.querySelector('small').textContent = 'Vald linje · ' + invSidaTxt(val.side);
+          el.querySelector('.inv-map-popup > b').after(row);
+          window.BasSlope?.attach(row, invSlopeContext(R.name, p.invGroup, p, parts, parts[pos]), val.side);
+        }
         el.querySelector('[data-save-id]')?.addEventListener('click', () => invSparaKarta(p, el));
         el.querySelector('[data-open-id]')?.addEventListener('click', () => openPoint(p));
         // Ändringar i rutan syns direkt som en streckad sträcka på kartan
@@ -1075,10 +1101,14 @@
       }
       for (const [partIndex, part] of segments.entries()) {
         const partSegments = invOffsetSegments(R, part.a, part.b, part.side, 5, lanes[partIndex]);
-        for (const seg of partSegments) {
+        const workKey = invFingerprint([part]), workSide = invSideNorm(part.side);
+        const drawnSides = workSide === 'Båda' && partSegments.length === 2 ? ['Vä', 'Hö'] : [workSide];
+        for (const [j, seg] of partSegments.entries()) {
+          const side = drawnSides[j], key = JSON.stringify([id, workKey, side]);
           const color = invArbFarg(part.type);
-          L.polyline(seg, { color: '#fff', weight: 11, opacity: 0.95, lineCap: 'round', interactive: false }).addTo(invLayer);
-          bindInventory(L.polyline(seg, { color, weight: 7, lineCap: 'round', bubblingMouseEvents: false }).addTo(invLayer));
+          const edge = L.polyline(seg, { ...invLinjekant, ...(invKartVal?.key === key ? invLinjekantVald : {}) }).addTo(invLayer);
+          invKartLinjer.set(key, edge);
+          bindInventory(L.polyline(seg, { color, weight: 7, lineCap: 'round', bubblingMouseEvents: false }).addTo(invLayer), { key, id, work: part, workKey, side });
         }
         if (partSegments.length) invAddWorkLabel(map, invLayer, partSegments[0], part.type);
       }
@@ -1087,18 +1117,20 @@
         if (pos) bindInventory(L.circleMarker(Sweref.toWgs(pos.E,pos.N), {radius:7,color:'#fff',weight:2,fillColor:invArbFarg(part.type),fillOpacity:1,bubblingMouseEvents:false}).addTo(invLayer));
       }
       if (!segments.length && q && !visibleParts.some(x=>invPiece(x.type))) L.circleMarker(Sweref.toWgs(q.E, q.N), { radius: 5, color: '#fff', weight: 2, fillColor: f, fillOpacity: 1, interactive: false }).addTo(invLayer);
-      if(window.BasSlope&&invLage&&!routePlanner?.picking()&&invRecentSel===(p.invGroup?'g:'+p.invGroup.uid:'p:'+p.id))invSlopeDraw(invLayer,p,visibleParts);
-      function bindInventory(layer) {
+      if(window.BasSlope&&invLage&&!routePlanner?.picking()&&invRecentSel===id)invSlopeDraw(invLayer,p,visibleParts);
+      function bindInventory(layer, val) {
         if (routePlanner?.picking() && q) {
           layer.on('click', () => routePlanner.add(...Sweref.toWgs(q.E, q.N), `ID ${nr} · Väg ${R.name} · MED ${fmtM(m)}`, p.id));
           return;
         }
+        layer.on('click', () => invValjKartlinje(val));
         if (invLage) layer.on('click', () => invVisaIRuta(p));
         else if (p.invGroup || Ark.provisional(p.id)) {
           layer.on('click', () => { satInvLage(true); gubbe(false); invVisaIRuta(p); });
         } else layer.bindPopup(pop, { ...popPan(), minWidth: 250, maxWidth: 320 }).on('popupopen', vidOppning);
       }
     }
+    if (invKartVal && !invKartLinjer.has(invKartVal.key)) invKartVal = null;
     invUpdateWorkText(map);
   }
   function renderLayers() {
@@ -3546,8 +3578,15 @@
           + `<div class="inv-recent-range"><label>Start MED<input data-range-a="${j}" inputmode="numeric" aria-label="Startsektion för ${escI(work.type)}, ${escI(invSidaTxt(work.side))}" value="${Math.round(work.a)}"></label>`
           + `<label ${invPiece(work.type) ? "hidden" : ""}>Slut MED<input data-range-b="${j}" inputmode="numeric" aria-label="Slutsektion för ${escI(work.type)}, ${escI(invSidaTxt(work.side))}" value="${Math.round(work.b)}"></label></div></section>`).join('')
           : '<div class="inv-recent-empty">Inga arbeten har registrerats på ID:t.</div>');
+      const val = invKartVal?.id === item.key ? invKartVal : null;
       details.querySelectorAll('.inv-recent-work').forEach((el,j)=>{
-        BasSlope.attach(el,invSlopeContext(invRoad,item.g,item.p,works,works[j]));
+        const work = works[j], selected = val && invFingerprint([work]) === val.workKey;
+        if (selected) {
+          el.classList.add('inv-work-selected');
+          el.querySelector('.inv-recent-work-head small').textContent = 'Vald linje · ' + invSidaTxt(val.side);
+          details.querySelector('.inv-recent-title').after(el);
+        }
+        BasSlope.attach(el, invSlopeContext(invRoad, item.g, item.p, works, work), selected ? val.side : null);
       });
       invBindRemove(details, item.g, item.p, nr);
       save.disabled = !works.length;
@@ -3574,7 +3613,7 @@
       if (p) invShowPoint(p);
     };
     $('invRecentMap').onclick = show;
-    pick.onchange = () => { invForhandsvisa(null); invRecentSel = pick.value; drawSelected(); show(); const x=items.find(i=>i.key===pick.value); if(x)BasSlope.auto(invRoad,x.g?.ranges||invPunktArbeten(x.p)); };
+    pick.onchange = () => { invValjKartlinje(); invForhandsvisa(null); invRecentSel = pick.value; drawSelected(); show(); const x=items.find(i=>i.key===pick.value); if(x)BasSlope.auto(invRoad,x.g?.ranges||invPunktArbeten(x.p)); };
     drawSelected();
     save.onclick = () => {
       const item = items.find(x => x.key === pick.value); if (!item) return;

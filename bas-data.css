@@ -132,12 +132,15 @@
 }
 
 /* Inventering · tvärprofiler */
-.inv-recent-work .sl-open,.gvi-segment .sl-open {
+.inv-recent-work .sl-open,.gvi-segment .sl-open,.inv-map-range .sl-open {
   display:block; font:600 12px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   color:#124d79; border:none; background:#e9f3fd; padding:7px 10px; min-height:32px; border-radius:9px;
   margin-top:4px; cursor:pointer; text-align:left; white-space:normal;
 }
 .inv-recent-work .sl-open {width:100%}
+.inv-map-range .sl-open {grid-column:1/-1}
+.inv-recent-work.inv-work-selected,.inv-map-range.inv-work-selected {background:#fff7df;box-shadow:inset 3px 0 #e7a011;padding-left:9px}
+.sl-edge-note {display:block;margin-top:4px}
 .sl-dialog h3 {margin:0 0 8px; font-size:17px}
 .sl-dialog [role=alert] {color:#b72432}
 .sl-dialog [data-parts]:not(:empty) {display:grid; gap:7px; padding-top:12px; margin-top:10px; border-top:1px solid #dfe7ea}
