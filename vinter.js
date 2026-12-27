@@ -563,7 +563,7 @@
       el.querySelectorAll('[data-vy]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.vy===vy)));
     };
     const klar=f=>f.bild!==undefined;
-    Promise.all([snowGrid(),kust()]).then(async([gr,ka])=>{
+    return Promise.all([snowGrid(),kust()]).then(async([gr,ka])=>{
       grid=gr;karta=ka;
       const hamta=async f=>{
         const [p,pr,fz]=await Promise.all(['air_pressure_at_mean_sea_level','precipitation_amount_mean','precipitation_frozen_part'].map(par=>snowFalt(f.id,par)));
@@ -595,17 +595,21 @@
       const sk=[0,kl13(1),kl13(2),kl13(4)].filter(i=>i>=0),na=[0,kl13(1)].filter(i=>i>=0);
       const fig=(i,v,txt)=>`<figure>${skandSvg(i,ramar,grid,karta,valda,omr,{vy:skandVy(karta,v),ws})}<figcaption>${esc(txt+skandEtikett(ramar[i].t))}</figcaption></figure>`;
       el.querySelector('.wx-skand-print').innerHTML=[...new Set(sk)].map(i=>fig(i,'sk','')).join('')+[...new Set(na)].map(i=>fig(i,'nara','Värmland med omnejd · ')).join('')+`<div class="wx-legend">${el.querySelector('.wx-skand .wx-legend').innerHTML}</div>`;
-    }).catch(e=>{if(el.isConnected)el.innerHTML=`<small>Prognoskartan kunde inte hämtas från SMHI (${esc(e.message)}).</small>`});
+    }).catch(e=>{
+      if(!el.isConnected)return;
+      el.innerHTML=`<small>Prognoskartan kunde inte hämtas från SMHI (${esc(e.message)}).</small>`;
+      onRef(null);
+    });
   }
   function kallorHtml(j,ws,natten,bilder,kt){
     const nb=Object.values(bilder||{}).map(b=>b?.tid).filter(Boolean).sort()[0];
     const rad=(a,b)=>`<dt>${a}</dt><dd>${b}</dd>`;
     return rad('Trafikverket','VViS, kameror, väglag och trafikhändelser, hämtat '+time(j.at)+'. Stationerna '+mattTid(ws)+'.')+
-      rad('SMHI, prognos per station',kt.punkt?'Referenstid '+time(kt.punkt)+'.':'Hämtas …')+
-      rad('SMHI, prognoskarta',kt.karta?'Referenstid '+time(kt.karta)+'.':kt.karta===false?'Hämtad. Referenstiden saknas i svaret.':'Hämtas …')+
+      rad('SMHI, prognos per station',kt.punkt?'Referenstid '+time(kt.punkt)+'.':kt.punkt===null?'Prognosunderlag saknas.':'Hämtas …')+
+      rad('SMHI, prognoskarta',kt.karta?'Referenstid '+time(kt.karta)+'.':kt.karta===false?'Hämtad. Referenstiden saknas i svaret.':kt.karta===null?'Kunde inte hämtas.':'Hämtas …')+
       rad('SMHI, radar','Senaste bilden och nattens bilder från SMHI:s arkiv. Ny bild var 5:e minut.')+
-      rad('SMHI, varningar',kt.varn?'Hämtade '+time(kt.varn)+'.':'Hämtas …')+
-      rad('BAS (Vinter.gs)',natten?`Natten ${time(natten.fran)}–${time(natten.till)}${nb?', nattbilder från '+time(nb):''}.`:'Inte installerad, natten och nattbilderna saknas.');
+      rad('SMHI, varningar',kt.varn?'Hämtade '+time(kt.varn)+'.':kt.varn===null?'Kunde inte hämtas.':'Hämtas …')+
+      rad('BAS (Vinter.gs)',natten?`Natten ${time(natten.fran)}–${time(natten.till)}${nb?', nattbilder från '+time(nb):''}.`:'Nattdata saknas i serversvaret.');
   }
   const prognosHuvud=omr=>kapitel(4,'Prognos',`Vädret som är på väg över Skandinavien, och sannolikheten för halka i ${esc(omr)} de kommande 5 dygnen.`,[['myndighet','Varningar'],['modell','Kartan'],['berakn','5 dygn och luftprognos per station']]);
   // Närmast i vindriktningen: VViS-stationer i den riktning vädret kommer ifrån (de närmaste timmarna)
@@ -790,18 +794,19 @@ section[data-sum],section[data-fram],section[data-prognos],.wx-dialog article>se
     d.classList.add('bp-dialog','wx-dialog');
     const $=s=>d.querySelector(s),select=$('select'),out=$('article'),status=$('[role=status]'),print=$('[data-print]');
     out.addEventListener('click',e=>{const b=e.target.closest('[data-till]');if(b)out.querySelector(`[data-kap="${b.dataset.till}"]`)?.scrollIntoView({behavior:'smooth',block:'start'})});
-    select.value=area||'alla';
+    select.value=Engine.DO_LIST().includes(area)?area:'alla';
     let j,drawNr=0;
     framStil();
     function draw(){
       if(!j)return;
+      print.disabled=true;
       const area=select.value,all=area==='alla',now=Date.now();
       const ws=j.stations.filter(w=>all||doFor(w)===area).map(w=>{
         const [level,reason]=risk(w,now);return {...w,level,reason};
       }).sort((a,b)=>b.level-a.level||String(a.name).localeCompare(String(b.name),'sv'));
       const badge=i=>`<b style="color:${colors[i]}">${labels[i]}</b>`;
       const title=all?'Värmlands län':esc(area)+' Värmland';
-      const nearby=j.frost.filter(f=>Engine.iVarmland(...f.ll));
+      const nearby=j.frost.filter(f=>Array.isArray(f.ll)&&Engine.iVarmland(...f.ll));
       const iOmr=x=>all||!x.ll||doFor(x)===area;
       const line=(x,road)=>`<div class="wx-line"><b>${esc(arr(x.road))} ${esc(x.name)}</b> · ${esc(arr(x.text))} ${esc(arr(x.info))}<small>${road?'Uppdaterad':'Start'} ${time(x.time)}${x.end?' · slut '+time(x.end):''}</small></div>`;
       // Väglag och händelser: driftområdet först, sedan resten av länet (som i den ursprungliga rapporten)
@@ -835,18 +840,24 @@ section[data-sum],section[data-fram],section[data-prognos],.wx-dialog article>se
         <section class="wx-forkl">${forklaring()}</section>
         <section class="wx-kallor"><h4 class="wx-h4">Källor och tider</h4><dl data-kallor>${kallorHtml(j,ws,natten,bilder,{})}</dl><p class="wx-slut">Slut på rapporten. Den är ett ögonblicksfoto: hämta den igen för nya värden.</p></section>`;
       const nr=++drawNr,fram=$('[data-fram]'),dyg=$('[data-dygn]'),sum=$('[data-sum]'),narm=$('[data-narmast]'),varnEl=$('[data-varn]');
-      let fcSist=null,varnSist=null;const kt={};
+      let fcSist=null,varnSist=null;const kt={punkt:ws.length?undefined:null};
       const kallor=()=>{const el=$('[data-kallor]');if(el)el.innerHTML=kallorHtml(j,ws,natten,bilder,kt)};
       const sumRita=()=>{sum.innerHTML=sammanfattning(ws,fcSist,now,j.prognos,andra,omr,{natten,varn:varnSist})};
-      if(ws.length)fcAll(ws,fc=>{if(nr!==drawNr||!fram.isConnected)return;fcSist=fc;fram.innerHTML=framHtml(ws,fc,now);dyg.innerHTML=dygnHtml(ws,fc,now,j.prognos);narm.innerHTML=narmastHtml(ws,andra,fc,now,omr);sumRita();kt.punkt=refTid(fc);kallor()});
-      varnFetch().then(v=>{if(nr!==drawNr||!varnEl.isConnected)return;varnSist=v;varnEl.innerHTML=varnHtml(v);sumRita();kt.varn=new Date().toISOString();kallor()}).catch(()=>{if(varnEl.isConnected)varnEl.innerHTML='<small>SMHI:s varningar kunde inte hämtas.</small>'});
-      skandKarta($('[data-skand]'),ws,now,omr,ref=>{kt.karta=ref;kallor()});
+      if(!ws.length)kallor();
+      if(ws.length)fcAll(ws,fc=>{if(nr!==drawNr||!fram.isConnected)return;fcSist=fc;fram.innerHTML=framHtml(ws,fc,now);dyg.innerHTML=dygnHtml(ws,fc,now,j.prognos);narm.innerHTML=narmastHtml(ws,andra,fc,now,omr);sumRita();kt.punkt=refTid(fc)||null;kallor()});
+      varnFetch().then(v=>{if(nr!==drawNr||!varnEl.isConnected)return;varnSist=v;varnEl.innerHTML=varnHtml(v);sumRita();kt.varn=new Date().toISOString();kallor()}).catch(()=>{
+        if(nr!==drawNr||!varnEl.isConnected)return;
+        varnEl.innerHTML='<small>SMHI:s varningar kunde inte hämtas.</small>';
+        kt.varn=null;kallor();
+      });
+      skandKarta($('[data-skand]'),ws,now,omr,ref=>{kt.karta=ref;kallor()}).finally(()=>{
+        if(nr===drawNr&&d.open&&j)print.disabled=false;
+      });
       if(ws.length){
         const place=$('[data-at]');
         place.onchange=()=>{const el=document.createElement('div');$('[data-forecast]').replaceChildren(el);forecast(ws[+place.value],el)};
         place.onchange();
       }
-      print.disabled=false;
     }
     select.onchange=draw;
     const load=$('[data-load]');
@@ -856,7 +867,9 @@ section[data-sum],section[data-fram],section[data-prognos],.wx-dialog article>se
         const data=await Ark.get('vinter');
         if(!Array.isArray(data.stations))throw Error('Vinterrapport saknas på ansluten server.');
         if(!d.open)return;
-        j=data;status.textContent='';draw();
+        const list=key=>Array.isArray(data[key])?data[key]:[];
+        j={...data,frost:list('frost'),roads:list('roads'),events:list('events'),errors:list('errors')};
+        status.textContent='';draw();
       }catch(e){status.textContent=e.message+' Prova att hämta igen.'}finally{load.disabled=false}
     };
     print.onclick=()=>{
