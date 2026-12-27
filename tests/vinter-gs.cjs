@@ -106,18 +106,25 @@ vm.runInContext(`function basVinter82_(){ return { ok: true, at: new Date(SIMNU)
 vm.runInContext(fs.readFileSync(GS, 'utf8'), ctx);
 const kor = s => vm.runInContext(s, ctx), J = x => JSON.parse(JSON.stringify(x));
 
-// 1. Skalet: basVinter82_ ger fältet prognos, och originalet är kvar
+// 1. Kod.gs hämtar rapporten på begäran genom sin uttryckliga vinterrutt.
+vm.runInContext("function doGet(e) { if (e.parameter.action === 'vinter') return basVinterRapport_(); }", ctx);
+assert.equal(kor('typeof vinterProvMejl'), 'undefined');
 SIMNU = t0;
-let d = kor('basVinter82_()');
+let d = kor('doGet({parameter:{action:"vinter"}})');
 assert.ok(d.ok && Array.isArray(d.stations) && d.prognos && d.prognos.kalib && Array.isArray(d.prognos.verif), 'prognos i svaret');
-assert.equal(kor('typeof BAS_VINTER_ORIG'), 'function');
+assert.equal(kor('basVinter82_().prognos'), undefined);
+assert.deepEqual(Object.keys(d.natten.st), []);
+assert.deepEqual(Object.keys(filer), []);
+assert.deepEqual(Object.keys(egenskaper), []);
+assert.equal(triggers.length, 0);
+assert.equal(mejl.length, 0);
 // Grannstationer: utanför Värmland, inom rutan, inte borttagna. Cachas: andra anropet frågar inte Trafikverket igen.
 assert.equal(JSON.stringify(d.grannar.map(w => w.id)), '["1401","1801","2001"]');
 assert.equal(JSON.stringify(d.grannar[0]), JSON.stringify({ id: '1401', name: 'Åmål', ll: [59.05, 12.7], time: new Date(t0).toISOString(), t: -1, air: -2, dew: -3, rain: 'snow', granne: true }));
 assert.equal(trvAnrop.length, 1); assert.match(trvAnrop[0], /<INCLUDE>Observation\.Surface\.Temperature\.Value<\/INCLUDE>/);
-kor('basVinter82_()'); assert.equal(trvAnrop.length, 1, 'grannar från cachen');
+kor('basVinterRapport_()'); assert.equal(trvAnrop.length, 1, 'grannar från cachen');
 delete cache.basWXG2; trvUtanInclude = true;
-d = kor('basVinter82_()');
+d = kor('basVinterRapport_()');
 assert.equal(d.grannar.length, 3); assert.equal(trvAnrop.length, 3); assert.doesNotMatch(trvAnrop[2], /INCLUDE/);
 trvUtanInclude = false;
 console.log('OK: Vinter.gs · grannstationer (urval, cache, reserv utan fälturval)');
@@ -144,11 +151,25 @@ assert.deepEqual(inst.kl, [7, 30]); assert.deepEqual(inst.natt, [22, 6]); assert
 assert.equal(kor('vinterDoNamn_("östra värmland")'), 'Östra'); assert.equal(kor('vinterDoNamn_("Sydöstra")'), 'Sydöstra'); assert.equal(kor('vinterDoNamn_("Mitt")'), null);
 console.log('OK: Vinter.gs · inställningar, veckodagar och driftområdesnamn');
 
-// 4. Installera: timtrigger, sändlista med flikar, mejltrigger nästa vardag kl. 08
+// 4. Historiken kan startas på egen hand och skapar en timtrigger.
 SIMNU = t0;
-let ut = kor('vinterInstallera()');
-assert.equal(triggers.filter(t => t.getHandlerFunction() === 'vinterTimme').length, 1);
+let ut = kor('vinterAktiveraHistorik()');
 assert.match(ut, /6 mätningar sparade\. Prognos sparad för 6 av 6/);
+kor('vinterAktiveraHistorik()');
+assert.deepEqual(triggers.map(t => t.getHandlerFunction()), ['vinterTimme']);
+assert.equal(egenskaper.VINTER_ARK_ID, 'ark1');
+const getActive = ctx.SpreadsheetApp.getActive;
+ctx.SpreadsheetApp.getActive = () => null;
+assert.equal(kor('vinterLas_().v'), 4, 'historiken kan läsas i webbkörning utan aktivt ark');
+ctx.SpreadsheetApp.getActive = getActive;
+assert.equal(Object.keys(ark).length, 0);
+assert.equal(mejl.length, 0);
+
+// Valfri mejlmodul: sändlista med flikar, mejltrigger nästa vardag kl. 08.
+vm.runInContext(fs.readFileSync(path.join(path.dirname(GS), 'VinterMejl.gs'), 'utf8'), ctx);
+ut = kor('vinterInstallera()');
+assert.equal(triggers.filter(t => t.getHandlerFunction() === 'vinterTimme').length, 1);
+assert.match(ut, /6 mätningar sparade/);
 assert.match(ut, /Sändlistan: 0 aktiva mottagare/);
 const ss = Object.values(ark)[0];
 assert.equal(ss.namn, 'BAS vinterrapport – sändlista');
@@ -166,6 +187,7 @@ assert.deepEqual(sl.mottagare, [{ namn: 'Daniel Semprevivo', do: 'Östra', epost
 console.log('OK: Vinter.gs · installation, sändlista och planerat utskick');
 
 // 5. Sex dygn med timkörningar: mätningar, prognoser och nattbilder kl. 04 för Östra
+const annanFil = nyFil('annan-fil.jpg', null, 'BAS vinterrapport – nattbilder', t0);
 for (let h = 1; h <= 6 * 24; h++) { SIMNU = t0 + h * 36e5; kor(`vinterTimme(${SIMNU})`); }
 const s = JSON.parse(filer['BAS vinterprognos (data).json']);
 assert.equal(Object.keys(s.fc).length, 7, 'en prognos per dygn: ' + Object.keys(s.fc));
@@ -174,8 +196,10 @@ assert.ok(Object.keys(s.obs['1701']).length >= 140, 'timmätningar sparade');
 assert.equal(s.obs['1703']['2026-12-21 13'][4], 's', 'nederbördstyp sparad');
 assert.deepEqual(Object.keys(s.bilder).sort(), ['1703', '1704', '1705'], 'nattbilder bara för Östra');
 assert.equal(s.bilder['1703'].dag, '2026-12-26');
-const kvar = Object.values(drive).filter(f => f.mapp === 'BAS vinterrapport – nattbilder' && !f.trash).length, bort = Object.values(drive).filter(f => f.mapp === 'BAS vinterrapport – nattbilder' && f.trash).length;
+const bilder = Object.values(drive).filter(f => f.mapp === 'BAS vinterrapport – nattbilder' && f.namn.startsWith('BAS-vinter-'));
+const kvar = bilder.filter(f => !f.trash).length, bort = bilder.filter(f => f.trash).length;
 assert.equal(kvar, 3 * 3 + 0, 'tre dygn sparas: ' + kvar); assert.equal(bort, 3 * 3, 'äldre raderade: ' + bort);
+assert.equal(annanFil.trash, false);
 console.log('OK: Vinter.gs · timjobb, nederbördstyp och nattbilder (3 dygn)');
 
 // 6. Kalibrering och kontroll
@@ -204,7 +228,7 @@ console.log('OK: Vinter.gs · natten och samma regler som appen');
 
 // 8. Skalet ger natten, nattbilderna och inställningarna, utan e-postadresser
 SIMNU = t0 + 6 * 24 * 36e5 + 36e5;   // lördag kl. 07
-d = kor('basVinter82_()');
+d = kor('basVinterRapport_()');
 assert.ok(d.natten && d.natten.h.length === 13, 'natten i svaret');
 assert.deepEqual(Object.keys(d.nattbilder).sort(), ['1703', '1704', '1705']);
 assert.match(d.nattbilder['1703'].src, /^data:image\/jpeg;base64,/);
@@ -244,7 +268,6 @@ assert.equal(new Date(triggers.find(t => t.getHandlerFunction() === 'vinterMorgo
 // Sommartid: kl. 08 svensk tid är 06 UTC
 assert.equal(new Date(kor(`vinterLokalTid_('2027-06-14', 8, 0)`)).toISOString(), '2027-06-14T06:00:00.000Z');
 assert.equal(new Date(kor(`vinterLokalTid_('2027-03-29', 8, 0)`)).toISOString(), '2027-03-29T06:00:00.000Z');
-fs.writeFileSync('/tmp/vinter-mejl.html', mejl[0].htmlBody);
 console.log('OK: Vinter.gs · provmejl, morgonutskick mån–fre kl. 08 och nästa utskick');
 
 // 11. Samma beräkning som i appen (vinter.js) för samma indata, även med 6-timmarssteg
