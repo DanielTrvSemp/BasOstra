@@ -202,25 +202,26 @@
 
   function section(p,c){
     if(!p||!fields(p.h))return '<small>Höjdprofil saknas för det här provet.</small>';
-    const sign=p.side==='Vä'?-1:1, h=Array.from({length:26},(_,i)=>p.h[25+sign*i]);
+    const sign=p.side==='Vä'?-1:1, h=p.h;
     const good=h.filter(num);
-    if(!good.length)return '<small>Höjder saknas på vald sida.</small>';
-    const low=Math.min(...good), span=Math.max(1,Math.max(...good)-low);
-    const x=i=>24+14*i,y=v=>122-(v-low)/span*76;
-    const line=h.map((z,i)=>num(z)?(num(h[i-1])?'L':'M')+x(i)+' '+y(z):'').join(' ');
-    const {start:a,edge}=p, showEdge=edge>0&&edge<25;
-    const edgeText=edge==null?'Vägkant visas när registrerad vägbredd finns.'
-      :showEdge?`Uppskattad vägkant ≈ ${fmt(edge,' m')} från vägmitt · registrerad vägbredd ${fmt(p.roadWidth,' m')}.`
-      :'Beräknad vägkant ligger vid eller utanför profilens slut.';
-    return `<svg class="sl-section" viewBox="0 0 400 160" role="img" aria-label="Markprofil utåt från vägmitt på ${sideName(p.side).toLowerCase()} sida">
-      ${showEdge?`<rect class="sl-road-surface" x="${x(0)}" y="29" width="${14*edge}" height="99" rx="4" fill="#eceeea"/>`:''}
-      ${p.level?`<rect x="${x(a)}" y="29" width="${14*c.width}" height="99" rx="4" fill="#dbeaf8" fill-opacity=".85"/>`:''}
-      ${showEdge?`<path class="sl-road-edge" d="M${x(edge)} 26V130" stroke="#8b5918" stroke-width="1.5" stroke-dasharray="4 3"/><text x="${x(edge)}" y="18" text-anchor="middle" fill="#704708">Vägkant ≈</text>`:''}
+    const low=Math.floor(Math.min(...good)), high=Math.max(low+1,Math.ceil(Math.max(...good)));
+    const x=d=>210+6.6*d,y=v=>124-(v-low)/(high-low)*98;
+    const line=h.map((z,i)=>num(z)?(num(h[i-1])?'L':'M')+x(i-25)+' '+y(z):'').join(' ');
+    const {start:a}=p, from=sign*a, to=sign*(a+c.width);
+    const road=RoadInfo.profileRoad(p.roadWidth,x,26,124);
+    return `<svg class="sl-section" viewBox="0 0 400 155" data-profile="45 375 26 124" role="img" aria-label="Markprofil tvärs vägen i MED-riktningen. Mätområde på ${sideName(p.side).toLowerCase()} sida.">
+      ${road.shade}
+      ${[low,(low+high)/2,high].map(v=>`<path d="M45 ${y(v)}H375" stroke="#d8e1de"/><text x="40" y="${y(v)+4}" text-anchor="end">${fmt(v)}</text>`).join('')}
+      <text x="40" y="13" text-anchor="end">m</text>
+      ${p.level?`<rect class="sl-measure-area" x="${x(Math.min(from,to))}" y="26" width="${6.6*c.width}" height="98" rx="4" fill="#dbeaf8" fill-opacity=".85"/>`:''}
+      ${road.marks}
       <path d="${line}" fill="none" stroke="#596c67" stroke-width="2.8"/>
-      ${p.level?`<path d="M${x(a)} ${y(h[a])}L${x(a+c.width)} ${y(h[a+c.width])}" stroke="${colors[p.level]}" stroke-width="4" stroke-linecap="round"/>`:''}
-      ${[0,5,10,15,20,25].map(i=>`<text x="${x(i)}" y="149" text-anchor="middle">${i?i+' m':'Mitt'}</text>`).join('')}</svg>
+      ${p.level?`<path d="M${x(from)} ${y(h[25+from])}L${x(to)} ${y(h[25+to])}" stroke="${colors[p.level]}" stroke-width="4" stroke-linecap="round"/>`:''}
+      <path data-profile-cursor stroke="#1764ac" stroke-width="2"/>
+      ${[-25,-15,0,15,25].map(d=>`<text x="${x(d)}" y="146" text-anchor="middle">${d===0?'Vägmitt':(d===-25?'Vä ':d===25?'Hö ':'')+Math.abs(d)+' m'}</text>`).join('')}</svg>
+      ${RoadInfo.profileControl}
       <small>${sideName(p.side)} i MED-riktningen · ${p.level?`${a}–${a+c.width} m från mitt · höjdskillnad ${fmt(p.grade*c.width/100)} m`:'Kontrollera mätområdets bredd och höjddata.'}
-      ${num(p.clear)?' · fri bredd '+(p.clear===c.width?'minst ':'')+p.clear+' m':''} · höjdskalan är anpassad.</small><small class="sl-edge-note">${edgeText}</small>`;
+      ${num(p.clear)?' · fri bredd '+(p.clear===c.width?'minst ':'')+p.clear+' m':''} · höjdskalan är anpassad.</small><small class="sl-edge-note">${road.note}</small>`;
   }
   function open(ctx,selected,side){
     const {road,w}=ctx,id=workKey(road,w);
@@ -229,7 +230,7 @@
       <div class="bp-actions"><button data-config>Inställningar</button><button data-run>Hämta igen</button><button data-file>Välj XYZ</button>
       <input hidden style="display:none" type="file" accept=".xyz,.csv,.txt"></div>
       <div data-body></div><small>Positivt fall är nedåt från vägen. Bedömningen är översiktlig. Kontrollera räckets läge, diken, broar och markförhållanden i fält.</small>
-      <small><a href="https://geotorget.lantmateriet.se/geodataprodukter/markhojd-direkt" target="_blank" rel="noopener noreferrer">Beställ API-behörighet på Geotorget ↗</a> · Lokal XYZ i SWEREF 99 TM med öst, nord och höjd i meter, högst 12 MB.</small></div>`);
+      <small>Lokal XYZ i SWEREF 99 TM med öst, nord och höjd i meter, högst 12 MB.</small></div>`);
     d.classList.add('bp-dialog','sl-dialog');
     const $=s=>d.querySelector(s),out=$('[data-body]'),file=$('input[type=file]');
     function render(){
@@ -259,7 +260,9 @@
           if(!p)return;
 
           for(const b of box.querySelectorAll('[data-med]'))b.setAttribute('aria-pressed',String(+b.dataset.med===p.m));
-          box.querySelector('[data-graph]').innerHTML=`<b style="color:${colors[p.level]}">MED ${fmt(p.m)} · ${label[p.level]} · ${fmt(p.grade,' %')}</b>`+section(p,c);
+          const graph=box.querySelector('[data-graph]');
+          graph.innerHTML=`<b style="color:${colors[p.level]}">MED ${fmt(p.m)} · ${label[p.level]} · ${fmt(p.grade,' %')}</b>`+section(p,c);
+          if(fields(p.h))RoadInfo.bindProfileCursor(graph,p.h);
         };
         box.querySelectorAll('[data-med]').forEach((b,i)=>b.onclick=()=>{selected=pts[i];show(selected)});
         show(active||pts.find(p=>p.level===3)||values[0]||pts[0]);

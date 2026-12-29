@@ -48,6 +48,14 @@ async function test(){
   const h = R.sampleXYZ(xyz,cross.points);
   assert.equal(h[3],null);assert.equal(h[25],82.5); assert.equal(h[0],80);
   assert.ok(R.chart(h,'test').includes('50 av 51'));assert.throws(()=>R.chart(Array(51).fill(null),''));
+  const known = R.chart(h,'test',13);
+  assert.match(known,/class="sl-road-center" d="M220 12V158"/);
+  assert.match(known,/class="sl-road-edge" d="M174\.5 12V158 M265\.5 12V158"/);
+  assert.match(known,/6,5 m från vägmitt/);
+  const unknown = R.chart(h,'test');
+  assert.match(unknown,/Vägmitt/);
+  assert.match(unknown,/vägbredd saknas/);
+  assert.doesNotMatch(unknown,/class="sl-road-edge"/);
   assert.equal(String(LocalLayers.bounds({lines:[[[60,13],[59,14]]]})),'59,13,60,14');
   assert.equal(String(LocalLayers.bounds({lat:60,lon:13,endLat:59,endLon:14})),'59,13,60,14');
   console.log('OK · riktning, profil vid vägstart och slut, lokalt XYZ, luckor och lagerutbredning');
