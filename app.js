@@ -1403,6 +1403,16 @@
 
   // ---------- GPS ----------
   let fix = null, follow = true, curName = null, lastMed = null, dirText = '', dirHist = [];
+  const gpsRoad = (E, N, accuracy, heading) => Engine.locateGps(E, N, {
+    prevName: curName, accuracy, heading, widthAt: (name, med) => RoadInfo.facts(name, med).width
+  });
+  const gpsAccuracyText = acc => Number.isFinite(acc) ? `GPS ±${Math.round(acc)} m` : 'GPS-noggrannhet saknas';
+  const gpsRoadStatus = f => f ? (f.res.poorAccuracy ? 'Osäker GPS-position' : 'Ingen säker vägträff') : 'Väntar på GPS …';
+  function nearestRoadText(n) {
+    if (!n) return '';
+    const distance = n.d < 1000 ? Math.round(n.d) + ' m' : (n.d / 1000).toFixed(1) + ' km';
+    return `Närmast väg ${n.name} (${distance} från vägmitt)`;
+  }
   let routeDragTimer = null;
   var routePlanner = FieldRoute.mount({
     map, $, esc, distance: avstM, gps: () => fix, toast, ask: fraga,
@@ -1428,8 +1438,8 @@
     routePlanner.drive();
     const hit = fix?.res?.hit || null;
     setShield($('routeDriveShield'), hit);
-    $('routeDriveRoad').textContent = hit ? `Väg ${hit.name} · MED ${fmtM(hit.med)}` : 'Ingen statlig väg inom 75 m';
-    $('routeDriveGps').textContent = fix ? `GPS: ${Math.round(fix.acc)} m noggrannhet` : 'GPS väntar …';
+    $('routeDriveRoad').textContent = hit ? `Väg ${hit.name} · MED ${fmtM(hit.med)}` : gpsRoadStatus(fix);
+    $('routeDriveGps').textContent = fix ? [gpsAccuracyText(fix.acc), nearestRoadText(fix.near)].filter(Boolean).join(' · ') : '';
   }
   $('btnRoute').onclick = () => {
     gubbe(false); stangVagkort(); map.closePopup();
@@ -1452,8 +1462,9 @@
     const c = p.coords;
     const [E, N] = Sweref.toSweref(c.latitude, c.longitude);
     const heading = (c.speed != null && c.speed > 1.5 && c.heading != null && !isNaN(c.heading)) ? c.heading : null;
-    const res = Engine.locate(E, N, { prevName: curName, heading });
-    fix = { lat: c.latitude, lon: c.longitude, E, N, acc: c.accuracy, heading, t: Date.now(), res };
+    const res = gpsRoad(E, N, c.accuracy, heading);
+    const near = res.hit ? null : Engine.nearestAny(E, N);
+    fix = { lat: c.latitude, lon: c.longitude, E, N, acc: c.accuracy, heading, t: Date.now(), res, near };
     const ll = [c.latitude, c.longitude];
     me.setLatLng(ll).setIcon(meIcon(heading)); accC.setLatLng(ll).setRadius(c.accuracy || 1);
     if (!map.hasLayer(me)) { me.addTo(map); accC.addTo(map); }
@@ -1479,7 +1490,7 @@
       $('hudMed').textContent = fmtM(hit.med);
       $('hudMot').innerHTML = 'MOT <b>' + fmtM(hit.mot) + '</b>';
       $('hudDir').textContent = dirText;
-      const parts = [`${Math.round(hit.d)} m från vägen`, `GPS ±${Math.round(fix.acc)} m`];
+      const parts = [`${Math.round(hit.d)} m från vägmitt`, gpsAccuracyText(fix.acc)];
       { const vt = vdText(Engine.findRoad(hit.name), hit.med); if (vt) parts.unshift(vt); }
       if (hit.also && hit.also.length) parts.unshift('Även väg ' + hit.also.join(', '));
       { const ra = rastVid(fix.lat, fix.lon); if (ra) parts.unshift('🅿 ' + ra.namn); }
@@ -1488,9 +1499,8 @@
     } else {
       curName = null;
       $('hudMed').textContent = '–'; $('hudMot').textContent = 'MOT –'; $('hudDir').textContent = '';
-      const n = Engine.nearestAny(fix.E, fix.N);
       const ra = rastVid(fix.lat, fix.lon);
-      $('hudInfo').textContent = (ra ? '🅿 ' + ra.namn + ' · ' : '') + 'Ingen statlig väg inom 75 m' + (n ? ` · närmast väg ${n.name} (${n.d < 1000 ? Math.round(n.d) + ' m' : (n.d / 1000).toFixed(1) + ' km'})` : '');
+      $('hudInfo').textContent = [ra ? '🅿 ' + ra.namn : '', gpsRoadStatus(fix), nearestRoadText(fix.near), gpsAccuracyText(fix.acc)].filter(Boolean).join(' · ');
       highlight(null);
     }
   }
@@ -1564,17 +1574,26 @@
   function roadInfoAt(lat, lon, prevName, maxD) {
     const [E, N] = Sweref.toSweref(lat, lon);
     const r = Engine.locate(E, N, { prevName, maxD: maxD || 100 }).hit;
+    return entryPosition(lat, lon, E, N, r);
+  }
+  function entryPosition(lat, lon, E, N, r) {
     return { lat, lon, E, N, road: r ? r.name : null, cls: r ? r.cls : null, med: r ? r.med : null, mot: r ? r.mot : null, dist: r ? r.d : null, also: r ? r.also : [], snap: r ? Sweref.toWgs(r.E, r.N) : null };
+  }
+  function gpsEntry(f) {
+    const { lat, lon, E, N, acc } = f;
+    const { hit } = f.res || gpsRoad(E, N, acc);
+    return { acc, rastPos: [lat, lon], ...entryPosition(lat, lon, E, N, hit) };
   }
 
   $('btnNew').addEventListener('click', ev => {
     if (matPa) { ev.preventDefault(); if (!mat) matStart(); return; }   // Mät åtgärd: knappen är Start här, ingen kamera
     const f = fix && Date.now() - fix.t < 30000 ? fix : null;
-    newDraft(f ? { acc: f.acc, rastPos: [f.lat, f.lon], ...roadInfoAt(f.lat, f.lon, curName) } : null);
+    newDraft(f ? gpsEntry(f) : null);
     if (!f) {
+      const waiting = draft;
       freshFix().then(ff => {
-        if (!draft || draft.placed) return;
-        if (ff) { Object.assign(draft, { acc: ff.acc, rastPos: [ff.lat, ff.lon] }, roadInfoAt(ff.lat, ff.lon, null)); }
+        if (draft !== waiting || draft.placed) return;
+        if (ff) Object.assign(draft, gpsEntry(ff));
         else { const c = map.getCenter(); Object.assign(draft, { rastPos: [c.lat, c.lng] }, roadInfoAt(c.lat, c.lng, null)); toast('Ingen GPS-position – flytta kartan så att nålen hamnar rätt', 4500); }
         draft.placed = true; fillEntryRoad(draft); placeEntryMap();
       });
