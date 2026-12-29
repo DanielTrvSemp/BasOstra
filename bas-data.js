@@ -169,47 +169,90 @@
     }
     return heights;
   }
-  function chart(h, label) {
+  function profileRoad(width, x, top, bottom) {
+    const edge = Number.isFinite(width) && width > 0 ? width / 2 : null;
+    const shown = edge != null && edge <= 25;
+    const left = x(-Math.min(edge ?? 0,25)), right = x(Math.min(edge ?? 0,25));
+    const shade = edge == null ? '' : `<rect class="sl-road-surface" x="${left}" y="${top}" width="${right-left}" height="${bottom-top}" fill="#eceeea"/>`;
+    const marks = `<path class="sl-road-center" d="M${x(0)} ${top}V${bottom}" stroke="#315979" stroke-width="1.5"/>`
+      + (shown ? `<path class="sl-road-edge" d="M${left} ${top}V${bottom} M${right} ${top}V${bottom}" stroke="#8b5918" stroke-width="1.5" stroke-dasharray="4 3"/>` : '');
+    const note = edge == null ? 'Registrerad vägbredd saknas för sektionen.'
+      : `Registrerad vägbredd ${fmt(width,' m')} (NVDB via PMSv4). ${shown ? `Streckat vid uppskattade vägkanter, ${fmt(edge,' m')} från vägmitt.` : 'De uppskattade vägkanterna ligger utanför profilen.'}`;
+    return { shade, marks, note };
+  }
+  const profileControl = '<label>Avstånd från vägmitt <input data-profile-position type="range" min="0" max="50" value="25" step="1"></label><output data-profile-output aria-live="polite"></output>';
+  function bindProfileCursor(box, h, extra, position = 25) {
+    const svg = box.querySelector('[data-profile]'), slider = box.querySelector('[data-profile-position]');
+    const cursor = svg.querySelector('[data-profile-cursor]'), output = box.querySelector('[data-profile-output]');
+    const [left,right,top,bottom] = svg.dataset.profile.split(' ').map(Number);
+    slider.value = position;
+    slider.oninput = () => {
+      const i = +slider.value, x = left + i * (right-left)/50;
+      cursor.setAttribute('d', i === 25 ? '' : `M${x} ${top}V${bottom}`);
+      const side = i === 25 ? 'Vägmitt' : Math.abs(i-25)+' m '+(i<25?'vänster':'höger');
+      output.textContent = side + ' · Höjd ' + (Number.isFinite(h[i]) ? fmt(h[i],' m') : 'saknas') + (extra ? extra(i) : '');
+    };
+    svg.onclick = ev => {
+      const matrix = svg.getScreenCTM();
+      if (!matrix) return;
+      const point = svg.createSVGPoint();
+      point.x = ev.clientX; point.y = ev.clientY;
+      const {x} = point.matrixTransform(matrix.inverse());
+      slider.value = Math.max(0,Math.min(50,Math.round((x-left)*50/(right-left))));
+      slider.oninput();
+    };
+    slider.oninput();
+  }
+  function chart(h, label, width) {
     const valid = h.filter(Number.isFinite);
     if (h.length !== 51 || valid.length < 2) throw Error('För få höjdpunkter nära sektionen. Kontrollera område och koordinatsystem.');
     const low = Math.floor(Math.min(...valid)), high = Math.max(low+1,Math.ceil(Math.max(...valid)));
-    const x = i => 45 + i*7, y = z => 155 - (z-low)/(high-low)*135;
-    const dots = h.map((z,i) => Number.isFinite(z) ? `<circle cx="${x(i)}" cy="${y(z)}" r="2" fill="#12653f"/>` : '').join('');
-    const path = h.map((z,i) => Number.isFinite(z) ? (Number.isFinite(h[i-1])?'L':'M') + x(i)+' '+y(z) : '').join(' ');
+    const x = d => 220 + d*7, y = z => 155 - (z-low)/(high-low)*135;
+    const road = profileRoad(width,x,12,158);
+    const dots = h.map((z,i) => Number.isFinite(z) ? `<circle cx="${x(i-25)}" cy="${y(z)}" r="2" fill="#12653f"/>` : '').join('');
+    const path = h.map((z,i) => Number.isFinite(z) ? (Number.isFinite(h[i-1])?'L':'M') + x(i-25)+' '+y(z) : '').join(' ');
     return `<section><b>Markprofil · 50 m tvärs vägen</b><small>${esc(label)} · ${valid.length} av 51 höjder · meter</small>
-      <svg viewBox="0 0 420 187" role="img" aria-label="Höjd i meter från vänster till höger i MED-riktningen">
+      <svg viewBox="0 0 420 187" data-profile="45 395 12 158" role="img" aria-label="Höjd i meter från vänster till höger i MED-riktningen">
+      ${road.shade}
       ${[low,(low+high)/2,high].map(v=>`<path d="M45 ${y(v)}H395" stroke="#d8e1de"/><text x="40" y="${y(v)+4}" text-anchor="end">${fmt(v)}</text>`).join('')}
-      <path d="M220 12V158" stroke="#688196" stroke-dasharray="4 3"/><path d="${path}" fill="none" stroke="#12653f" stroke-width="2"/>${dots}
+      ${road.marks}<path d="${path}" fill="none" stroke="#12653f" stroke-width="2"/>${dots}<path data-profile-cursor stroke="#1764ac" stroke-width="2"/>
       <text x="45" y="177">Vä 25 m</text><text x="220" y="177" text-anchor="middle">Vägmitt</text><text x="395" y="177" text-anchor="end">Hö 25 m</text></svg>
-      <label>Avstånd från vägmitt <input type="range" min="0" max="50" value="25" step="1"></label><output></output>
-      <small>Vänster och höger i MED-riktningen. Höjdskalan anpassas. Kontrollera slänten i fält.</small></section>`;
+      ${profileControl}
+      <small class="sl-edge-note">${road.note}</small><small>Vänster och höger i MED-riktningen. Höjdskalan anpassas. Kontrollera slänten i fält.</small></section>`;
   }
-  function drawProfile(box, h, label) {
-    box.innerHTML = chart(h,label);
-    const slider = box.querySelector('input');
-    slider.oninput = () => {
-      const i = +slider.value, j = i>45 ? i-5 : i+5, span = h.slice(Math.min(i,j), Math.max(i,j)+1);
+  function drawProfile(box, h, label, width, position = 25) {
+    box.innerHTML = chart(h,label,width);
+    bindProfileCursor(box,h,i => {
+      const j = i>45 ? i-5 : i+5, span = h.slice(Math.min(i,j), Math.max(i,j)+1);
       const slope = span.every(Number.isFinite) ? fmt(100*(h[j]-h[i])/(j-i),' %') : '–';
-      box.querySelector('output').textContent = (i===25 ? 'Vägmitt' : Math.abs(i-25)+' m '+(i<25?'vänster':'höger')) + ' · Höjd ' + fmt(h[i],' m') + ' · Lutning åt höger ('+ (Math.min(i,j)-25)+' till '+ (Math.max(i,j)-25)+' m) '+slope;
-    };
-    slider.oninput();
+      return ' · Lutning åt höger ('+ (Math.min(i,j)-25)+' till '+ (Math.max(i,j)-25)+' m) '+slope;
+    },position);
   }
   function profile(box, r, m) {
     const c = crossSection(r,m);
     box.innerHTML = `<div class="bd-height" aria-live="polite">Hämtar markhöjd …</div>
       <section><b>Lokalt höjdunderlag</b><small>Välj XYZ i SWEREF 99 TM med öst, nord och höjd i meter, en punkt per rad. Använd ett utsnitt med högst 1 m rutnät. Filen stannar på enheten.</small>
-      <label class="bd-upload">Välj XYZ<input type="file" accept=".xyz,.txt,.csv"></label>
-      <small><a target="_blank" rel="noopener" href="https://geotorget.lantmateriet.se/geodataprodukter/markhojd-direkt">Markhöjd Direkt ↗</a> kräver att organisationen ansluter sitt konto.</small></section>`;
+      <label class="bd-upload">Välj XYZ<input type="file" accept=".xyz,.txt,.csv"></label></section>`;
     const out = box.querySelector('.bd-height'), file = box.querySelector('input[type=file]');
-    let seq = 0;
+    let seq = 0, shown, width = facts(r.name,m).width;
+    function draw(h, label, position) {
+      drawProfile(out,h,label,width,position);
+      shown = { h, label };
+    }
+    ensure(r.name).then(() => {
+      const current = facts(r.name,m).width;
+      if (width === current) return;
+      width = current;
+      if (shown && out.isConnected) draw(shown.h,shown.label,out.querySelector('input').value);
+    });
     file.onchange = async () => {
       const f = file.files[0]; if (!f) return;
       const nr = ++seq;
       try {
         if (f.size > 12*1024*1024) throw Error('Välj ett mindre utsnitt, högst 12 MB.');
         const h = sampleXYZ(await f.text(),c.points);
-        if (nr===seq) drawProfile(out,h,f.name);
-      } catch(e) { if (nr===seq) out.textContent = e.message; }
+        if (nr===seq) draw(h,f.name);
+      } catch(e) { if (nr===seq) { shown = null; out.textContent = e.message; } }
       file.value = '';
     };
     const q = '&e='+c.e.toFixed(2)+'&n='+c.n.toFixed(2)+'&a='+c.a.toFixed(6);
@@ -220,12 +263,12 @@
         v = await Ark.get('markprofil',null,q);
         if (seq) return;
         if (!Array.isArray(v.heights)) throw Error('Markhöjd saknas för den här sektionen.');
-        drawProfile(out,v.heights,'Lantmäteriet · Markhöjd Direkt');
+        draw(v.heights,'Lantmäteriet · Markhöjd Direkt');
         local('terrain'+q,v).catch(()=>{});
       } catch (e) {
         v = await local('terrain'+q).catch(()=>null);
         if (seq) return;
-        if (v?.heights) drawProfile(out,v.heights,'Sparad markprofil · '+date(v.fetchedAt));
+        if (v?.heights) draw(v.heights,'Sparad markprofil · '+date(v.fetchedAt));
         else out.textContent = heightError(e.message);
       }
     })();
@@ -316,5 +359,5 @@
       await new Promise(done => setTimeout(done,1500));
     }
   }
-  g.RoadInfo = { init, ensure, facts, runs, detail, open, section, crossSection, sampleXYZ, chart, showData };
+  g.RoadInfo = { init, ensure, facts, runs, detail, open, section, crossSection, sampleXYZ, profileRoad, profileControl, bindProfileCursor, chart, showData };
 })(window);

@@ -154,6 +154,8 @@
 .sl-dialog .sl-samples b {display:block;color:var(--sl)}
 .sl-dialog .sl-samples [aria-pressed=true] {outline:2px solid var(--sl)}
 .sl-section {display:block;width:100%;font-size:12px;fill:#52667c}
+[data-profile] {cursor:crosshair}
+[data-profile-output] {display:block;color:#10583a;font-weight:600;margin:0 0 8px}
 .sl-edit {align-items:end;margin:0}
 .sl-edit label {flex:1}
 .sl-dialog .sl-edit button {color:#9e3228;background:#fff0eb;font-size:20px}
