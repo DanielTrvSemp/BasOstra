@@ -3,6 +3,9 @@
 (function (g) {
   const E_ROADS = new Set([4, 6, 10, 12, 14, 16, 18, 20, 22, 45, 47, 55, 65]);
   const CELL = 400;
+  const GPS_MAX_ACCURACY = 30;
+  const GPS_MAP_MARGIN = 8;
+  const GPS_DEFAULT_HALF_WIDTH = 6;
   const roads = [];
   const grid = new Map();
   const key = (cx, cy) => cx * 1000003 + cy;
@@ -69,7 +72,8 @@
   function locate(E, N, opts) {
     opts = opts || {};
     const maxD = opts.maxD || 75;
-    const list = candidates(E, N, maxD);
+    const nearby = candidates(E, N, maxD);
+    const list = opts.accept ? nearby.filter(opts.accept) : nearby;
     if (!list.length) return { hit: null, list };
     let hit = list[0];
     const prev = opts.prevName && list.find(c => c.name === opts.prevName);
@@ -84,6 +88,18 @@
     // andra vägnummer på samma sträcka (gästvägar)
     hit.also = list.filter(c => c !== hit && c.d <= hit.d + 4).map(c => c.name);
     return { hit, list };
+  }
+
+  function locateGps(E, N, { accuracy, heading, prevName, widthAt } = {}) {
+    if (!Number.isFinite(accuracy) || accuracy < 0 || accuracy > GPS_MAX_ACCURACY) {
+      return { hit: null, list: [], poorAccuracy: true };
+    }
+    return locate(E, N, { heading, prevName, accept: ({ name, med, d }) => {
+      const width = widthAt?.(name, med);
+      const halfWidth = Number.isFinite(width) && width > 0 ? width / 2 : GPS_DEFAULT_HALF_WIDTH;
+      // Osäkerhetscirkeln måste nå den uppskattade vägen, med marginal för kartgeometrin.
+      return d <= halfWidth + accuracy + GPS_MAP_MARGIN;
+    } });
   }
 
   function nearestAny(E, N) {
@@ -191,5 +207,5 @@
     return inside;
   }
 
-  g.Engine = { load, iVarmland, locate, candidates, nearestAny, findRoad, pointAt, segment, latlngs, labelPoints, labelMeds, roads, roadName, doAt, doNear, DO_LIST, nearestOn };
+  g.Engine = { load, iVarmland, locate, locateGps, candidates, nearestAny, findRoad, pointAt, segment, latlngs, labelPoints, labelMeds, roads, roadName, doAt, doNear, DO_LIST, nearestOn };
 })(window);
