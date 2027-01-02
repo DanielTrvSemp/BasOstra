@@ -312,15 +312,25 @@
   <div class="sheet-body">
     <div class="do-kort"><label for="kartaDo">Driftområde</label><select id="kartaDo"></select></div>
     <div id="flikPunkter" class="flik hidden">
-    <button id="lgPa" class="pa-knapp"></button>
-    <button id="lgInvPunkter" class="pa-knapp inv-pa hidden" type="button"></button>
-    <div id="lgPf" class="lg-pf">
-      <button id="lgInv" class="inv-rad"></button>
-      <div class="fld-lbl sm" id="lgPStatusL">Status</div>
-      <div class="chips st-chips" id="lgPStatus"></div>
-      <div class="fld-lbl sm tr-head">Arbete<span><button class="link" id="lgArbAlla">Alla</button> · <button class="link" id="lgArbInga">Inga</button></span></div>
-      <div class="trad" id="lgPArbete"></div>
-    </div>
+      <div class="lg-underlag">
+        <button id="lgPa" class="pa-knapp" type="button"></button>
+        <button id="lgInvPunkter" class="pa-knapp inv-pa hidden" type="button"></button>
+        <button id="lgInv" class="inv-rad" type="button"></button>
+      </div>
+      <section id="lgPStatusKort" class="lg-kort" aria-labelledby="lgPStatusL">
+        <h3 id="lgPStatusL">Status</h3>
+        <div class="chips st-chips" id="lgPStatus" role="group" aria-labelledby="lgPStatusL"></div>
+      </section>
+      <section class="lg-kort" aria-labelledby="lgPArbeteL">
+        <div class="tr-head">
+          <h3 id="lgPArbeteL">Arbete</h3>
+          <div class="chips" id="lgArbVal" role="group" aria-labelledby="lgPArbeteL">
+            <button type="button" id="lgArbAlla">Alla</button>
+            <button type="button" id="lgArbInga">Inga</button>
+          </div>
+        </div>
+        <div class="trad" id="lgPArbete"></div>
+      </section>
     </div>
     <div id="flikLager" class="flik">
       <section class="lg-kort">

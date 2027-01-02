@@ -23,8 +23,8 @@
     if (ev.target.closest?.('.bas-dialog')) return;
     const openMenus = [...document.querySelectorAll('.sheet[data-dismiss-outside]:not(.hidden)')];
     const menu = openMenus[openMenus.length - 1];
-    const panorerarMedKartlager = menu?.classList.contains('kartlager-oppen') && ev.target.closest?.('#map');
-    if (menu && !menu.contains(ev.target) && !panorerarMedKartlager) {
+    const karttryck = menu?.id === 'sheetPunkter' && ev.target.closest?.('#map');
+    if (menu && !menu.contains(ev.target) && !karttryck) {
       const close = menu.querySelector('[data-close]');
       if (close) close.click(); else menu.classList.add('hidden');
     }
@@ -789,7 +789,7 @@
       invMap.classList.toggle('hidden', !invLage);
       invMap.classList.toggle('pa', pa);
       invMap.setAttribute('aria-pressed', String(pa));
-      invMap.innerHTML = `<span class="pa-txt"><b>${pa ? 'Inventerings-ID visas' : 'Inventerings-ID är släckta'}</b><small>${pa ? pfLista ? `${syns} ID på kartan · tryck för att släcka` : 'Hämtar inventerings-ID …' : 'Tryck för att visa ID längs vägen'}</small></span><span class="pa-sw"><i></i></span>`;
+      invMap.innerHTML = `<span class="pa-txt"><b>Inventerings-ID</b></span>${pa && pfLista ? `<small class="lg-antal">${syns} på kartan</small>` : ''}<span class="pa-sw" aria-hidden="true"><i></i></span>`;
       invMap.onclick = vaxla;
     }
     const typer = [...new Set([...invNames(), ...Object.keys(ant)])];
@@ -1159,7 +1159,6 @@
     const byterFlik = kartFlik !== f;
     kartFlik = f;
     const sheet = $('sheetPunkter');
-    sheet.classList.toggle('kartlager-oppen', f === 'lager');
     $('kartFlikar').querySelectorAll('button').forEach(b => {
       b.classList.toggle('sel', b.dataset.f === f);
       b.setAttribute('aria-pressed', String(b.dataset.f === f));
@@ -1222,36 +1221,32 @@
   };
   let pfVisade = null;   // antal punkter som syns just nu
   function renderPunktfilter() {
-    const box = $('lgPf'); if (!box) return;
     const pa = LAGER.punkter !== 'av';
-    box.classList.toggle('pf-av', !pa);
     $('lgPa').classList.toggle('pa', pa);
     $('lgPa').setAttribute('aria-pressed', String(pa));
-    const punktNamn = invLage ? 'Vanliga punkter' : 'Punkterna';
-    $('lgPa').innerHTML = `<span class="pa-txt"><b>${pa ? `${punktNamn} visas` : `${punktNamn} är släckta`}</b><small>${pa ? (pfVisade != null ? `${pfVisade} ${invLage ? 'vanliga punkter' : 'punkter'} på kartan med valen nedan` : 'Hämtar …') : invLage ? 'Släckta som standard · tryck för att visa' : 'Tryck för att tända'}</small></span><span class="pa-sw"><i></i></span>`;
+    const punktNamn = invLage ? 'Vanliga punkter' : 'Punkter på kartan';
+    $('lgPa').innerHTML = `<span class="pa-txt"><b>${punktNamn}</b></span>${pa && pfVisade != null ? `<small class="lg-antal">${pfVisade} visas</small>` : ''}<span class="pa-sw" aria-hidden="true"><i></i></span>`;
     $('lgPa').onclick = async () => { setPunkter(pa ? 'av' : 'pa'); renderPunktfilter(); await applyPoints(true); renderPunktfilter(); };
-    $('lgInv').classList.toggle('pa', invLage);
-    $('lgInv').innerHTML = invLage ? '<span><b>Avsluta inventering</b><small>Tillbaka till vanliga punkter</small></span><i>›</i>'
-      : '<span><b>Starta inventering</b><small>Eget läge med ID, förslag till åtgärd och inventeringsrapport</small></span><i>›</i>';
+    $('lgInv').innerHTML = `<b>${invLage ? 'Avsluta inventering' : 'Starta inventering'}</b><i aria-hidden="true">›</i>`;
     const lista = pfLista || listCache || [];
     const st = $('lgPStatus');
-    $('lgPStatusL').classList.toggle('hidden', invLage); st.classList.toggle('hidden', invLage);
+    $('lgPStatusKort').classList.toggle('hidden', invLage);
     if (!invLage) {
       const ant = {};
       lista.forEach(p => { if (lageOk(p) && (PF.do === 'alla' || doAv(p) === PF.do)) { const n = Status.norm(p.status); ant[n] = (ant[n] || 0) + 1; } });
-      st.innerHTML = Status.namn.filter(x => x !== 'Inventering' && x !== 'Avförd').map(x => `<button data-v="${esc(x)}" class="${PF.status[x] ? 'sel' : ''}"><i class="st" style="background:${Status.farg(x)}"></i>${esc(x)}${ant[x] ? `<small>${ant[x]}</small>` : ''}</button>`).join('');
+      st.innerHTML = Status.namn.filter(x => x !== 'Inventering' && x !== 'Avförd').map(x => `<button type="button" data-v="${esc(x)}" class="${PF.status[x] ? 'sel' : ''}" aria-pressed="${!!PF.status[x]}"><i class="st" style="background:${Status.farg(x)}" aria-hidden="true"></i>${esc(x)}${ant[x] ? `<small>${ant[x]}</small>` : ''}</button>`).join('');
       st.querySelectorAll('button').forEach(b => b.onclick = () => { PF.status[b.dataset.v] = !PF.status[b.dataset.v]; sparaPF(); pfUppdatera(); });
     }
     const rot = pfTrad(lista.filter(p => pfVisa(p, true)));
     const rad = (n, niva) => {
       const l = lage(n), barn = [...n.barn.values()].sort(kodSort), ihop = barn.length === 1 && !barn[0].barn.size && barn[0].namn.startsWith(n.namn.split(' ')[0]);
       const kan = barn.length > 0 && !ihop, ut = kan && oppna.has(n.k);
-      return `<div class="tr-rad tr-${niva}"><button class="tr-chk ${l}" data-k="${esc(n.k)}" aria-label="Visa ${esc(n.namn)}"></button>`
-        + `<button class="tr-namn" data-u="${kan ? esc(n.k) : ''}">${kan ? `<i class="tr-pil${ut ? ' ut' : ''}">›</i>` : '<i class="tr-pil tom"></i>'}<span>${esc(n.namn)}</span></button><span class="tr-n">${n.n}</span></div>`
+      return `<div class="tr-rad tr-${niva}"><button class="tr-chk ${l}" data-k="${esc(n.k)}" aria-label="Visa ${esc(n.namn)}" aria-pressed="${l === 'del' ? 'mixed' : l === 'pa'}"></button>`
+        + `<button class="tr-namn" data-u="${kan ? esc(n.k) : ''}" ${kan ? `aria-expanded="${ut}"` : ''}>${kan ? `<i class="tr-pil${ut ? ' ut' : ''}" aria-hidden="true">›</i>` : '<i class="tr-pil tom"></i>'}<span>${esc(n.namn)}</span></button><span class="tr-n">${n.n}</span></div>`
         + (ut ? barn.map(c => rad(c, niva + 1)).join('') : '');
     };
     const topp = [...rot.barn.values()].sort(kodSort);
-    $('lgPArbete').innerHTML = topp.length ? topp.map(n => rad(n, 1)).join('') : `<p class="hint">${lista.length ? 'Inga punkter med det här urvalet.' : 'Listan hämtas …'}</p>`;
+    $('lgPArbete').innerHTML = topp.length ? topp.map(n => rad(n, 1)).join('') : `<p class="hint">${pfLista || listCache ? 'Inga punkter med det här urvalet.' : Ark.conn() ? 'Listan hämtas …' : 'Koppla appen till listan för att visa arbeten.'}</p>`;
     const hitta = k => { const leta = n => n.k === k ? n : [...n.barn.values()].map(leta).find(Boolean); return leta(rot); };
     $('lgPArbete').querySelectorAll('.tr-chk').forEach(b => b.onclick = () => { const n = hitta(b.dataset.k); if (n) { pfVaxla(n); pfUppdatera(); } });
     $('lgPArbete').querySelectorAll('.tr-namn').forEach(b => b.onclick = () => {
