@@ -64,7 +64,13 @@
     const plats = o.pano ? `pano=${encodeURIComponent(o.pano)}` : `location=${o.lat.toFixed(6)},${o.lon.toFixed(6)}`;
     const u = 'https://www.google.com/maps/embed/v1/streetview?key=' + encodeURIComponent(nyckel()) +
       `&${plats}&heading=${Math.round(((o.heading || 0) + 360) % 360)}&pitch=${Math.round(o.pitch ?? -4)}&fov=${o.fov || fovAv(o.zoom)}&language=sv&region=SE`;
-    box.innerHTML = `<div class="gv-ram"><span class="gv-laddar">Hämtar gatubild från Google …</span><iframe src="${u}" allowfullscreen referrerpolicy="no-referrer-when-downgrade" title="Gatuvy"></iframe></div>`;
+    box.innerHTML = `<div class="gv-ram"><span class="gv-laddar" data-loading role="status">Hämtar gatubild från Google …</span><iframe allowfullscreen referrerpolicy="no-referrer-when-downgrade" title="Gatuvy"></iframe></div>`;
+    const frame = box.querySelector('iframe'), status = box.querySelector('.gv-laddar');
+    const timer = setTimeout(() => {
+      status.removeAttribute('data-loading'); status.textContent = 'Google svarar inte just nu.';
+    }, 15000);
+    frame.addEventListener('load', () => { clearTimeout(timer); status.remove(); }, { once: true });
+    frame.src = u;
   }
 
   // Visar gatuvyn i box. o = { lat, lon, heading, vag, onInfo(info, notis) }
@@ -94,13 +100,14 @@
       return true;
     };
     if (nekad) { tillEnkel(); return k; }
-    box.innerHTML = '<div class="gv-ram"><span class="gv-laddar">Hämtar gatubild från Google …</span><div class="gv-pano"></div><div class="gv-sek hidden"></div></div>';
+    box.innerHTML = '<div class="gv-ram"><span class="gv-laddar" data-loading role="status">Hämtar gatubild från Google …</span><div class="gv-pano"></div><div class="gv-sek hidden"></div></div>';
     vidNekad.add(tillEnkel);
     try {
       const maps = await ladda();
       const { StreetViewPanorama } = await maps.importLibrary('streetView');
       if (stangd) return k;
       const div = box.querySelector('.gv-pano'), sek = box.querySelector('.gv-sek'), laddar = box.querySelector('.gv-laddar');
+      div.style.visibility = 'hidden';
       pano = new StreetViewPanorama(div, {
         ...(o.pano ? { pano: o.pano } : { position: { lat: o.lat, lng: o.lon } }), pov: { heading: o.heading || 0, pitch: o.pitch ?? -4 }, zoom: o.zoom ?? 0.6,
         addressControl: false, fullscreenControl: false, motionTracking: false, motionTrackingControl: false,
@@ -110,6 +117,7 @@
         ram = 0;
         if (pano && typeof pano.getStatus === 'function' && pano.getStatus() !== 'OK') return;   // ingen bild här (än)
         const p = pano && pano.getPosition(); if (!p) return;
+        div.style.visibility = ''; laddar.classList.add('hidden'); laddar.removeAttribute('data-loading');
         const pov = pano.getPov() || {}, lat = p.lat(), lon = p.lng(), h = pov.heading || 0;
         const hit = sektion(lat, lon, o.vag);
         senast = { lat, lon, heading: h, pitch: pov.pitch || 0, zoom: typeof pano.getZoom === 'function' ? pano.getZoom() : 0.6,
@@ -128,18 +136,21 @@
       pano.addListener('status_changed', async () => {
         const ok = pano && pano.getStatus() === 'OK';
         div.style.visibility = ok ? '' : 'hidden';
-        if (ok) return;
+        if (ok) { laddar.classList.add('hidden'); laddar.removeAttribute('data-loading'); snart(); return; }
+        laddar.classList.remove('hidden');
         sek.classList.add('hidden'); senast = null;
         // Ingen gatubild inom 50 m (vanligt på mindre vägar): hoppa till närmaste inom 400 m
         if (!sokt && !o.pano) {
-          sokt = true; laddar.textContent = 'Letar efter närmaste gatubild …'; o.onInfo && o.onInfo(null, 'Letar efter närmaste gatubild …');
+          sokt = true; laddar.setAttribute('data-loading', ''); laddar.textContent = 'Letar efter närmaste gatubild …'; o.onInfo && o.onInfo(null, 'Letar efter närmaste gatubild …');
           const n = await narmaste(maps, o.lat, o.lon, 400);
-          if (stangd || !pano) return;
+          if (stangd || !pano || pano.getStatus() === 'OK') return;
           if (n) { hopp = n; pano.setPano(n.pano); return; }
         }
+        laddar.removeAttribute('data-loading');
         laddar.textContent = `Google har ingen gatubild inom ${sokt ? 400 : 50} m härifrån.`;
         o.onInfo && o.onInfo(null, 'Ingen gatubild här – Google har inte fotograferat den här delen av vägen. Prova en bit bort.');
       });
+      snart();
     } catch (e) {
       console.warn('gatuvy', e);
       if (!stangd) tillEnkel();

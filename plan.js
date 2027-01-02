@@ -68,7 +68,7 @@
   }
   function mount(map,planner,container,doVal,register,close){
     const layer=L.layerGroup().addTo(map), cache=new WeakMap();
-    let plan=null, previous=false,scope='',checking=0,enabled=new Set(),message='',visible=[];
+    let plan=null, previous=false,scope='',checking=0,enabled=new Set(),message='',visible=[],loading=false;
     const same=c=>c?.url===Ark.conn()?.url&&c?.key===Ark.conn()?.key;
     const key=()=>scope+':show:'+doVal();
     const rows=()=>plan?.rows||[];
@@ -93,6 +93,11 @@
       if(!planner.current())btn('Till fältlistan',()=>{planner.open();planner.add(lat,lng,label,'plan:'+plan.rev+':'+r.row)});
       L.popup({maxWidth:310}).setLatLng(e.latlng).setContent(el).openOn(map);
     }
+    function planLoading(on){
+      loading=on;
+      const meta=container.querySelector('summary small');
+      if(meta)meta.toggleAttribute('data-loading',on);
+    }
     function render(){
       layer.clearLayers();
       const list=rows().filter(r=>doVal()==='alla'||r.region===doVal());
@@ -104,7 +109,7 @@
           .bindTooltip(esc(group(r)+' · '+(r.name||r.road)),{sticky:true}).on('click',e=>popup(e,r)).addTo(layer);
       }
       const expanded=container.querySelector('details')?.open;
-      container.innerHTML=`<details class="bd-layer" name="kartlager-detaljer" ${expanded?'open':''}><summary>Underhållsplaner<small class="${visible.length?'on':''}">${plan?visible.length+' av '+list.length:'Excel'}</small></summary>
+      container.innerHTML=`<details class="bd-layer" name="kartlager-detaljer" ${expanded?'open':''}><summary>Underhållsplaner<small class="${visible.length?'on':''}" ${loading?'data-loading':''}>${plan?visible.length+' av '+list.length:'Excel'}</small></summary>
         <p>${esc(message)} ${plan?'V'+plan.rev+' · '+esc(date(plan.at))+' · '+esc(doVal()==='alla'?'Alla områden':doVal()):''}</p>
         <div>${groups.map((k,i)=>`<button data-index="${i}" aria-pressed="${enabled.has(k)}"><i style="background:${colors[list.find(r=>group(r)===k).type]}"></i>${esc(k)} (${list.filter(r=>group(r)===k).length})</button>`).join('')}</div>
         <div><button data-import>Planer och import</button><button data-fit ${visible.length?'':'disabled'}>Visa på kartan</button></div></details>`;
@@ -123,6 +128,7 @@
     }
     async function refresh(){
       const c=Ark.conn(),id=++checking,k='underhall:1:'+(c?.url||'');
+      planLoading(!!c);
       if(scope!==k){
         scope=k;plan=null;previous=false;message=c?'Hämtar …':'Anslut arket för att dela planer.';areaChanged();
         if(!c)return;
@@ -135,12 +141,13 @@
         const j=await Ark.get('underhallsplan',c,plan?'&since='+plan.rev:'');
         if(id===checking&&same(c))accept(j);
       }catch{if(id===checking){message=plan?'Lokal kopia. Kontrollera anslutningen.':'Kunde inte hämta plan.';render()}}
+      finally{if(id===checking)planLoading(false)}
     }
     async function publish(c,rev,items,filename){
       if(!c||!same(c))throw Error('Kontrollera anslutningen till arket.');
       const j=await Ark.get('underhallsplan',c,'&since='+rev);
       if(!same(c)||j.planVersion!==1||j.rev!==rev)throw Error('Planen eller anslutningen har ändrats. Hämta på nytt.');
-      ++checking;
+      ++checking;planLoading(false);
       const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),40000);
       try {
         const result=await fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},signal:ctl.signal,
@@ -152,7 +159,7 @@
 
     function open(){
       const c=Ark.conn(),rev=plan?.rev||0,old=rows();
-      const d=dialog('Underhållsplaner','Kartlager · Excel',`<div class="bd-scroll">
+      const d=dialog('Underhållsplaner','Kartlager · Excel',`<p class="bp-loading bas-loading hidden" role="status"></p><div class="bd-scroll">
         <section><b>${esc(plan?.filename||'Ingen plan inläst')}</b>
           <small>${plan?`Version ${rev} · ${old.length} sträckor · ${date(plan.at)} · ${esc(plan.by)}`:esc(message)}</small>
           <div class="bp-actions"><button data-reload>Hämta senaste</button>${previous?'<button data-undo>Återställ föregående</button>':''}</div>
@@ -163,14 +170,18 @@
         <div class="bp-actions"><button data-template>Hämta mall</button><button class="bd-go" data-pick>Välj Excel-fil</button></div><input hidden style="display:none" type="file" accept=".xlsx"></section>
         <div data-setup></div><div data-preview></div><p role="status"></p></div>`);
       d.classList.add('bp-dialog');
-      const $=s=>d.querySelector(s),file=$('input[type=file]'),out=$('[data-preview]'),setup=$('[data-setup]'),msg=$('[role=status]');
-      const lock=b=>{d.locked=b;d.querySelector('.bd-close').disabled=b;$('.bd-scroll').inert=b};
+      const $=s=>d.querySelector(s),file=$('input[type=file]'),out=$('[data-preview]'),setup=$('[data-setup]'),msg=$('.bd-scroll [role=status]'),progress=$('.bp-loading');
+      const lock=text=>{
+        const active=!!text;
+        d.locked=active;$('.bd-close').disabled=active;$('.bd-scroll').inert=active;
+        progress.textContent=text||'';progress.classList.toggle('hidden',!active);
+      };
       $('[data-template]').onclick=()=>download('BAS underhållsplan',[names.slice(0,10)]);
       $('[data-pick]').onclick=()=>file.click();
-      $('[data-reload]').onclick=async()=>{lock(true);try{await refresh();d.close();open()}finally{lock(false)}};
+      $('[data-reload]').onclick=async()=>{lock('Hämtar senaste planen …');try{await refresh();d.close();open()}finally{lock(false)}};
       async function commit(items,filename,omitted){
         if(!confirm(`Ersätt hela den gemensamma planen för alla driftområden med ${items.length} sträckor? ${omitted} rader lämnas utanför. Föregående version kan återställas.`))return;
-        lock(true);msg.textContent='Sparar och kontrollerar …';
+        msg.textContent='';lock('Sparar och kontrollerar …');
         try{
           await publish(c,rev,items,filename);
           setup.innerHTML='';out.innerHTML='';msg.textContent='';
@@ -180,13 +191,14 @@
         }catch(e){msg.textContent=e.message;msg.scrollIntoView({block:'nearest'})}finally{lock(false)}
       }
       if($('[data-undo]'))$('[data-undo]').onclick=async()=>{
+        lock('Hämtar föregående plan …');
         try{const j=await Ark.get('underhallsplan',c,'&previous=1');if(!j.plan?.rows||j.rev!==rev)throw Error('Hämta senaste versionen först.');
           await commit(j.plan.rows,j.plan.filename,0);
-        }catch(e){msg.textContent=e.message}
+        }catch(e){msg.textContent=e.message}finally{lock(false)}
       };
       file.onchange=async()=>{
         const f=file.files[0];if(!f)return;
-        file.value='';setup.innerHTML=out.innerHTML='';msg.textContent='Läser filen på den här enheten …';lock(true);
+        file.value='';setup.innerHTML=out.innerHTML=msg.textContent='';lock('Läser filen på den här enheten …');
         try{
           const sheets=(await PlanReader.read(f)).filter(x=>x.rows.length);
           if(!sheets.length)throw Error('Inga ifyllda blad hittades.');

@@ -98,6 +98,7 @@
     const status = $('.wr-status'), add = $('.wr-add'), submit = $('.bd-go'), reload = $('.wr-read'), rows = $('.wr-items');
     let auth, list, original, dirty = false, busy = false;
     function protect() {
+      status.toggleAttribute('data-loading', busy);
       d.locked = busy || dirty;
       $('.bd-close').disabled = busy;
       submit.disabled = !auth || busy || !dirty;

@@ -109,9 +109,9 @@
     const nu=ws.map(w=>({level:w.level,reason:w.reason,est:valid(w.t)?[w.t,w.t]:null,typ:w.level>0&&!['no','none',''].includes(String(w.rain??'').toLowerCase())&&w.rain?(({rain:'Regn',snow:'Snö',drizzle:'Duggregn',sleet:'Snöblandat',freezingRain:'Underkylt regn',freezingDrizzle:'Underkylt duggregn'})[w.rain]||'Nederbörd'):null}));
     const hh=t=>new Date(t).toLocaleTimeString('sv-SE',{timeZone:'Europe/Stockholm',hour:'2-digit',minute:'2-digit'});
     const step=[[now,now+3*3600000],[now+3*3600000,now+6*3600000]];
-    const ahead=fc?step.map(([a,b])=>ws.map(w=>riskAhead(w,fc.get(w.id),a,b))):null;
+    const ahead=fc||!ws.length?step.map(([a,b])=>ws.map(w=>riskAhead(w,fc.get(w.id),a,b))):null;
     const kort=framKort('Nu',`kl. ${hh(now)}`,nu,true)+(ahead?framKort('+3 tim',`till ${hh(step[0][1])}`,ahead[0])+framKort('+6 tim',`till ${hh(step[1][1])}`,ahead[1]):
-      [['+3 tim',step[0][1]],['+6 tim',step[1][1]]].map(([r,t])=>`<div class="wx-kort wx-vantar"><div class="wx-kort-h"><b>${r}</b><small>till ${hh(t)}</small></div><small>Hämtar SMHI:s prognos …</small></div>`).join(''));
+      [['+3 tim',step[0][1]],['+6 tim',step[1][1]]].map(([r,t])=>`<div class="wx-kort wx-vantar"><div class="wx-kort-h"><b>${r}</b><small>till ${hh(t)}</small></div><small class="bas-loading">Hämtar SMHI:s prognos …</small></div>`).join(''));
     // Att uppmärksamma: stationer med hög eller förhöjd indikation nu eller framåt
     const lista=[];
     ws.forEach((w,i)=>{
@@ -164,7 +164,8 @@
   const NIV=[[0.6,3,'Trolig halka'],[0.3,2,'Möjlig halka'],[0,1,'Liten risk']];
   function dygnHtml(ws,fc,now,prog){return dygnData(ws,fc,now,prog).html}
   function dygnData(ws,fc,now,prog){
-    if(!fc)return {rader:[],kontroll:[],html:`<small>Hämtar SMHI:s prognos …</small>`};
+    if(!ws.length)return {rader:[],kontroll:[],html:'<small>Inga stationer i urvalet.</small>'};
+    if(!fc)return {rader:[],kontroll:[],html:'<small class="bas-loading" role="status">Hämtar SMHI:s prognos …</small>'};
     const kalib=prog?.kalib||{},verif=Array.isArray(prog?.verif)?prog.verif:[];
     const per=ws.map(w=>({w,m:dygn(w,fc.get(w.id),now,kalib[w.id])})).filter(x=>x.m.size);
     if(!per.length)return {rader:[],kontroll:[],html:`<small>SMHI:s prognos saknas för stationerna i urvalet.</small>`};
@@ -556,7 +557,7 @@
   // Bygger kartan i ett element: laddar rutnät, kustlinje och fälten, och kopplar reglaget
   function skandKarta(el,ws,now,omr,onRef){
     const tider=skandTider(now);let karta,grid,ramar=tider.map(x=>({...x})),k=0,spel=null,valda=[],vy='sk';
-    el.innerHTML='<small>Hämtar SMHI:s prognoskarta …</small>';
+    el.innerHTML='<small class="bas-loading" role="status">Hämtar SMHI:s prognoskarta …</small>';
     const rita=()=>{
       const svg=el.querySelector('.wx-skand-karta'),lbl=el.querySelector('[data-tid]');if(!svg)return;
       svg.innerHTML=skandSvg(k,ramar,grid,karta,valda,omr,{vy:skandVy(karta,vy),ws});lbl.textContent=skandEtikett(ramar[k].t);
@@ -577,6 +578,7 @@
         <div class="wx-skand-karta"></div>
         <div class="wx-skand-styr"><button type="button" data-spela aria-label="Spela upp">▶</button><input type="range" min="0" max="${ramar.length-1}" value="0" aria-label="Tid"><span data-tid></span></div>
         <div class="wx-legend"><span><i style="background:${PFARG.sno[2]}"></i>Snö</span><span><i style="background:${PFARG.bland[2]}"></i>Snöblandat</span><span><i style="background:${PFARG.regn[2]}"></i>Regn</span><span><i class="linje"></i>Lufttryck var 4 hPa</span><span><b style="color:#ab2836">L</b> lågtryck · <b style="color:#155a88">H</b> högtryck</span><span><i class="bana-hit"></i>Lågtryckets väg hittills</span><span><i class="bana"></i>Beräknad fortsättning, ”tis 13” = där det väntas vara tisdag kl. 13</span></div></div>
+        <small class="bas-loading" data-wx-frames role="status">Förbereder fler prognostider och utskrift …</small>
         <div class="wx-skand-print"></div>`;
       rita();
       const inp=el.querySelector('input'),btn=el.querySelector('[data-spela]');
@@ -596,6 +598,7 @@
       const sk=[0,kl13(1),kl13(2),kl13(4)].filter(i=>i>=0),na=[0,kl13(1)].filter(i=>i>=0);
       const fig=(i,v,txt)=>`<figure>${skandSvg(i,ramar,grid,karta,valda,omr,{vy:skandVy(karta,v),ws})}<figcaption>${esc(txt+skandEtikett(ramar[i].t))}</figcaption></figure>`;
       el.querySelector('.wx-skand-print').innerHTML=[...new Set(sk)].map(i=>fig(i,'sk','')).join('')+[...new Set(na)].map(i=>fig(i,'nara','Värmland med omnejd · ')).join('')+`<div class="wx-legend">${el.querySelector('.wx-skand .wx-legend').innerHTML}</div>`;
+      el.querySelector('[data-wx-frames]').remove();
     }).catch(e=>{
       if(!el.isConnected)return;
       el.innerHTML=`<small>Prognoskartan kunde inte hämtas från SMHI (${esc(e.message)}).</small>`;
@@ -780,7 +783,7 @@ section[data-sum],section[data-fram],section[data-prognos],.wx-dialog article>se
   }
   async function forecast(w,target){
     if(!w)return;
-    target.textContent='Hämtar SMHI:s luftprognos …';
+    target.innerHTML='<small class="bas-loading" role="status">Hämtar SMHI:s luftprognos …</small>';
     try{
       const j=await fcFetch(w),rows=forecastRows(j,Date.now());
       if(!rows.length||rows.every(r=>r[1]==='–'))throw Error();
@@ -829,7 +832,7 @@ section[data-sum],section[data-fram],section[data-prognos],.wx-dialog article>se
           ${[3,2,1,0].map(i=>`<p>${badge(i)} · ${ws.filter(w=>w.level===i).length}</p>`).join('')}
           <small>${all?'':'Urval efter närmaste väg i driftområdet. '}Punkterna visar lokala indikationer. Låg risk betyder inte halkfritt. Kontrollera väglag och kameror.</small></div></div>
           ${kameraPar(ws,bilder,now,inst)}</section>
-        <section data-prognos>${prognosHuvud(omr)}<div data-varn></div><div data-skand></div>
+        <section data-prognos>${prognosHuvud(omr)}<div data-varn><small class="bas-loading" role="status">Hämtar SMHI:s varningar …</small></div><div data-skand></div>
           <h4 class="wx-h4">Kommande 5 dygn i ${esc(omr)}</h4><div data-dygn>${dygnHtml(ws,null,now,j.prognos)}</div>
           ${ws.length?`<h4 class="wx-h4">Nästa dygn per station · luft och vind</h4><label class="wx-plats">Prognosplats<select data-at>${ws.map((w,i)=>`<option value="${i}">${esc(w.name)}</option>`).join('')}</select></label><div data-forecast></div>`:''}
           <div data-narmast></div></section>
@@ -863,7 +866,7 @@ section[data-sum],section[data-fram],section[data-prognos],.wx-dialog article>se
     select.onchange=draw;
     const load=$('[data-load]');
     load.onclick=async()=>{
-      load.disabled=print.disabled=true;out.innerHTML='';j=null;status.textContent='Hämtar vinterläget från Trafikverket …';
+      load.disabled=print.disabled=true;out.innerHTML='';j=null;status.setAttribute('data-loading','');status.textContent='Hämtar vinterläget från Trafikverket …';
       try{
         const data=await Ark.get('vinter');
         if(!Array.isArray(data.stations))throw Error('Vinterrapport saknas på ansluten server.');
@@ -871,7 +874,7 @@ section[data-sum],section[data-fram],section[data-prognos],.wx-dialog article>se
         const list=key=>Array.isArray(data[key])?data[key]:[];
         j={...data,frost:list('frost'),roads:list('roads'),events:list('events'),errors:list('errors')};
         status.textContent='';draw();
-      }catch(e){status.textContent=e.message+' Prova att hämta igen.'}finally{load.disabled=false}
+      }catch(e){status.textContent=e.message+' Prova att hämta igen.'}finally{status.removeAttribute('data-loading');load.disabled=false}
     };
     print.onclick=()=>{
       if(Date.now()-Date.parse(j.at)>600000){status.textContent='Hämta rapporten på nytt före utskrift.';return}

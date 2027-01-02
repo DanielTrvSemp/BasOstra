@@ -214,6 +214,7 @@
       $('routeTotal').textContent = 'Totalt ' + (time || '–');
       $('routeKm').textContent = t ? (t.metres / 1000).toFixed(1).replace('.', ',') + ' km' : '';
       $('routeDetails').textContent = n ? 'Körning ' + (t ? duration(Math.round(t.seconds / 60)) : '–') + ' · På plats ' + duration(n * plan.minutes) : 'Lägg till ett stopp för att se körtiden.';
+      $('routeStatus').classList.toggle('bas-loading', pending);
       $('routeStatus').textContent = pending ? (plan.manual || n < 2 ? 'Hämtar körväg …' : 'Jämför körtider och hämtar körväg …')
         : problem || (t?.unsorted && !plan.manual ? 'Kunde inte optimera. Visar vald ordning.' : '');
       $('routeAuto').textContent = problem || t?.unsorted ? 'Försök igen' : plan.manual ? 'Optimera' : 'Automatisk ordning';

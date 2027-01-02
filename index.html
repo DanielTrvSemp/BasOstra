@@ -37,7 +37,8 @@
       <div class="hud-sub"><span id="hudMot">MOT –</span><span id="hudDir"></span></div>
     </div>
   </div>
-  <div id="hudInfo" class="hud-info">Väntar på GPS …</div>
+  <div id="hudInfo" class="hud-info bas-loading">Väntar på GPS …</div>
+  <div id="mapLoading" class="hud-info bas-loading" role="status">Startar kartan …</div>
   <div id="invBar" class="inv-bar hidden" role="status" aria-live="polite">
     <span class="inv-t"><b><i class="inv-live-dot"></i> INVENTERING PÅ</b><small id="invSum">Släpp gubben på vägen du ska inventera</small></span>
     <button id="invBarAv" type="button">Avsluta</button>
@@ -136,7 +137,7 @@
   <div class="sheet-head"><button class="link" id="entryBack" data-close>Återgå</button><b id="entryTitle">Ny punkt</b><button id="entrySave" class="link strong">Spara</button></div>
   <div class="sheet-body ny-stil">
     <div class="foto">
-      <div class="bigimg" id="bigImgBox"><img id="entryVagBild" alt="Trafikverkets vägbild" /><img id="entryImg" class="entry-img" alt=""><button id="bigDel" class="del" title="Ta bort bilden">✕</button></div>
+      <div class="bigimg" id="bigImgBox"><img id="entryVagBild" alt="Trafikverkets vägbild" /><img id="entryImg" class="entry-img" alt=""><span id="entryVagBildLoading" class="pt-load bas-loading hidden" role="status">Hämtar vägbild …</span><span id="entryKartbildLoading" class="pt-load bas-loading hidden" role="status">Skapar kartbild …</span><button id="bigDel" class="del" title="Ta bort bilden">✕</button></div>
       <label for="addCam" id="noImg" class="noimg hidden"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8.5 7l1.5-2.5h4L15.5 7"/><circle cx="12" cy="13.5" r="3.5"/></svg></label>
       <div class="addph foto-knappar">
         <label for="addCam" class="pill"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8.5 7l1.5-2.5h4L15.5 7"/><circle cx="12" cy="13.5" r="3.5"/></svg>Ta bild</label><input id="addCam" type="file" accept="image/*" capture="environment" hidden>
@@ -194,7 +195,8 @@
     <div class="inv-not hidden" id="listInv">Inventeringsläge – listan visar bara inventeringar. ID räknas per väg i MED-ordning.</div>
     <div class="do-kort"><div class="do-kort-topp"><span>DRIFTOMRÅDE</span><small>samma som på kartan</small></div><div class="chips" id="repDo"></div></div>
     <div class="fld-lbl lista-lbl">VÄLJ VÄG</div>
-    <div class="roadlist" id="repRoads"><p class="muted">Hämtar listan …</p></div>
+    <p id="listLoading" class="muted bas-loading hidden" role="status"></p>
+    <div class="roadlist" id="repRoads"></div>
     <div class="lista-knappar">
       <button id="btnDag" class="ruta-knapp"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><b>Dagsrapport</b><small>Alla punkter en dag</small></button>
       <button id="btnInvRap" class="ruta-knapp lila"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M8.5 10l1.5 1.5 3-3"/><path d="M8.5 16h7"/></svg><b>Inventeringsrapport</b><small>Välj vägar · PDF och Excel</small></button>
@@ -218,7 +220,7 @@
     <input id="dagDatum" type="hidden">
     <div class="chips dag-lista" id="dagLista"></div>
     <label class="chk"><input type="checkbox" id="dagAndrade"> Ta också med punkter som ändrades den dagen</label>
-    <p class="hint" id="dagInfo"></p>
+    <p class="hint" id="dagInfo" role="status"></p>
     <button id="dagSkapa" class="primary">Skapa dagsrapport</button>
   </div>
 </div>
@@ -475,7 +477,7 @@
   <div id="gvBox" class="gv-stor"></div>
   <!-- Trafikverkets vägbild (PMSv4): här sätts start och stopp -->
   <div id="vbVy" class="vb-vy hidden">
-    <div class="vb-bild"><img id="vbImg" alt="Trafikverkets vägbild"><div id="vbEtikett" class="vb-etikett"></div><div id="vbVantar" class="vb-vantar">Hämtar vägbild …</div></div>
+    <div class="vb-bild"><img id="vbImg" alt="Trafikverkets vägbild"><div id="vbEtikett" class="vb-etikett"></div><div id="vbVantar" class="vb-vantar" role="status"></div></div>
     <div class="vb-reglage">
       <div class="vb-steg"><button data-d="-20" aria-label="20 meter bakåt">◀ 20 m</button><button data-d="20" aria-label="20 meter framåt">20 m ▶</button><button data-d="100" aria-label="100 meter framåt">100 m ▶</button></div>
       <div class="vb-fin"><button data-d="-5">−5 m</button><button data-d="-1">−1 m</button><button data-d="1">+1 m</button><button data-d="5">+5 m</button></div>
@@ -542,7 +544,7 @@
 
 
 
-<div id="busy" class="busy hidden"><div><div class="spin"></div><div id="busyText">Arbetar …</div></div></div>
+<div id="busy" class="busy hidden"><div role="status" aria-atomic="true"><div class="spin" aria-hidden="true"></div><div id="busyText"></div></div></div>
 <div id="toast" class="toast hidden"></div>
 <div id="nyVersion" class="ny-version hidden" role="status"><span>Appen har uppdaterats</span><button id="nyVersionBtn" class="primary">Ladda om</button><button id="nyVersionX" class="nv-x" aria-label="Stäng">×</button></div>
 

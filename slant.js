@@ -237,7 +237,7 @@
       const j=jobs.get(id);
       if(!d.open||!j)return;
       $('[data-run]').disabled=j.busy;
-      if(j.busy){out.innerHTML=`<section role="status">Hämtar ${j.count} stickprov …</section>`;return}
+      if(j.busy){out.innerHTML=`<section class="bas-loading" role="status">Hämtar ${j.count} stickprov …</section>`;return}
       const c=j.cfg,src=[...new Set(j.data.map(p=>p.source).filter(Boolean))].join(', ');
       const reason=j.error||j.data.find(p=>p.error)?.error;
       const place=c.edge?'från uppskattad vägkant':'från vägmitt';

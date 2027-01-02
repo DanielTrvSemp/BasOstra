@@ -230,12 +230,13 @@
   }
   function profile(box, r, m) {
     const c = crossSection(r,m);
-    box.innerHTML = `<div class="bd-height" aria-live="polite">Hämtar markhöjd …</div>
+    box.innerHTML = `<div class="bd-height" data-loading aria-live="polite">Hämtar markhöjd …</div>
       <section><b>Lokalt höjdunderlag</b><small>Välj XYZ i SWEREF 99 TM med öst, nord och höjd i meter, en punkt per rad. Använd ett utsnitt med högst 1 m rutnät. Filen stannar på enheten.</small>
       <label class="bd-upload">Välj XYZ<input type="file" accept=".xyz,.txt,.csv"></label></section>`;
     const out = box.querySelector('.bd-height'), file = box.querySelector('input[type=file]');
     let seq = 0, shown, width = facts(r.name,m).width;
     function draw(h, label, position) {
+      out.removeAttribute('data-loading');
       drawProfile(out,h,label,width,position);
       shown = { h, label };
     }
@@ -248,11 +249,13 @@
     file.onchange = async () => {
       const f = file.files[0]; if (!f) return;
       const nr = ++seq;
+      shown = null; out.setAttribute('data-loading', ''); out.textContent = 'Läser höjdunderlag …';
       try {
         if (f.size > 12*1024*1024) throw Error('Välj ett mindre utsnitt, högst 12 MB.');
         const h = sampleXYZ(await f.text(),c.points);
         if (nr===seq) draw(h,f.name);
-      } catch(e) { if (nr===seq) { shown = null; out.textContent = e.message; } }
+      } catch(e) { if (nr===seq) out.textContent = e.message; }
+      finally { if (nr===seq) out.removeAttribute('data-loading'); }
       file.value = '';
     };
     const q = '&e='+c.e.toFixed(2)+'&n='+c.n.toFixed(2)+'&a='+c.a.toFixed(6);
@@ -269,7 +272,7 @@
         v = await local('terrain'+q).catch(()=>null);
         if (seq) return;
         if (v?.heights) draw(v.heights,'Sparad markprofil · '+date(v.fetchedAt));
-        else out.textContent = heightError(e.message);
+        else { out.removeAttribute('data-loading'); out.textContent = heightError(e.message); }
       }
     })();
   }
@@ -304,7 +307,7 @@
       }
       const foot = document.createElement('small');
       out.appendChild(foot);
-      body.textContent = 'Hämtar egenskaper och mätningar …';
+      body.setAttribute('data-loading', ''); body.textContent = 'Hämtar egenskaper och mätningar …';
       ensure(R.name).then(v => {
         if (nr!==seq || !v) return;
         foot.textContent = fmt(v.segments.length) + ' delsträckor på väg '+R.name+' · hämtat '+date(v.fetchedAt);
@@ -314,16 +317,17 @@
         if (nr===seq) body.innerHTML = showData(j);
       } catch (e) {
         if (nr!==seq) return;
-        body.textContent = e.message;
+        body.textContent = 'Hämtar sparad vägdata …';
         const data = await ensure(R.name);
         if (nr!==seq) return;
+        body.textContent = e.message;
         const row = section(data?.segments,med);
         if (row) {
           const info = document.createElement('section');
           info.textContent = 'Senast hämtade vägdata · '+[fmt(row[3],' km/h'),fmt(row[4],' m'),'ÅDT '+fmt(row[2]),row[7]].filter(Boolean).join(' · ');
           body.appendChild(info);
         }
-      }
+      } finally { body.removeAttribute('data-loading'); }
     }
     for (const b of d.querySelectorAll('[data-tab]')) b.onclick = () => run(b.dataset.tab);
     d.querySelector('.bd-go').onclick = () => run();
