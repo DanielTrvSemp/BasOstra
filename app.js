@@ -1440,6 +1440,53 @@
 
   // ---------- GPS ----------
   let fix = null, follow = true, curName = null, lastMed = null, dirText = '', dirHist = [];
+  const gpsCamera = MapCamera.mount(map, $('mapViewport'));
+  const gpsModes = { center: 'Centrerad', heading: 'Körriktning upp', north: 'Norr upp' };
+  const savedGpsMode = Ark.LS.get('gpsMapMode', 'center');
+  let gpsMode = Object.hasOwn(gpsModes, savedGpsMode) ? savedGpsMode : 'center';
+  let course = null, zooming = false, zoomFrom = map.getZoom();
+  const nearestAngle = (a, b) => a + ((b - a) % 360 + 540) % 360 - 180;
+  function followCenter(ll, zoom) {
+    return gpsMode === 'center' ? ll : gpsCamera.ahead(ll, zoom, course, gpsMode === 'heading');
+  }
+  function renderFollow() {
+    const button = $('btnFollow'), name = gpsModes[gpsMode];
+    button.dataset.mapMode = gpsMode;
+    button.title = `Kartläge: ${name}`;
+    button.setAttribute('aria-label', `Kartläge: ${name}. Byt kartläge`);
+    button.classList.toggle('on', follow);
+    map.getContainer().classList.toggle('map-orient-follow', follow && gpsMode === 'heading');
+    $('gpsRecenter').classList.toggle('hidden', follow || !fix);
+  }
+  function pauseFollow(overview = false) {
+    follow = false;
+    if (overview) gpsCamera.expand(false);
+    renderFollow();
+  }
+  function recenter(zoom = map.getZoom()) {
+    follow = true; renderFollow();
+    gpsCamera.expand(gpsMode === 'heading');
+    gpsCamera.setBearing(gpsMode === 'heading' ? (course ?? 0) : 0);
+    if (!fix) return;
+    const ll = [fix.lat, fix.lon];
+    cancelAnimationFrame(gpsFrame);
+    gpsFrame = 0;
+    me.setLatLng(ll);
+    accC.setLatLng(ll);
+    map.setView(followCenter(ll, zoom), zoom, { animate: false });
+  }
+  function cycleMapMode() {
+    const modes = Object.keys(gpsModes);
+    gpsMode = modes[(modes.indexOf(gpsMode) + 1) % modes.length];
+    Ark.LS.set('gpsMapMode', gpsMode);
+    if (follow) recenter();
+    else {
+      gpsCamera.expand(gpsMode === 'heading');
+      gpsCamera.setBearing(gpsMode === 'heading' ? (course ?? 0) : 0);
+      renderFollow();
+    }
+    toast(gpsModes[gpsMode], 1600);
+  }
   const gpsRoad = (E, N, accuracy, heading) => Engine.locateGps(E, N, {
     prevName: curName, accuracy, heading, widthAt: (name, med) => RoadInfo.facts(name, med).width
   });
@@ -1455,9 +1502,8 @@
     map, $, esc, distance: avstM, gps: () => fix, toast, ask: fraga,
     follow(on) {
       const was = follow;
-      follow = on;
-      $('btnFollow').classList.toggle('on', on);
-      if (on && fix) map.setView([fix.lat, fix.lon], Math.max(map.getZoom(), 14));
+      if (on) recenter(Math.max(map.getZoom(), 14));
+      else pauseFollow(true);
       return was;
     },
     refreshPoints() {
@@ -1486,7 +1532,7 @@
   $('moreRoute').onclick = () => { $('sheetMore').classList.add('hidden'); $('btnRoute').click(); };
   $('moreInventory').onclick = () => { $('sheetMore').classList.add('hidden'); satInvLage(!invLage); };
   $('moreSettings').onclick = () => { $('sheetMore').classList.add('hidden'); $('btnSettings').click(); };
-  $('routeDriveArrow').onclick = () => { follow = true; $('btnFollow').classList.add('on'); if (fix) map.setView([fix.lat, fix.lon], Math.max(map.getZoom(), 14)); };
+  $('routeDriveArrow').onclick = () => recenter();
   $('routeDriveInfo').onclick = () => { const hit = fix?.res?.hit; if (hit) visaVagkort(hit); else toast('Väntar på en vägträff från GPS'); };
   const meIcon = L.divIcon({ className: 'me', iconSize: [26, 26], iconAnchor: [13, 13], html:
     '<svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="8" fill="#1d5fb4" stroke="#fff" stroke-width="3"/><path d="M13 2 L22 23 L13 18 L4 23 Z" fill="#1d5fb4" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/></svg>' });
@@ -1495,16 +1541,16 @@
   const trackGps = Engine.trackGps(), gpsReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const speedChips = [$('hudSpeed'), $('routeDriveSpeed')];
   let hiRoadName = null, firstFix = true;
-  let gpsFrame = 0, meAngle = null, speedTimeout;
+  let gpsFrame = 0, meAngle = null, roadSpeedHit = null;
 
-  function showGpsSpeed(motion) {
-    clearTimeout(speedTimeout);
-    const show = !!motion?.driving;
-    if (show) speedTimeout = setTimeout(showGpsSpeed, 6000);
+  function showRoadSpeed(hit) {
+    roadSpeedHit = hit;
+    const limit = hit ? Number(vagdata(hit.road, hit.med).h) : 0;
+    const show = Number.isFinite(limit) && limit > 0;
     for (const chip of speedChips) {
       chip.classList.toggle('hidden', !show);
       if (!show) continue;
-      const value = Number.isFinite(motion.speed) ? String(Math.round(motion.speed * 3.6)) : '–';
+      const value = String(limit);
       if (chip.firstElementChild.textContent !== value) chip.firstElementChild.textContent = value;
     }
   }
@@ -1518,24 +1564,34 @@
     const marker = me.getElement();
     marker.classList.toggle('me-heading', heading != null);
     if (heading != null) {
-      meAngle = meAngle == null ? heading : meAngle + ((heading - meAngle) % 360 + 540) % 360 - 180;
+      meAngle = meAngle == null ? heading : nearestAngle(meAngle, heading);
       marker.firstElementChild.style.transform = `rotate(${meAngle}deg)`;
     }
     if (gpsReducedMotion.matches || document.hidden) duration = 0;
+    const trackView = follow && !zooming;
+    const bearing = gpsCamera.getBearing();
+    const targetBearing = trackView && gpsMode === 'heading' && course != null ? nearestAngle(bearing, course) : bearing;
     const from = me.getLatLng();
-    if (duration && !from.equals(ll, 0)) {
+    if (duration && (!from.equals(ll, 0) || bearing !== targetBearing)) {
       const start = performance.now();
       const step = now => {
         const f = Math.max(0, Math.min(1, (now - start) / duration));
         draw([from.lat + (ll[0] - from.lat) * f, from.lng + (ll[1] - from.lng) * f]);
+        if (trackView && follow && !zooming && gpsMode === 'heading') gpsCamera.setBearing(bearing + (targetBearing - bearing) * f);
         gpsFrame = f < 1 ? requestAnimationFrame(step) : 0;
       };
       gpsFrame = requestAnimationFrame(step);
-    } else if (!firstFix) draw(ll);
-    if (follow) {
-      if (firstFix) map.setView(ll, 15);
-      else if (map.latLngToContainerPoint(ll).distanceTo(map.getSize().divideBy(2)) > 1) {
-        map.panTo(ll, { animate: duration > 0, duration: duration / 1000, easeLinearity: 1 });
+    } else if (!firstFix) {
+      draw(ll);
+      gpsCamera.setBearing(targetBearing);
+    }
+    if (trackView) {
+      if (firstFix) recenter(15);
+      else {
+        const center = followCenter(ll, map.getZoom());
+        if (map.latLngToContainerPoint(center).distanceTo(map.getSize().divideBy(2)) > 1) {
+          map.panTo(center, { animate: duration > 0, duration: duration / 1000, easeLinearity: 1 });
+        }
       }
     }
   }
@@ -1546,11 +1602,13 @@
     const motion = trackGps({ E, N, accuracy: c.accuracy, speed: c.speed, heading: c.heading, t: p.timestamp || Date.now() });
     if (!motion) return;
     const { heading, duration } = motion;
+    if (heading != null) course = heading;
     const res = gpsRoad(E, N, c.accuracy, heading);
     const near = res.hit ? null : Engine.nearestAny(E, N);
     fix = { lat: c.latitude, lon: c.longitude, E, N, acc: c.accuracy, heading, t: Date.now(), res, near };
-    moveGps([fix.lat, fix.lon], c.accuracy, heading, duration);
-    showGpsSpeed(motion);
+    moveGps([fix.lat, fix.lon], c.accuracy, heading ?? (gpsMode === 'heading' ? course : null), duration);
+    showRoadSpeed(res.hit);
+    if (firstFix) renderFollow();
     firstFix = false;
     updateHud(res);
     updateRouteHint();
@@ -1593,7 +1651,7 @@
     if (r) L.polyline(Engine.latlngs(r), { color: '#ffd400', weight: 9, opacity: 0.55, interactive: false }).addTo(hiLayer);
   }
   function onErr(e) {
-    showGpsSpeed();
+    showRoadSpeed(null);
     $('hudInfo').classList.remove('bas-loading');
     $('hudInfo').textContent = e.code === 1 ? 'Platsåtkomst nekad – tillåt plats för sidan i webbläsarens inställningar'
       : e.code ? 'Söker GPS …' : 'GPS saknas i den här webbläsaren';
@@ -1601,9 +1659,18 @@
   if ('geolocation' in navigator) navigator.geolocation.watchPosition(onFix, onErr, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
   else onErr({});
 
-  map.on('dragstart', () => { follow = false; $('btnFollow').classList.remove('on'); document.body.classList.add('map-pan'); clearTimeout(routeDragTimer); routeDragTimer = setTimeout(() => document.body.classList.remove('map-pan'), 4000); });
+  map.on('dragstart', () => { pauseFollow(); document.body.classList.add('map-pan'); clearTimeout(routeDragTimer); routeDragTimer = setTimeout(() => document.body.classList.remove('map-pan'), 4000); });
   map.on('dragend', () => { clearTimeout(routeDragTimer); routeDragTimer = setTimeout(() => document.body.classList.remove('map-pan'), 850); });
-  $('btnFollow').onclick = () => { follow = true; $('btnFollow').classList.add('on'); if (fix) map.setView([fix.lat, fix.lon], Math.max(map.getZoom(), 14)); };
+  map.on('zoomstart', () => { zoomFrom = map.getZoom(); zooming = true; });
+  map.on('zoomend', () => {
+    if (map.getZoom() < zoomFrom) pauseFollow();
+    zooming = false;
+  });
+  $('btnFollow').onclick = cycleMapMode;
+  $('gpsRecenter').onclick = () => recenter();
+  window.addEventListener('online', () => { if (roadSpeedHit) RoadInfo.ensure(roadSpeedHit.name); });
+  gpsCamera.expand(gpsMode === 'heading');
+  renderFollow();
 
   let wake = null;
   async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wake = await navigator.wakeLock.request('screen'); } catch {} }
@@ -3203,7 +3270,7 @@
     }
     const pos = ptPos(); if (!pos) return;
     $('sheetPoint').classList.add('hidden'); $('sheetList').classList.add('hidden'); pt = null;
-    follow = false; $('btnFollow').classList.remove('on');
+    pauseFollow(true);
     searchLayer.clearLayers();
     L.marker([pos.lat, pos.lon], { icon: PIN }).addTo(searchLayer);
     map.setView([pos.lat, pos.lon], 16);
@@ -3357,7 +3424,7 @@
       }
       orter.sort((a, b) => a.traffar - b.traffar || (a.d != null && b.d != null ? a.d - b.d : a.typ - b.typ));
       if (orter.length) grupper.push(['Orter', orter.slice(0, 5).map(o => ({ titel: o.namn, sub: [o.typ <= 2 ? 'Tätort' : o.typ <= 4 ? 'Ort' : 'By', avstTxt(o.d)].filter(Boolean).join(' · '),
-        act: () => { $('sheetSearch').classList.add('hidden'); follow = false; $('btnFollow').classList.remove('on'); map.setView([o.lat, o.lon], o.typ <= 2 ? 12 : 14); } }))]);
+        act: () => { $('sheetSearch').classList.add('hidden'); pauseFollow(true); map.setView([o.lat, o.lon], o.typ <= 2 ? 12 : 14); } }))]);
       const adress = ['Adress', [{ ikon: 'adr', titel: `Sök adressen ”${q}”`, sub: 'Gata, husnummer och ort i Värmland', act: () => sokAdress(q) }]];
       // Enter på en gatuadress ska inte öppna en punkt med liknande fritext.
       if (/\d/.test(q)) grupper.unshift(adress); else grupper.push(adress);
@@ -3403,7 +3470,7 @@
   };
   function sokVisaVag(R, p) {
     $('sheetSearch').classList.add('hidden'); searchLayer.clearLayers();
-    follow = false; $('btnFollow').classList.remove('on');
+    pauseFollow(true);
     const [lat, lon] = Sweref.toWgs(p.E, p.N);
     map.stop(); map.setView([lat, lon], Math.max(map.getZoom(), 15), { animate: false });
     visaVagkort(p);
@@ -3411,7 +3478,7 @@
   function sokHelaVagen(R) {
     window.RoadInfo?.ensure(R.name);
     $('sheetSearch').classList.add('hidden'); searchLayer.clearLayers();
-    follow = false; $('btnFollow').classList.remove('on');
+    pauseFollow(true);
     stangVagkort(); map.stop();
     const pl = L.polyline(Engine.latlngs(R), { color: '#ffd400', weight: 9, opacity: 0.7 }).addTo(searchLayer);
     map.fitBounds(pl.getBounds(), { padding: [40, 100], maxZoom: 17 });
@@ -4042,7 +4109,7 @@
     invFocus = null;
     const path = R && Engine.segment(R, a, b);
     if (!path || !path.length) return;
-    follow = false; $('btnFollow').classList.remove('on');
+    pauseFollow(true);
     const size = map.getSize(), hud = $('hud').getBoundingClientRect();
     const wide = size.x > 760, top = Math.min(size.y * .48, hud.bottom + 18);
     const bounds = [...path, ...invOffsetSegments(R, a, b, 'Båda', 5, (invReveal?.types?.length || 1) + 2).flat()];
@@ -4531,7 +4598,7 @@ let gvUnderlagTimer = 0, gvUnderlagSeq = 0;
     if (!r) { out.textContent = 'Ingen säker adress i Värmland. Skriv gata, husnummer och ort, t.ex. Järnvägsgatan 4, Karlstad.'; return; }
     stangVagkort(); map.stop();
     out.textContent = '';
-    searchLayer.clearLayers(); follow = false; $('btnFollow').classList.remove('on');
+    searchLayer.clearLayers(); pauseFollow(true);
     const info = roadInfoAt(r.lat, r.lon, null, 300);
     const el = document.createElement('div');
     el.innerHTML = `<b>${esc(t)}</b><br>` + (info.road ? `Närmaste statliga väg: <b>${esc(info.road)}</b> · MED ${fmtM(info.med)}${info.dist > 30 ? ` (${Math.round(info.dist)} m bort)` : ''}` : 'Ingen statlig väg inom 300 m')
@@ -4784,7 +4851,7 @@ let gvUnderlagTimer = 0, gvUnderlagSeq = 0;
       try { o = await tx('readonly', s => s.get('senast')); await tx('readwrite', s => s.delete('senast')); } catch (e) { return; }
       if (!o || !(Date.now() - o.t < 30 * 60e3)) return;
       if (!o.draft && new URLSearchParams(location.hash.slice(1)).has('inventering')) return;
-      if (o.c && !o.follow) { follow = false; $('btnFollow').classList.remove('on'); map.setView(o.c, o.z || 14); }
+      if (o.c && !o.follow) { pauseFollow(true); map.setView(o.c, o.z || 14); }
       if (o.draft) {
         const d = { ...o.draft, photos: o.photos || [], sel: Math.min(o.draft.sel || 0, Math.max(0, (o.photos || []).length - 1)) };
         showEntry(d); toast('Fortsätter med punkten du höll på med', 3500);
@@ -4817,7 +4884,8 @@ let gvUnderlagTimer = 0, gvUnderlagSeq = 0;
   });
   $('moreWinter').onclick=()=>{$('sheetMore').classList.add('hidden');BasWinter.open(DOVAL)};
   let bdRefresh;
-  RoadInfo.init(() => {
+  RoadInfo.init(name => {
+    if (roadSpeedHit?.name === name) showRoadSpeed(roadSpeedHit);
     clearTimeout(bdRefresh);
     bdRefresh = setTimeout(() => {
       if (['klass','slitlager'].includes(LAGER.vagar)) { byggdVagar = null; applyRoads(); }

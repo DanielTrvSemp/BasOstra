@@ -33,22 +33,22 @@ console.log('OK · GPS vid väg 62, båda sidolägena, känd vägbredd, osäker 
 
 const sample = (t, E, speed = null, heading = null, accuracy = 4) => ({ t, E, N: 0, speed, heading, accuracy });
 const direct = Engine.trackGps();
-assert.deepEqual(direct(sample(1000, 0, 1)), { speed: 1, heading: null, driving: false, duration: 0 });
-assert.equal(direct(sample(2000, 4, 4, 92)).driving, false, 'gång och löpning tänder inte hastigheten');
-assert.deepEqual(direct(sample(3000, 24, 20, 90)), { speed: 20, heading: 90, driving: true, duration: 950 });
-assert.equal(direct(sample(4000, 28, 4, 90)).driving, true, 'hastigheten visas vid inbromsning');
-assert.equal(direct(sample(5000, 28, 0)).speed, 0, 'ett tillfälligt stopp kan visas som noll');
+assert.deepEqual(direct(sample(1000, 0, 1)), { heading: null, duration: 0 });
+assert.equal(direct(sample(2000, 4, 4, 92)).heading, 92);
+assert.deepEqual(direct(sample(3000, 24, 20, 90)), { heading: 90, duration: 950 });
+assert.equal(direct(sample(4000, 28, 4, 90)).heading, 90);
+assert.equal(direct(sample(5000, 28, 0)).heading, null, 'stillastående ger ingen ny färdriktning');
 assert.equal(direct(sample(4990, 28, 0)), null, 'en äldre fix flyttar inte pilen bakåt');
-assert.deepEqual(direct(sample(16000, 28, 0)), { speed: 0, heading: null, driving: false, duration: 0 });
+assert.deepEqual(direct(sample(16000, 28, 0)), { heading: null, duration: 0 });
 
 const fallback = Engine.trackGps();
-assert.equal(fallback(sample(1000, 0)).driving, false);
-assert.equal(fallback(sample(2000, 20)).speed, null, 'reservmätningen använder mer än ett kort intervall');
-assert.deepEqual(fallback(sample(3000, 40)), { speed: 20, heading: 90, driving: true, duration: 950 });
-assert.equal(fallback(sample(4000, 60, null, null, 65)).speed, null, 'osäkert GPS-underlag ger ingen beräknad hastighet');
+assert.equal(fallback(sample(1000, 0)).heading, null);
+assert.equal(fallback(sample(2000, 20)).heading, null, 'reservmätningen använder mer än ett kort intervall');
+assert.deepEqual(fallback(sample(3000, 40)), { heading: 90, duration: 950 });
+assert.equal(fallback(sample(4000, 60, null, null, 65)).heading, null, 'osäkert GPS-underlag ger ingen beräknad riktning');
 assert.equal(fallback(sample(5000, 600)).duration, 0, 'ett stort positionssprång animeras inte');
 
 const stationary = Engine.trackGps();
 stationary(sample(1000, 0));
-assert.equal(stationary(sample(3000, 6)).speed, null, 'små rörelser inom GPS-osäkerheten ger ingen hastighet');
-console.log('OK · fart från GPS och positioner, gång, körning, stopp och tidsstyrd interpolation');
+assert.equal(stationary(sample(3000, 6)).heading, null, 'små rörelser inom GPS-osäkerheten ger ingen riktning');
+console.log('OK · färdriktning från GPS och positioner, stopp och tidsstyrd interpolation');
