@@ -23,7 +23,8 @@
     if (ev.target.closest?.('.bas-dialog')) return;
     const openMenus = [...document.querySelectorAll('.sheet[data-dismiss-outside]:not(.hidden)')];
     const menu = openMenus[openMenus.length - 1];
-    if (menu && !menu.contains(ev.target)) {
+    const panorerarMedKartlager = menu?.classList.contains('kartlager-oppen') && ev.target.closest?.('#map');
+    if (menu && !menu.contains(ev.target) && !panorerarMedKartlager) {
       const close = menu.querySelector('[data-close]');
       if (close) close.click(); else menu.classList.add('hidden');
     }
@@ -1155,12 +1156,16 @@
   // Kartrutan (knappnålen): flikarna Punkter och Kartlager
   let kartFlik = 'lager';
   function visaFlik(f) {
+    const byterFlik = kartFlik !== f;
     kartFlik = f;
+    const sheet = $('sheetPunkter');
+    sheet.classList.toggle('kartlager-oppen', f === 'lager');
     $('kartFlikar').querySelectorAll('button').forEach(b => {
       b.classList.toggle('sel', b.dataset.f === f);
       b.setAttribute('aria-pressed', String(b.dataset.f === f));
     });
     $('flikPunkter').classList.toggle('hidden', f !== 'punkter'); $('flikLager').classList.toggle('hidden', f !== 'lager');
+    if (byterFlik) sheet.querySelector('.sheet-body').scrollTop = 0;
     if (f === 'lager') { renderLayers(); renderLegend(); } else renderPunktfilter();
   }
   $('kartFlikar').querySelectorAll('button').forEach(b => b.onclick = () => visaFlik(b.dataset.f));
