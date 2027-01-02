@@ -104,7 +104,7 @@
 
   function trackGps() {
     const windowMs = 4500, maxSpeed = 70;
-    let history = [], last = null, lastHeading = null, lastDrive = -Infinity;
+    let history = [], last = null, lastHeading = null;
     const usable = p => Number.isFinite(p.accuracy) && p.accuracy >= 0 && p.accuracy <= GPS_MAX_ACCURACY;
     return p => {
       const gap = last ? p.t - last.t : 0;
@@ -129,11 +129,9 @@
       }
       const heading = speed > 1.5 ? course ?? bearing ?? lastHeading : null;
       if (heading != null) lastHeading = heading;
-      const driving = p.t - lastDrive < 12000;
-      if (speed * 3.6 >= 20 || driving && speed * 3.6 >= 9) lastDrive = p.t;
       if (usable(p)) { history.push(p); if (history.length > 20) history.shift(); }
       last = p;
-      return { speed, heading, driving: p.t - lastDrive < 12000, duration: continuous ? Math.min(1400, gap * 0.95) : 0 };
+      return { heading, duration: continuous ? Math.min(1400, gap * 0.95) : 0 };
     };
   }
 

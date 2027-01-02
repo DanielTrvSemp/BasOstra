@@ -53,6 +53,7 @@ const L = { polyline: ll => ({ addTo() { return this; }, getBounds: () => ll }),
 const nod = () => ({ append: noop, insertAdjacentHTML: noop });
 const idPunkter = [{ id: 'TEST-1', vag: '236', med: 100, status: 'Inventering' }];
 const stubbar = {
+  gpsCamera: { expand: noop }, renderFollow: noop,
   $, map, L, searchLayer: { clearLayers: noop }, document: { activeElement: null, createElement: nod },
   Ark: { project: x => x, LS: { get: (k, d) => d, set: noop } }, fix: null, pfLista: [], listCache: null, toast: t => { vy.toast = t; },
   invLocalPoints: () => idPunkter, invNrRakna: noop, invNr: new Map(idPunkter.map(p => [p, 1])), invPunktArbeten: () => [], invShowPoint: p => { vy.id = p; return true; }, openPoint: noop, sekTxt: p => p.med,
@@ -62,7 +63,7 @@ const enterStart = app.indexOf("  $('sokForm').onsubmit = "), enterSlut = app.in
 assert.ok(enterStart > 0 && enterSlut > 0, 'Hittar inte sokForm.onsubmit i app.js');
 const kod = ['medOf', 'fmtM', 'sokSenaste', 'sokFran', 'avstTxt', 'punktLL', 'sokLista'].map(konstant).join('\n')
   + '\nlet addressRequest = 0, follow = true, sokGrupper = [], sokT = 0;\n' + konstantRad('sokSpara') + '\n'
-  + ['sokTolka', 'sokRita', 'sokVisaVag', 'sokHelaVagen', 'sokAdress'].map(funktion).join('\n') + '\n' + app.slice(enterStart, enterSlut + 5);
+  + ['pauseFollow', 'sokTolka', 'sokRita', 'sokVisaVag', 'sokHelaVagen', 'sokAdress'].map(funktion).join('\n') + '\n' + app.slice(enterStart, enterSlut + 5);
 const { sokTolka, sokAdress } = new Function(...Object.keys(stubbar), `'use strict';\n${kod}\nreturn { sokTolka, sokAdress };`)(...Object.values(stubbar));
 
 let ok = 0, fel = 0, obs = 0;
