@@ -112,12 +112,40 @@
 .wx-depth span {background:#f1f5f8; padding:6px; font-size:12px; border-radius:7px}
 .wx-depth b {display:block}
 .wx-print {display:none}
+.wx-hours {margin-top:20px; min-width:0}
+.wx-hours h3 {margin:0 0 8px; color:#183e62}
+.wx-hours-tools {display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px}
+.wx-hours-legend {display:flex; flex-wrap:wrap; gap:4px 12px; color:#3e5870; font-size:12px}
+.wx-hours-legend span {display:inline-flex; align-items:center; gap:5px}
+.wx-hours-legend span::before {content:""; width:15px; border-top:2px solid #1a2e4a}
+.wx-hours-legend .dagg::before {border-top:2px dashed #176ea7}
+.wx-hours-legend .under::before,.wx-hours-legend .saknas::before {height:8px; border:1px solid #dce6ef; border-radius:2px}
+.wx-hours-legend .under::before {background:#fbdde1}
+.wx-hours-tools button {flex:none; padding:6px 9px; color:#183e62; border:1px solid #d4e1ee; background:#eef5fb; border-radius:8px; cursor:pointer}
+.wx-hours-scroll {overflow:auto; border:1px solid #d4e1ee; border-radius:9px; --wx-hours-side:clamp(92px,25vw,145px)}
+.wx-hours-grid {width:calc(var(--wx-hours-side) + var(--wx-hours-width)); min-width:100%}
+.wx-hours-row {display:grid; grid-template-columns:var(--wx-hours-side) minmax(0,1fr); border-bottom:1px solid #dce6ef}
+.wx-hours-row:last-child {border-bottom:0}
+.wx-hours-name {position:sticky; left:0; z-index:1; display:flex; flex-direction:column; justify-content:center; padding:3px 7px; color:#1e4262; background:#f6f9fc; border-right:1px solid #dce6ef; font-size:12px; line-height:1.15; overflow-wrap:anywhere}
+.wx-hours-name span {color:#516b81; font-size:10px}
+.wx-hours-row svg {display:block; width:100%; height:43px}
+.wx-hours-axis-plot {position:relative; font-size:10px; white-space:nowrap; color:#294966}
+.wx-hours-period {display:flex; background:#edf4fa}
+.wx-hours-period b {padding:4px 6px; background:#dcebf7}
+.wx-hours-period b:first-child {background:#edf4fa}
+.wx-hours-period b:last-child {flex:1}
+.wx-hours-labels {position:relative; height:16px; background:#f6f9fc}
+.wx-hours-labels span,.wx-hours-now {position:absolute; transform:translateX(-50%); top:1px}
+.wx-hours-date {font-weight:700; color:#183e62}
+.wx-hours-now {top:2px; transform:translateX(-100%); color:white; background:#345d7e; border-radius:4px 0 0 4px; padding:1px 4px}
+.wx-hours > small {display:block; color:#54677a; margin-top:4px}
 @media(max-width:600px){
  .wx-photos {grid-template-columns:repeat(2,minmax(0,1fr))}
  .wx-grid {grid-template-columns:1fr}
  .wx-grid p {display:inline-block;margin:4px 8px 4px 0}
  .wx-map {max-height:245px}
 }
+@page bas-winter-hours {size:A4 landscape; margin:11mm}
 @media print{
  body.wx-printing>*:not(.wx-print),body.wx-printing dialog::backdrop {display:none!important}
  html:has(.wx-printing),body.wx-printing {position:static!important;height:auto!important;overflow:visible!important;width:auto!important;background:#fff!important}
@@ -130,6 +158,17 @@
  .wx-print tr,.wx-print .wx-line,.wx-print figure,.wx-print .wx-grid {break-inside:avoid}
  .wx-print .wx-photos {grid-template-columns:repeat(3,minmax(0,1fr))}
  .wx-print .wx-grid {grid-template-columns:1fr 1fr}
+ .wx-print .wx-report-start {page:bas-winter-hours}
+ .wx-print .wx-report-start nav,.wx-print .wx-hours-tools button {display:none}
+ .wx-print .wx-report-start h2 {margin-top:0}
+ .wx-print .wx-report-start [data-sum] {margin-top:12px}
+ .wx-print .wx-report-start .wx-sum {padding:8px 11px}
+ .wx-print .wx-hours {margin-top:12px}
+ .wx-print .wx-hours-scroll {overflow:visible; --wx-hours-side:30mm}
+ .wx-print .wx-hours-grid {width:100%}
+ .wx-print .wx-hours-row {break-inside:avoid}
+ .wx-print .wx-hours-row svg {height:29px}
+ .wx-print .wx-hours-name {position:static; font-size:9pt}
 }
 
 /* Inventering · tvärprofiler */

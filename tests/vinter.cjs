@@ -290,3 +290,46 @@ console.log('OK: vinterrapport · läget nu och framåt (daggpunkt, fönster, re
   assert.equal(BasWinter.riskAhead(w, j, now, now + 3 * 36e5).typ, 'Underkylt duggregn');
   console.log('OK: vinterrapport · +3/+6 visar nederbördens typer i ordning');
 }
+
+// ---- Tidslinjen: mätt/prognos, mätluckor, äldre serversvar och sommartid ----
+{
+  const { timlinjeData, timlinjeHtml, sammanfattning } = BasWinter;
+  const nu = Date.parse('2027-01-02T10:15:00Z');
+  const fran = Date.parse('2027-01-01T15:00:00Z');
+  const station = { ...w, t: -2, air: -1, dew: -1, rain: 'snow', time: new Date(nu).toISOString() };
+  const hist = { fran, st: { 1: [[-5, -5, ''], 0, [-5, -4, 's']] } };
+  const natt = { fran: new Date(fran + 36e5).toISOString(), st: { 1: [[-3, -2, 'u']] } };
+  const forecast = new Map([['1', { timeSeries: [
+    { time: '2027-01-02T10:00:00Z', data: torr(50) },
+    { time: '2027-01-02T11:00:00Z', data: { ...torr(-1), relative_humidity: 98, precipitation_amount_mean: 0.4, predominant_precipitation_type_at_surface: 5 } },
+    { time: '2027-01-02T13:00:00Z', data: { ...torr(0), precipitation_amount_mean: 9999 } },
+  ] }]]);
+  const d = timlinjeData([station], hist, natt, forecast, nu);
+  const rad = d.rader[0].rad;
+  assert.equal(d.tider.length, 41);
+  assert.equal(d.tider[0], fran);
+  assert.equal(d.tider.at(-1), Date.parse('2027-01-03T07:00:00Z'));
+  assert.equal(d.bryt, 20);
+  assert.equal(rad[1], null);
+  assert.deepEqual(rad[2], [-5, -4, 's']);
+  assert.deepEqual(rad[d.bryt - 1], [-2, -1, 's']);
+  assert.equal(rad[d.bryt][2], 's');
+  assert.equal(rad[d.bryt + 1], null);
+  assert.equal(rad[d.bryt + 2][2], null);
+  const html = timlinjeHtml([station], hist, natt, forecast, nu);
+  assert.equal((html.match(/fill="#fbdde1"/g) || []).length, 3);
+  assert.match(html, /stroke-dasharray="4 3"/);
+  assert.match(html, /uppgift saknas/);
+  assert.deepEqual(timlinjeData([station], null, natt, null, nu).rader[0].rad[1], [-3, -2, 'u']);
+  assert.equal(timlinjeData([{ ...station, time: '2027-01-02T09:00:00Z' }], hist, natt, forecast, nu).rader[0].rad[d.bryt][0], null);
+  assert.match(sammanfattning([station], new Map(), nu), /prognosunderlag saknas/);
+
+  for (const [datum,antal,repetitioner] of [['2027-03-28',40,1],['2027-10-31',42,3]]) {
+    const dst = timlinjeData([], null, null, null, Date.parse(datum+'T10:00:00Z'));
+    assert.equal(dst.tider.length, antal);
+    assert.equal(dst.kl.filter(h => h === 2).length, repetitioner);
+    assert.equal(dst.kl[0], 16);
+    assert.equal(dst.kl.at(-1), 8);
+  }
+  console.log('OK: vinterrapport · tidslinjens gränser, luckor, bakåtkompatibilitet och tidsomställning');
+}
