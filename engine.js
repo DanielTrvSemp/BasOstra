@@ -102,6 +102,41 @@
     } });
   }
 
+  function trackGps() {
+    const windowMs = 4500, maxSpeed = 70;
+    let history = [], last = null, lastHeading = null, lastDrive = -Infinity;
+    const usable = p => Number.isFinite(p.accuracy) && p.accuracy >= 0 && p.accuracy <= GPS_MAX_ACCURACY;
+    return p => {
+      const gap = last ? p.t - last.t : 0;
+      if (last && gap <= 0) return null;
+      const jump = last && Math.hypot(p.E - last.E, p.N - last.N) > Math.max(40, maxSpeed * gap / 1000);
+      const continuous = last && gap <= windowMs && !jump;
+      if (!continuous) { history = []; lastHeading = null; }
+      history = history.filter(q => p.t - q.t <= windowMs);
+      let speed = Number.isFinite(p.speed) && p.speed >= 0 && p.speed <= maxSpeed ? p.speed : null;
+      const course = Number.isFinite(p.heading) && p.heading >= 0 && p.heading < 360 ? p.heading : null;
+      let bearing = null;
+      if (usable(p) && (speed == null || course == null)) {
+        for (let i = history.length - 1; i >= 0; i--) {
+          const q = history[i], dt = (p.t - q.t) / 1000;
+          const dx = p.E - q.E, dy = p.N - q.N, distance = Math.hypot(dx, dy);
+          const uncertainty = Math.max(3, 1.5 * Math.hypot(p.accuracy, q.accuracy));
+          if (dt < (speed == null ? 1.25 : 0.8) || distance <= uncertainty || distance / dt > maxSpeed) continue;
+          speed ??= distance / dt;
+          bearing = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;
+          break;
+        }
+      }
+      const heading = speed > 1.5 ? course ?? bearing ?? lastHeading : null;
+      if (heading != null) lastHeading = heading;
+      const driving = p.t - lastDrive < 12000;
+      if (speed * 3.6 >= 20 || driving && speed * 3.6 >= 9) lastDrive = p.t;
+      if (usable(p)) { history.push(p); if (history.length > 20) history.shift(); }
+      last = p;
+      return { speed, heading, driving: p.t - lastDrive < 12000, duration: continuous ? Math.min(1400, gap * 0.95) : 0 };
+    };
+  }
+
   function nearestAny(E, N) {
     for (const r of [200, 600, 2000, 6000]) { const l = candidates(E, N, r); if (l.length) return l[0]; }
     return null;
@@ -207,5 +242,5 @@
     return inside;
   }
 
-  g.Engine = { load, iVarmland, locate, locateGps, candidates, nearestAny, findRoad, pointAt, segment, latlngs, labelPoints, labelMeds, roads, roadName, doAt, doNear, DO_LIST, nearestOn };
+  g.Engine = { load, iVarmland, locate, locateGps, trackGps, candidates, nearestAny, findRoad, pointAt, segment, latlngs, labelPoints, labelMeds, roads, roadName, doAt, doNear, DO_LIST, nearestOn };
 })(window);

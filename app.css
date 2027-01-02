@@ -39,6 +39,10 @@ button, input, select, textarea { font: inherit; }
 
 .me { width: 26px; height: 26px; }
 .me svg { width: 26px; height: 26px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.me path, .me.me-heading circle { display: none; }
+.me.me-heading path { display: inline; }
+.me.me-heading svg { transition: transform .24s linear; }
+@media (prefers-reduced-motion: reduce) { .me.me-heading svg { transition: none; } }
 
 .sheet { position: fixed; inset: 0; z-index: 2000; background: #f5f6f8; display: flex; flex-direction: column; padding-top: var(--st); }
 .sheet.small { inset: auto 0 0 0; max-height: 70%; border-radius: 16px 16px 0 0; box-shadow: 0 -6px 24px rgba(0,0,0,.25); }
@@ -1057,6 +1061,10 @@ body.map-pan .bar { opacity: 0; transform: translateY(14px); pointer-events: non
 .hud-med .lbl { font-size: 11px; }
 .hud-sub { gap: 7px; font-size: 11px; line-height: 1.2; }
 .hud-info { max-width: 100%; margin-top: 3px; font-size: 11px; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
+.hud-status { display: flex; align-items: center; gap: 7px; }
+.hud-status .hud-info { flex: 1; min-width: 0; }
+.gps-speed { flex: none; color: var(--blue); background: #eaf3ff; border-radius: 7px; padding: 3px 6px; white-space: nowrap; font-size: 10px; font-variant-numeric: tabular-nums; }
+.gps-speed b { font-size: 17px; }
 
 /* Fältlistans sammanfattning och körläge. */
 .route-drive { position: fixed; inset: 0; z-index: 900; pointer-events: none; }
