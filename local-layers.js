@@ -24,6 +24,7 @@
     for (const s of specs) {
       const card = document.createElement('details');
       card.className = 'bd-layer';
+      card.setAttribute('name', 'kartlager-detaljer');
       card.innerHTML = `<summary>${s.title}<small>Läser …</small></summary>
         <p>${s.info} <a href="${s.link}" target="_blank" rel="noopener">${s.source} ↗</a></p>
         <div><button data-toggle aria-pressed="false" disabled>Visa</button><button data-fit disabled>Hitta på kartan</button>
