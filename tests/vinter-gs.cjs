@@ -161,7 +161,7 @@ assert.deepEqual(triggers.map(t => t.getHandlerFunction()), ['vinterTimme']);
 assert.equal(egenskaper.VINTER_ARK_ID, 'ark1');
 const getActive = ctx.SpreadsheetApp.getActive;
 ctx.SpreadsheetApp.getActive = () => null;
-assert.equal(kor('vinterLas_().v'), 4, 'historiken kan läsas i webbkörning utan aktivt ark');
+assert.equal(kor('vinterLas_().v'), 5, 'historiken kan läsas i webbkörning utan aktivt ark');
 ctx.SpreadsheetApp.getActive = getActive;
 assert.equal(Object.keys(ark).length, 0);
 assert.equal(mejl.length, 0);
@@ -329,7 +329,7 @@ console.log('OK: Vinter.gs · skal, kalibrering, kontroll, samma beräkning som 
   console.log('OK: Vinter.gs · sparade timvärden, äldre poster, cache och vintertid');
 }
 
-// Ett ärende som försvinner ur realtidsflödet ligger kvar i sju dagar.
+// Ett ärende som försvinner ur realtidsflödet ligger kvar under samma säsong.
 {
   const bas = ctx.basVinter82_, gammalNu = SIMNU;
   const filNamn = 'BAS vinterprognos (data).json', gammalFil = filer[filNamn];
@@ -339,23 +339,35 @@ console.log('OK: Vinter.gs · skal, kalibrering, kontroll, samma beräkning som 
   const dag = 864e5;
   const data = (id,age,text) => ({ id, road:'63', text, time:new Date(SIMNU-age*dag).toISOString() });
   SIMNU=Date.parse('2027-01-02T10:00:00Z');
-  const borta=data('a',2,'Olycka'),kvar=data('b',1,'Hinder'),gammal=data('c',8,'Olycka'),framtid=data('d',-1,'Planerat arbete');
-  const events=[borta,kvar,gammal,framtid];
+  const borta=data('a',2,'Olycka på grund av halka'),kvar=data('b',1,'Snödrev'),gammal={...data('c',8,'Blixthalka'),time:'2026-12-14T23:00:00Z'};
+  const fore={...gammal,id:'d',time:'2026-12-14T22:59:59Z'},framtid=data('e',-1,'Planerat arbete');
+  const events=[borta,kvar,gammal,fore,framtid];
   ctx.basVinter82_=()=>({...bas(),events:[...events]});
   try {
     ctx.vinterTimme();
     let d=ctx.basVinterRapport_().trafikhistorik;
-    assert.equal(JSON.stringify(d.events.map(x=>x.id)),'["a","b"]');
+    assert.equal(JSON.stringify(d.events.map(x=>x.id)),'["a","b","c"]');
     assert.equal(d.sedan,new Date(SIMNU).toISOString());
-    events.splice(0,events.length,{...kvar,text:'Uppdaterat hinder'});
+    events.splice(0,events.length,{...kvar,text:'Uppdatering. Snödrev kvar.'});
     SIMNU+=36e5;
     ctx.vinterTimme();
     d=ctx.basVinterRapport_().trafikhistorik;
-    assert.equal(d.events.length,2);
-    assert.equal(d.events.find(x=>x.id==='b').text,'Uppdaterat hinder');
-    SIMNU+=7*dag;
+    assert.equal(d.events.length,3);
+    assert.equal(d.events.find(x=>x.id==='b').text,'Uppdatering. Snödrev kvar.');
+    SIMNU=Date.parse('2027-03-31T21:59:59Z');
+    ctx.vinterTimme();
+    assert.equal(ctx.basVinterRapport_().trafikhistorik.events.length,3);
+    SIMNU+=1000;
+    events.push(data('f',0,'Halka'));
     ctx.vinterTimme();
     assert.equal(ctx.basVinterRapport_().trafikhistorik.events.length,0);
+    assert.equal(JSON.parse(filer[filNamn]).trafik.events.length,3,'vintern finns kvar i arkivet över sommaren');
+    SIMNU=Date.parse('2027-12-14T23:00:00Z');
+    events.push(data('g',0,'Halka'));
+    ctx.vinterTimme();
+    d=ctx.basVinterRapport_().trafikhistorik;
+    assert.equal(JSON.stringify(d.events.map(x=>x.id)),'["g"]');
+    assert.equal(d.sedan,new Date(SIMNU).toISOString());
   } finally {
     ctx.basVinter82_=bas;
     SIMNU=gammalNu;

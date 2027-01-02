@@ -344,13 +344,23 @@ console.log('OK: vinterrapport · läget nu och framåt (daggpunkt, fönster, re
   Engine.load(ROADS);
   const { friktionsval, stationVag, dygnHtml } = BasWinter;
   const nu=Date.parse('2027-01-02T10:15:00Z'),time=new Date(nu-36e5).toISOString();
-  const trafik=[{road:'Väg 63',id:'a',time,text:'Olycka'},{road:['63'],id:'a',time,text:'Olycka, uppdaterad'},
-    {road:'Väg 63',id:'b',time,text:'Hinder'},{road:'Väg 63',id:'c',time,text:'Vägarbete'},
-    {road:'62',id:'d',time,text:'Hinder'},{road:'62',id:'e',time:'2026-12-01T10:00:00Z'},
-    {road:'62',id:'f',time:'2027-01-03T10:00:00Z'}];
+  const trafik=[{road:'Väg 63',id:'a',time,text:'Olycka på halt väglag'},{road:['63'],id:'a',time,text:'Olycka',info:['Kollision på grund av halka']},
+    {road:'Väg 63',id:'b',time,text:'Hinder'},{road:'Väg 63',id:'c',time,text:'Vägarbete. Halt väglag.'},
+    {road:'62',id:'d',time:'2026-12-14T23:00:00Z',text:'Snödrev'},{road:'62',id:'e',time:'2026-12-14T22:59:59Z',text:'Halka'},
+    {road:'62',id:'f',time:'2027-01-03T10:00:00Z',text:'Blixthalka'},
+    {road:'62',id:'g',time,name:'Fordonsstopp',text:'Lastbil har fastnat på grund av snömodd.'},
+    {road:'62',id:'h',time,text:'Singelolycka. Ingen halka.'},{road:'63',id:'i',time,text:'Risk för isbildning på vägbanan.'}];
   const timmar={bryt:2,rader:[{w:{id:'s',name:'Test',level:2},rad:[null,null,[-2,-1,'s']]}]};
-  const v=friktionsval(timmar,new Map([['s',{name:'63'}]]),trafik,'alla',nu);
-  assert.deepEqual(v.map(r=>[r.vag,r.level,r.antal,r.poang]),[['63',3,2,8],['62',0,1,1]]);
+  const vagar=new Map([['s',{name:'63'}]]);
+  const v=friktionsval(timmar,vagar,trafik,'alla',nu);
+  assert.deepEqual(v.map(r=>[r.vag,r.level,r.antal,r.poang]),[['63',3,2,8],['62',0,2,2]]);
+  assert.deepEqual(v[0].kategorier,{'Vinterrelaterad olycka':1,'Halka och is':1});
+  assert.deepEqual(v[1].kategorier,{'Snö och snödrev':1,'Vinterrelaterat fordonsstopp':1});
+  assert.equal(friktionsval(timmar,vagar,trafik,'alla',Date.parse('2027-03-31T21:59:59Z'))[0].antal,2);
+  const sommar=friktionsval(timmar,vagar,trafik,'alla',Date.parse('2027-03-31T22:00:00Z'));
+  assert.deepEqual(sommar.map(r=>[r.vag,r.antal,r.poang]),[['63',0,6]],'riskprioriteringen fungerar året runt');
+  assert.equal(friktionsval(timmar,vagar,trafik,'alla',Date.parse('2027-12-15T10:00:00Z'))[0].antal,0,'föregående säsong räknas inte');
+  assert.equal(friktionsval(timmar,vagar,[...trafik,{...trafik[0],text:'Olycka, ingen halka'}],'alla',nu)[0].antal,1,'senaste status styr klassningen');
   assert.equal(v[0].kalla,'Prognos kommande dygn');
   assert.equal(v[1].kalla,'');
   assert.equal(friktionsval({bryt:0,rader:[]},new Map(),trafik,'Östra',nu).length,0,'lokala ärenden kräver platsunderlag');

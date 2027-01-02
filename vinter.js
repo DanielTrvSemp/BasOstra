@@ -133,7 +133,8 @@
   // (antagande tills BAS har mätt sina egna fel i steg 2). Dygnets sannolikhet = högsta timmen, områdets = högsta stationen.
   const SIGMA=h=>Math.min(4,1.2+0.03*Math.max(0,h));
   function phi(z){const t=1/(1+0.2316419*Math.abs(z)),d=0.3989423*Math.exp(-z*z/2),q=d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-q:q}
-  const dagKey=t=>new Date(t).toLocaleDateString('sv-SE',{timeZone:'Europe/Stockholm'});
+  const svDatum=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Stockholm',year:'numeric',month:'2-digit',day:'2-digit'});
+  const dagKey=t=>svDatum.format(t);
   const timmeSv=t=>+new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Stockholm',hour:'2-digit',hourCycle:'h23'}).format(new Date(t));
   function skattadYta(air,off,kalib,h){
     const kvar=Math.exp(-h/12);
@@ -483,11 +484,31 @@
     if(area!=='alla'&&Engine.doAt(narmast.road,narmast.med)?.name!==area)return null;
     return narmast;
   }
-  const friktionPeriod=7*24*WX_HOUR;
+  // BAS rapportperiod. Samma datum används vid insamling i Vinter.gs.
+  function trafikPeriod(now){
+    const dag=dagKey(now),ar=+dag.slice(0,4),datum=dag.slice(5);
+    if(datum>'03-31'&&datum<'12-15')return null;
+    return {fran:`${datum>='12-15'?ar:ar-1}-12-15`,till:dag};
+  }
+  const vinterarenden=['Halka och is','Snö och snödrev','Vinterrelaterad olycka','Vinterrelaterat fordonsstopp'];
+  function vinterarende(x){
+    const text=[arr(x.name),arr(x.text),arr(x.info)].join(' ').normalize('NFC').toLowerCase();
+    const beskrivning=text.replace(/\b(?:ingen|inget|utan) (?:risk för )?(?:halka|vinterväglag|snö|isbildning|snödrev)(?!\p{L})/gu,'');
+    const ord=beskrivning.match(/\p{L}+/gu)||[];
+    if(ord.some(o=>/^(?:planera[dt]$|vägarbet|beläggningsarbet)/.test(o)))return null;
+    const halka=ord.some(o=>/^(?:(?:glas|blixt|frost|is)?halkan?|halk(?:risk|olyck)\p{L}*|blankis|svartis|isbildning(?:en)?|isfläck(?:ar|arna)?|isbelag[dt]a?|isig[at]?)$/u.test(o))||
+      /(?:underkylt regn|underkyld nederbörd|hal vägbana|vägen är hal|halt väglag|(?:is|frost) på (?:väg|kör)bana)/.test(beskrivning);
+    const sno=ord.some(o=>/^(?:snö(?:n|fall(?:et)?|drev(?:et)?|modd(?:en)?|storm(?:en)?|rök(?:en)?|blandat)?|drivsnö|snötäckt[a]?|vinterväglag(?:et)?)$/.test(o));
+    if(!halka&&!sno)return null;
+    if(ord.some(o=>/^(?:olyck|trafikolyck|halkolyck|kollision|avåkning|dikeskörning|voltning|krock)/.test(o))||/kört av (?:vägen|vägbanan)/.test(text))return vinterarenden[2];
+    if(ord.some(o=>/^(?:fordonsstopp|lastbilsstopp|fastkörd)/.test(o))||/(?:fastnat|står still|kommer inte (?:upp|fram)|stillastående fordon|stopp i (?:uppförs)?backe)/.test(text))return vinterarenden[3];
+    return halka?vinterarenden[0]:vinterarenden[1];
+  }
   function friktionsval(timmar,roadFor,events,area,now){
+    const period=trafikPeriod(now);
     const perVag=new Map();
     const hamta=vag=>{
-      if(!perVag.has(vag))perVag.set(vag,{vag,level:0,kalla:'',plats:'',prio:0,arenden:new Set()});
+      if(!perVag.has(vag))perVag.set(vag,{vag,level:0,kalla:'',plats:'',prio:0,arenden:new Map()});
       return perVag.get(vag);
     };
     for(const {w,rad} of timmar.rader){
@@ -503,32 +524,39 @@
         r.kalla=level===0?'':prio===3?'VViS nu':prio===2?'VViS senaste 6 timmarna':'Prognos kommande dygn';
       }
     }
-    for(const x of events){
+    for(const x of period?events:[]){
+      if(!x)continue;
       const start=Date.parse(x.time),text=arr(x.text),namn=arr(x.name),info=arr(x.info);
-      if(!Number.isFinite(start)||start<now-friktionPeriod||start>now||/\b(planera[dt]|vägarbet\w*|beläggningsarbet\w*)\b/i.test([text,namn,info].join(' ')))continue;
+      if(!Number.isFinite(start)||start>now||dagKey(start)<period.fran)continue;
+      const kategori=vinterarende(x);
       const nummer=(Array.isArray(x.road)?x.road:[x.road]).flatMap(v=>String(v??'').split(/[,;·/]/))
         .map(v=>v.trim().match(/^(?:(?:väg|länsväg|riksväg)\s*)?(E?\s*\d{1,4}(?:\.\d+)?)$/i)?.[1]).filter(Boolean);
       for(const nr of nummer){
         const vag=Engine.findRoad(nr.replace(/\s/g,''));
         if(!vag)continue;
         if(area!=='alla'){
-          const ll=Array.isArray(x.ll)&&x.ll.every(Number.isFinite)?x.ll:null;
+          const ll=Array.isArray(x.ll)&&x.ll.length===2&&x.ll.every(Number.isFinite)?x.ll:null;
           if(!ll)continue;
           const plats=Engine.nearestOn(vag,...sw(ll));
           if(!plats||plats.d>500||Engine.doAt(vag,plats.med)?.name!==area)continue;
         }
-        hamta(vag.name).arenden.add(x.id||[start,namn,text,arr(x.ll)].join('|'));
+        hamta(vag.name).arenden.set(x.id?String(x.id):JSON.stringify([start,namn,text,info,x.ll]),kategori);
       }
     }
-    return [...perVag.values()].map(({arenden,...r})=>({...r,antal:arenden.size,poang:Math.max(0,r.level-1)*3+Math.min(3,arenden.size)}))
+    return [...perVag.values()].map(({arenden,...r})=>{
+      const kategorier={};let antal=0;
+      for(const k of arenden.values())if(k){kategorier[k]=(kategorier[k]||0)+1;antal++}
+      return {...r,antal,kategorier,poang:Math.max(0,r.level-1)*3+Math.min(3,antal)};
+    })
       .filter(r=>r.poang>0).sort((a,b)=>b.poang-a.poang||b.level-a.level||b.antal-a.antal||b.prio-a.prio||a.vag.localeCompare(b.vag,'sv',{numeric:true})).slice(0,5);
   }
   function friktionHtml(timmar,roadFor,j,area,now,fc){
-    const fordra=friktionsval(timmar,roadFor,[...(j.trafikhistorik?.events||[]),...j.events],area,now);
-    const kalla=j.trafikhistorik?.sedan?`Sparade ärenden sedan ${time(j.trafikhistorik.sedan)} och Trafikverkets aktuella flöde.`:'Trafikverkets aktuella flöde. Avslutade ärenden kan saknas.';
+    const period=trafikPeriod(now),arkiv=j.trafikhistorik;
+    const fordra=friktionsval(timmar,roadFor,[...(Array.isArray(arkiv?.events)?arkiv.events:[]),...j.events],area,now);
+    const kalla=period?(arkiv?.sedan?`Sparade observationer från ${time(arkiv.sedan)} och Trafikverkets aktuella flöde. Tidigare avslutade ärenden kan saknas.`:'Trafikverkets aktuella flöde. Avslutade ärenden kan saknas.'):'Trafikärenden vägs in under BAS rapportperiod 15 december–31 mars.';
     const inledning=`<p class="wx-lead">BAS föreslår upp till fem vägar för kontrollmätning. Halkrisk vid en station gäller platsen kring stationen.</p>${!fc&&timmar.rader.length?'<small class="bas-loading" role="status">Väntar på prognosen för att väga in kommande dygn …</small>':''}`;
-    const resultat=fordra.length?`<ol class="wx-friktion">${fordra.map(x=>`<li><div><b>Väg ${esc(x.vag)}</b>${x.plats?`<small>Vid ${esc(x.plats)}</small>`:''}</div><div><b style="color:${colors[x.level]}">${['Halkrisk okänd','Låg risk','Förhöjd risk','Hög risk'][x.level]}</b>${x.kalla?`<small>${x.kalla}</small>`:''}</div><span>${x.antal} ${x.antal===1?'ärende':'ärenden'}</span></li>`).join('')}</ol>`:'<p>Underlaget ger inga vägförslag i urvalet.</p>';
-    return `${inledning}${resultat}<small>Prioritering: hög risk ger 6 poäng, förhöjd 3. Varje trafikärende med start de senaste 7 dygnen ger 1 poäng, max 3 per väg. Planerade arbeten utesluts. ${kalla}</small>
+    const resultat=fordra.length?`<ol class="wx-friktion">${fordra.map(x=>`<li><div><b>Väg ${esc(x.vag)}</b>${x.plats?`<small>Vid ${esc(x.plats)}</small>`:''}</div><div><b style="color:${colors[x.level]}">${['Halkrisk okänd','Låg risk','Förhöjd risk','Hög risk'][x.level]}</b>${x.kalla?`<small>${x.kalla}</small>`:''}</div>${period?`<span>${x.antal} ${x.antal===1?'ärende':'ärenden'}</span>`:''}${x.antal?`<small class="wx-friktion-typer">${vinterarenden.filter(k=>x.kategorier[k]).map(k=>`${k} ${x.kategorier[k]}`).join(' · ')}</small>`:''}</li>`).join('')}</ol>`:'<p>Underlaget ger inga vägförslag i urvalet.</p>';
+    return `${inledning}${resultat}<small>Hög risk ger 6 poäng, förhöjd 3. ${period?`Ett ärende med uppgift om vinterväglag ger 1 poäng, max 3 per väg. BAS rapportperiod är 15 december–31 mars. Hittills i vinter räknas ärenden med start från ${period.fran} till ${period.till}. `:''}${kalla}</small>
       <small>Friktionsvärde fastställs vid mätning. <a href="https://bransch.trafikverket.se/for-dig-i-branschen/vag/underhall-vag/amnesomraden-underhall-vag/vintervaghallning2/friktionsmatning-av-vintervaglag/" target="_blank" rel="noopener noreferrer">Trafikverkets mätmetod</a></small>`;
   }
   // ---------- SMHI:s varningar och oväder med namn (samma tolkning som Vinter.gs) ----------
@@ -1029,7 +1057,7 @@ section[data-sum],section[data-fram],section[data-prognos],.wx-dialog article>se
           <details class="wx-ovr wx-pdf-hide"><summary>Prognoskarta</summary><div data-skand></div></details></section></div>
         <section>${kapitel(6,inneh[5],'Nederbörd över Värmland i natt.')}${radarNattHtml(ws,natten,now)}
           <details class="wx-ovr wx-pdf-hide"><summary>Nattens risk per station och timme</summary>${nattHtml(ws,natten,now,inst)}</details></section>
-        <section>${kapitel(7,inneh[6],'Trafikärenden och högsta bedömda halkrisk vägs samman.')}
+        <section>${kapitel(7,inneh[6],'Vinterrelaterade trafikärenden och högsta bedömda halkrisk vägs samman.')}
           <div data-friktion>${friktionHtml(timmar,roadFor,j,area,now,null)}</div></section>
         <details class="wx-underlag wx-ovr wx-pdf-hide"><summary>Underlag, mätdata och källor</summary>
         <h4 class="wx-h4">Rapporterat väglag</h4>${lines(j.roads,true)}<h4 class="wx-h4">Trafikhändelser och planerade arbeten</h4>${lines(j.events,false)}

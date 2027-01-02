@@ -144,6 +144,7 @@
 .wx-friktion li {display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1.1fr) auto; gap:6px; align-items:start; background:#f3f7fa; border-radius:8px; padding:8px; counter-increment:wx-friction; font-size:13px}
 .wx-friktion li::before {content:counter(wx-friction) "."; color:#38536c; font-weight:700}
 .wx-friktion small,[data-friktion]>small {display:block; margin-top:4px}
+.wx-friktion .wx-friktion-typer {grid-column:2 / -1; margin-top:0}
 .wx-underlag {margin-top:22px!important}
 @media(max-width:600px){
  .wx-photos {grid-template-columns:repeat(2,minmax(0,1fr))}
