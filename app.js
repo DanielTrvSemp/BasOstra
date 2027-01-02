@@ -677,14 +677,22 @@
   };
   function renderLegend() {
     const l = LEGEND[LAGER.vagar];
-    $('lgLegend').innerHTML = l ? l.map(([c, t, dash]) => `<span><i style="background:${dash ? `repeating-linear-gradient(90deg,${c} 0 7px,transparent 7px 11px)` : c}"></i>${t}</span>`).join('') + (LAGER.vagar !== 'nummer' ? '<small>Källa: PMSv4. Vägnummer väljs igen nästa gång appen öppnas.</small>' : '') : '';
+    $('lgLegend').innerHTML = l ? l.map(([c, t, dash]) => `<span><i style="background:${dash ? `repeating-linear-gradient(90deg,${c} 0 7px,transparent 7px 11px)` : c}"></i>${t}</span>`).join('') + (LAGER.vagar !== 'nummer' ? '<small>Vägnummer återställs vid omstart.</small>' : '') : '';
   }
   function chips(el, opts, cur, set) {
-    $(el).innerHTML = opts.map(([v, t]) => `<button data-v="${v}" class="${v === cur ? 'sel' : ''}">${t}</button>`).join('');
-    $(el).querySelectorAll('button').forEach(b => b.onclick = () => set(b.dataset.v));
+    $(el).innerHTML = opts.map(([v, t]) => `<button data-v="${v}" class="${v === cur ? 'sel' : ''}" aria-pressed="${v === cur}">${t}</button>`).join('');
+    $(el).querySelectorAll('button').forEach(b => b.onclick = () => {
+      const focused = document.activeElement === b;
+      set(b.dataset.v);
+      if (focused && !b.isConnected) $(el).querySelector(`[data-v="${b.dataset.v}"]`)?.focus();
+    });
   }
-  const doChipLista = () => [['alla', 'Alla']].concat(Engine.DO_LIST().map(d => [d, d]));
-  function renderKartaDo() { chips('kartaDo', doChipLista(), DOVAL, valjDo); }
+  function renderKartaDo() {
+    const select = $('kartaDo');
+    select.replaceChildren(new Option('Alla', 'alla'), ...Engine.DO_LIST().map(d => new Option(d, d)));
+    select.value = DOVAL;
+    select.onchange = () => valjDo(select.value);
+  }
   async function valjDo(v) {
     DOVAL = v; Ark.LS.set('doVal', v); synkDo(); planUI?.areaChanged();
     Ark.LS.set('mittDo', LAGER.mitt); sparaPF();
@@ -773,8 +781,7 @@
     b.classList.toggle('pa', pa);
     b.classList.toggle('hidden', invLage);
     b.setAttribute('aria-pressed', String(pa));
-    b.innerHTML = `<span class="pa-txt"><b>${pa ? 'Inventeringen visas' : 'Inventeringen är släckt'}</b><small>${!pa ? 'Tryck för att visa alla inventerade sträckor'
-      : invLage ? 'I inventeringsläget syns de som numrerade punkter' : pfLista ? `${syns} av ${lista.length} på kartan` : 'Hämtar …'}</small></span><span class="pa-sw"><i></i></span>`;
+    b.innerHTML = `<span class="pa-txt"><b>Inventering</b></span>${pa && pfLista ? `<small class="lg-antal">${syns} av ${lista.length}</small>` : ''}<span class="pa-sw" aria-hidden="true"><i></i></span>`;
     const vaxla = () => { invReveal = null; LAGER.inv = pa ? 'av' : 'pa'; Ark.LS.set('lgInvLager', LAGER.inv); renderInvLager(); applyInvLager(); };
     b.onclick = vaxla;
     if (invMap) {
@@ -785,8 +792,10 @@
       invMap.onclick = vaxla;
     }
     const typer = [...new Set([...invNames(), ...Object.keys(ant)])];
-    $('lgInvArb').classList.toggle('hidden', !pa); $('lgInvLegend').classList.toggle('hidden', !pa);
-    $('lgInvArb').innerHTML = typer.map(a => `<button data-a="${escI(a)}" class="${invAvArb.has(a) ? '' : 'sel'}"><i class="lg-prick" style="background:${invArbFarg(a)}"></i>${escI(a)}${ant[a] ? `<small>${ant[a]}${met[a] ? ' · ' + fmtM(met[a]) : ''}</small>` : ''}</button>`).join('');
+    const details = $('lgInvDetails');
+    details.classList.toggle('hidden', !pa || invLage);
+    if (!pa || invLage) details.open = false;
+    $('lgInvArb').innerHTML = typer.map(a => `<button data-a="${escI(a)}" class="${invAvArb.has(a) ? '' : 'sel'}" aria-pressed="${!invAvArb.has(a)}"><i class="lg-prick" style="background:${invArbFarg(a)}"></i>${escI(a)}${ant[a] ? `<small>${ant[a]}${met[a] ? ' · ' + fmtM(met[a]) : ''}</small>` : ''}</button>`).join('');
     $('lgInvArb').querySelectorAll('button').forEach(x => x.onclick = () => {
       invReveal = null; const a = x.dataset.a; invAvArb.has(a) ? invAvArb.delete(a) : invAvArb.add(a); Ark.LS.set('lgInvAv', [...invAvArb]); renderInvLager(); applyInvLager();
     });
@@ -1137,20 +1146,20 @@
   }
   function renderLayers() {
     renderKartaDo();
-    chips('lgRoads', [['nummer', 'Vägnummer'], ['slitlager', 'Belagd / grus'], ['av', 'Av']], LAGER.vagar, v => { LAGER.vagar = v; renderLayers(); applyRoads(); });
+    chips('lgRoads', [['nummer', 'Vägnummer'], ['slitlager', 'Belagd/grus'], ['av', 'Av']], LAGER.vagar, v => { LAGER.vagar = v; renderLayers(); applyRoads(); });
     chips('lgDo', [['pa', 'Visa'], ['av', 'Dölj']], LAGER.granser, v => { LAGER.granser = v; Ark.LS.set('lgGranser', v); renderLayers(); applyGranser(); });
-    // Bakgrundskartan som en lista med en liten bild, namn och rad under (version 34)
-    $('lgBg').innerHTML = [['ren', 'Ren karta', 'Lugn bakgrund, vägarna i fokus'], ['topo', 'Terrängkarta', 'Skog, myr och höjdkurvor'], ['osm', 'Detaljerad', 'Vägnamn och hus']]
-      .map(([v, t, u]) => `<button data-v="${v}" class="bg-rad${v === bakgrund ? ' sel' : ''}" aria-pressed="${v === bakgrund}"><i class="bg-mini ${v}" aria-hidden="true"></i><span class="bg-t"><b>${t}</b><small>${u}</small></span><i class="bg-radio" aria-hidden="true"></i></button>`).join('');
-    $('lgBg').querySelectorAll('button').forEach(b => b.onclick = () => { setBakgrund(b.dataset.v); renderLayers(); });
+    chips('lgBg', [['ren', 'Ren'], ['topo', 'Terräng'], ['osm', 'Detaljerad']].map(([v, label]) =>
+      [v, `<i class="bg-mini ${v}" aria-hidden="true"></i><span>${label}</span>`]), bakgrund, v => { setBakgrund(v); renderLayers(); });
     renderInvLager();
-    $('lgBgInfo').textContent = 'Kartkällor visas via © Kartkällor på kartan.';
   }
   // Kartrutan (knappnålen): flikarna Punkter och Kartlager
   let kartFlik = 'lager';
   function visaFlik(f) {
     kartFlik = f;
-    $('kartFlikar').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.f === f));
+    $('kartFlikar').querySelectorAll('button').forEach(b => {
+      b.classList.toggle('sel', b.dataset.f === f);
+      b.setAttribute('aria-pressed', String(b.dataset.f === f));
+    });
     $('flikPunkter').classList.toggle('hidden', f !== 'punkter'); $('flikLager').classList.toggle('hidden', f !== 'lager');
     if (f === 'lager') { renderLayers(); renderLegend(); } else renderPunktfilter();
   }
@@ -4560,7 +4569,7 @@ let gvUnderlagTimer = 0, gvUnderlagSeq = 0;
         if (erbjud) { steg.classList.add('hidden'); $('akLista').classList.remove('hidden'); $('akInstallera').textContent = 'Installera'; }
         else {
           $('akLista').classList.add('hidden'); steg.classList.remove('hidden');
-          steg.innerHTML = iOS ? '<li>Tryck på <b>Dela</b> (rutan med pilen) längst ner i Safari.</li><li>Välj <b>Lägg till på hemskärmen</b> → <b>Lägg till</b>.</li><li>Öppna <b>BAS</b> från hemskärmen. Första gången: ⚙ → klistra in kopplingslänken.</li>'
+          steg.innerHTML = iOS ? '<li>Tryck på <b>Dela</b> (rutan med pilen) längst ner i Safari.</li><li>Välj <b>Lägg till på hemskärmen</b> → <b>Lägg till</b>.</li><li>Öppna <b>BAS</b> från hemskärmen. Om appen där ber om en koppling, klistra in din personliga länk under Inställningar ⚙.</li>'
             : '<li>Tryck på menyn <b>⋮</b> uppe till höger i webbläsaren.</li><li>Välj <b>Installera app</b> eller <b>Lägg till på startskärmen</b>.</li><li>Öppna <b>BAS</b> från hemskärmen.</li>';
           $('akInstallera').textContent = 'Jag förstår';
         }

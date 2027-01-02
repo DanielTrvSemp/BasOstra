@@ -104,7 +104,7 @@
           .bindTooltip(esc(group(r)+' · '+(r.name||r.road)),{sticky:true}).on('click',e=>popup(e,r)).addTo(layer);
       }
       const expanded=container.querySelector('details')?.open;
-      container.innerHTML=`<details class="bd-layer" ${expanded?'open':''}><summary>Underhållsplaner<small>${plan?visible.length+' av '+list.length:'Excel'}</small></summary>
+      container.innerHTML=`<details class="bd-layer" name="kartlager-detaljer" ${expanded?'open':''}><summary>Underhållsplaner<small class="${visible.length?'on':''}">${plan?visible.length+' av '+list.length:'Excel'}</small></summary>
         <p>${esc(message)} ${plan?'V'+plan.rev+' · '+esc(date(plan.at))+' · '+esc(doVal()==='alla'?'Alla områden':doVal()):''}</p>
         <div>${groups.map((k,i)=>`<button data-index="${i}" aria-pressed="${enabled.has(k)}"><i style="background:${colors[list.find(r=>group(r)===k).type]}"></i>${esc(k)} (${list.filter(r=>group(r)===k).length})</button>`).join('')}</div>
         <div><button data-import>Planer och import</button><button data-fit ${visible.length?'':'disabled'}>Visa på kartan</button></div></details>`;
