@@ -119,8 +119,9 @@
 .wx-hours-legend span {display:inline-flex; align-items:center; gap:5px}
 .wx-hours-legend span::before {content:""; width:15px; border-top:2px solid #1a2e4a}
 .wx-hours-legend .dagg::before {border-top:2px dashed #176ea7}
-.wx-hours-legend .under::before,.wx-hours-legend .saknas::before {height:8px; border:1px solid #dce6ef; border-radius:2px}
+.wx-hours-legend .under::before,.wx-hours-legend .neder::before,.wx-hours-legend .saknas::before {height:8px; border:1px solid #dce6ef; border-radius:2px}
 .wx-hours-legend .under::before {background:#fbdde1}
+.wx-hours-legend .neder::before {background:#cde3f7}
 .wx-hours-tools button {flex:none; padding:6px 9px; color:#183e62; border:1px solid #d4e1ee; background:#eef5fb; border-radius:8px; cursor:pointer}
 .wx-hours-scroll {overflow:auto; border:1px solid #d4e1ee; border-radius:9px; --wx-hours-side:clamp(92px,25vw,145px)}
 .wx-hours-grid {width:calc(var(--wx-hours-side) + var(--wx-hours-width)); min-width:100%}
@@ -128,6 +129,7 @@
 .wx-hours-row:last-child {border-bottom:0}
 .wx-hours-name {position:sticky; left:0; z-index:1; display:flex; flex-direction:column; justify-content:center; padding:3px 7px; color:#1e4262; background:#f6f9fc; border-right:1px solid #dce6ef; font-size:12px; line-height:1.15; overflow-wrap:anywhere}
 .wx-hours-name span {color:#516b81; font-size:10px}
+.wx-hours-name[data-uppfolj] {box-shadow:inset 3px 0 #b95811}
 .wx-hours-row svg {display:block; width:100%; height:43px}
 .wx-hours-axis-plot {position:relative; font-size:10px; white-space:nowrap; color:#294966}
 .wx-hours-period {display:flex; background:#edf4fa}
@@ -135,10 +137,14 @@
 .wx-hours-period b:first-child {background:#edf4fa}
 .wx-hours-period b:last-child {flex:1}
 .wx-hours-labels {position:relative; height:16px; background:#f6f9fc}
-.wx-hours-labels span,.wx-hours-now {position:absolute; transform:translateX(-50%); top:1px}
+.wx-hours-labels span {position:absolute; transform:translateX(-50%); top:1px}
 .wx-hours-date {font-weight:700; color:#183e62}
-.wx-hours-now {top:2px; transform:translateX(-100%); color:white; background:#345d7e; border-radius:4px 0 0 4px; padding:1px 4px}
-.wx-hours > small {display:block; color:#54677a; margin-top:4px}
+.wx-hours small {display:block; color:#54677a; margin-top:4px}
+.wx-friktion {display:grid; gap:5px; padding:0; margin:9px 0; counter-reset:wx-friction}
+.wx-friktion li {display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1.1fr) auto; gap:6px; align-items:start; background:#f3f7fa; border-radius:8px; padding:8px; counter-increment:wx-friction; font-size:13px}
+.wx-friktion li::before {content:counter(wx-friction) "."; color:#38536c; font-weight:700}
+.wx-friktion small,[data-friktion]>small {display:block; margin-top:4px}
+.wx-underlag {margin-top:22px!important}
 @media(max-width:600px){
  .wx-photos {grid-template-columns:repeat(2,minmax(0,1fr))}
  .wx-grid {grid-template-columns:1fr}
@@ -158,17 +164,28 @@
  .wx-print tr,.wx-print .wx-line,.wx-print figure,.wx-print .wx-grid {break-inside:avoid}
  .wx-print .wx-photos {grid-template-columns:repeat(3,minmax(0,1fr))}
  .wx-print .wx-grid {grid-template-columns:1fr 1fr}
- .wx-print .wx-report-start {page:bas-winter-hours}
+ .wx-print .wx-report-start,.wx-print .wx-forecast-pages {page:bas-winter-hours}
  .wx-print .wx-report-start nav,.wx-print .wx-hours-tools button {display:none}
  .wx-print .wx-report-start h2 {margin-top:0}
  .wx-print .wx-report-start [data-sum] {margin-top:12px}
  .wx-print .wx-report-start .wx-sum {padding:8px 11px}
  .wx-print .wx-hours {margin-top:12px}
- .wx-print .wx-hours-scroll {overflow:visible; --wx-hours-side:30mm}
+ .wx-print .wx-hours .wx-kalla {display:none}
+ .wx-print .wx-hours-scroll {overflow:visible; --wx-hours-side:42mm}
  .wx-print .wx-hours-grid {width:100%}
  .wx-print .wx-hours-row {break-inside:avoid}
- .wx-print .wx-hours-row svg {height:29px}
- .wx-print .wx-hours-name {position:static; font-size:9pt}
+ .wx-print .wx-hours-row svg {height:24px}
+ .wx-print .wx-hours-name {position:static; font-size:8pt; padding-block:2px}
+ .wx-print .wx-hours-name span {font-size:7pt}
+ .wx-print .wx-hours-name:not(.wx-hours-axis *) {display:block}
+ .wx-print .wx-hours-name b {margin-right:3px}
+ .wx-print .wx-hours-temp {display:block}
+ .wx-print .wx-dagar {grid-template-columns:repeat(5,minmax(0,1fr))}
+ .wx-print section[data-prognos] {break-before:auto!important; break-inside:avoid; margin-top:12px}
+ .wx-print .wx-ovr>.wx-par {display:grid}
+ .wx-print .wx-par-b img,.wx-print .wx-ingen {height:25mm; aspect-ratio:auto}
+ .wx-print .wx-pdf-hide {display:none!important}
+ .wx-print .wx-friktion li {break-inside:avoid}
 }
 
 /* Inventering · tvärprofiler */

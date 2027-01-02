@@ -328,3 +328,38 @@ console.log('OK: Vinter.gs · skal, kalibrering, kontroll, samma beräkning som 
   }
   console.log('OK: Vinter.gs · sparade timvärden, äldre poster, cache och vintertid');
 }
+
+// Ett ärende som försvinner ur realtidsflödet ligger kvar i sju dagar.
+{
+  const bas = ctx.basVinter82_, gammalNu = SIMNU;
+  const filNamn = 'BAS vinterprognos (data).json', gammalFil = filer[filNamn];
+  const sparat = JSON.parse(gammalFil);
+  delete sparat.trafik;
+  filer[filNamn] = JSON.stringify(sparat);
+  const dag = 864e5;
+  const data = (id,age,text) => ({ id, road:'63', text, time:new Date(SIMNU-age*dag).toISOString() });
+  SIMNU=Date.parse('2027-01-02T10:00:00Z');
+  const borta=data('a',2,'Olycka'),kvar=data('b',1,'Hinder'),gammal=data('c',8,'Olycka'),framtid=data('d',-1,'Planerat arbete');
+  const events=[borta,kvar,gammal,framtid];
+  ctx.basVinter82_=()=>({...bas(),events:[...events]});
+  try {
+    ctx.vinterTimme();
+    let d=ctx.basVinterRapport_().trafikhistorik;
+    assert.equal(JSON.stringify(d.events.map(x=>x.id)),'["a","b"]');
+    assert.equal(d.sedan,new Date(SIMNU).toISOString());
+    events.splice(0,events.length,{...kvar,text:'Uppdaterat hinder'});
+    SIMNU+=36e5;
+    ctx.vinterTimme();
+    d=ctx.basVinterRapport_().trafikhistorik;
+    assert.equal(d.events.length,2);
+    assert.equal(d.events.find(x=>x.id==='b').text,'Uppdaterat hinder');
+    SIMNU+=7*dag;
+    ctx.vinterTimme();
+    assert.equal(ctx.basVinterRapport_().trafikhistorik.events.length,0);
+  } finally {
+    ctx.basVinter82_=bas;
+    SIMNU=gammalNu;
+    filer[filNamn]=gammalFil;
+  }
+  console.log('OK: Vinter.gs · trafikärenden behålls mellan svar, uppdateras och gallras');
+}

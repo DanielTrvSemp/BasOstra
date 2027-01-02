@@ -62,7 +62,6 @@ assert.equal(riskAhead(w, { timeSeries: [] }, now, now + 3 * 3600000).reason, 'P
 const ws = [{ ...w, level: 3, reason: 'Underkyld nederbörd', rain: 'freezingRain' }, { ...w, id: '2', name: 'Två', level: 1, reason: 'Inget' }];
 let html = framHtml(ws, null, now);
 assert.match(html, /Läget nu och närmaste timmarna/);
-assert.match(html, /data-kap="3"><span>3</);
 assert.match(html, /Hög risk/); assert.match(html, /1 av 2 stationer/);
 assert.match(html, /Hämtar SMHI/);
 assert.match(html, /Att uppmärksamma/);
@@ -196,12 +195,14 @@ console.log('OK: vinterrapport · läget nu och framåt (daggpunkt, fönster, re
   assert.deepEqual({ n: ns.n, hog: ns.hog, forst: ns.forst, min: ns.min, minNamn: ns.minNamn }, { n: 3, hog: 2, forst: '23', min: -1.5, minNamn: 'Filipstad' });
   assert.equal(ns.neder, 'snö kl. 23–07');
   let html = B.nattHtml(ws, natt, fran + 14 * 36e5, { natt: [18, 7], bildKl: 4 });
-  assert.match(html, /data-kap="2"><span>2</); assert.match(html, /Hög risk någon gång under natten vid 2 av 3 stationer\. Första kl\. 23, flest samtidigt 2 av 3 kl\. 02\. Lägsta vägyta −1,5° \(Filipstad kl\. 23\)\. Snö kl\. 23–07\./);
+  assert.match(html, /Hög risk någon gång under natten vid 2 av 3 stationer\. Första kl\. 23, flest samtidigt 2 av 3 kl\. 02\. Lägsta vägyta −1,5° \(Filipstad kl\. 23\)\. Snö kl\. 23–07\./);
   assert.match(html, /Hög risk, antal<\/span>(<span class="wx-natt-c noll">0<\/span>){5}<span class="wx-natt-c">1<\/span>/, 'antal per timme under rutorna');
   assert.match(html, /<dt>.*Låg risk<\/dt><dd>Inget halkvillkor uppfyllt/);
   assert.equal((html.match(/<i style="background:[^"]*" title=/g) || []).length, 3 * 13, 'en ruta per station och timme');
-  assert.match(html, /radar_2612272100\.png/, 'radar kl. 22 svensk tid = 21 UTC');
-  assert.match(html, /radar_2612280300\.png/); assert.doesNotMatch(html, /Hagfors <i>/);
+  const radar = B.radarNattHtml(ws, natt, fran + 14 * 36e5);
+  assert.match(radar, /radar_2612272100\.png/, 'radar kl. 22 svensk tid = 21 UTC');
+  assert.match(radar, /radar_2612280300\.png/); assert.doesNotMatch(html, /Hagfors <i>/);
+  assert.match(B.radarNattHtml(ws, null, fran + 14 * 36e5), /radar_2612272100\.png/, 'radarn är tillgänglig utan VViS-historik');
   assert.match(B.nattHtml(ws, null, fran, null), /Vinter\.gs version 3/);
   assert.equal(B.radarUrl(Date.parse('2026-12-25T03:02:10Z')), 'https://opendata-download-radar.smhi.se/api/version/latest/area/sweden/product/comp/2026/12/25/radar_2612250300.png');
   // Sammanfattningen tar med natten
@@ -209,8 +210,9 @@ console.log('OK: vinterrapport · läget nu och framåt (daggpunkt, fönster, re
   assert.match(html, /<b>Natten:<\/b> hög risk någon gång under natten vid 2 av 3 stationer\. Första kl\. 23, flest samtidigt 2 av 3 kl\. 02\./);
   // Kamerabilder: nattbild bara som data-URL, nu från Trafikverket
   html = B.kameraPar(ws, { a: { tid: new Date(fran + 11 * 36e5).toISOString(), src: 'data:image/jpeg;base64,AAAA' }, b: { tid: 'x', src: 'javascript:alert(1)' } }, fran + 14 * 36e5, { bildKl: 4, bildDo: ['Östra'] });
-  assert.match(html, /Kamerabilder natt och nu/); assert.match(html, /src="data:image\/jpeg;base64,AAAA"/);
+  assert.match(html, /src="data:image\/jpeg;base64,AAAA"/);
   assert.doesNotMatch(html, /javascript:/); assert.match(html, /Natten: ingen bild/);
+  assert.match(html, /Storfors/); assert.match(html, /Senaste bild: ingen bild/);
   assert.equal((html.match(/RoadConditionCamera_/g) || []).length, 4, 'bild nu och länk per kamera');
   assert.match(B.kameraPar(ws, {}, fran, null), /Vinter\.gs version 3/);
   console.log('OK: vinterrapport · natten timme för timme, radar under natten, kamerabilder natt och nu');
@@ -306,9 +308,9 @@ console.log('OK: vinterrapport · läget nu och framåt (daggpunkt, fönster, re
   ] }]]);
   const d = timlinjeData([station], hist, natt, forecast, nu);
   const rad = d.rader[0].rad;
-  assert.equal(d.tider.length, 41);
+  assert.equal(d.tider.length, 44);
   assert.equal(d.tider[0], fran);
-  assert.equal(d.tider.at(-1), Date.parse('2027-01-03T07:00:00Z'));
+  assert.equal(d.tider.at(-1), Date.parse('2027-01-03T10:00:00Z'));
   assert.equal(d.bryt, 20);
   assert.equal(rad[1], null);
   assert.deepEqual(rad[2], [-5, -4, 's']);
@@ -316,20 +318,46 @@ console.log('OK: vinterrapport · läget nu och framåt (daggpunkt, fönster, re
   assert.equal(rad[d.bryt][2], 's');
   assert.equal(rad[d.bryt + 1], null);
   assert.equal(rad[d.bryt + 2][2], null);
-  const html = timlinjeHtml([station], hist, natt, forecast, nu);
-  assert.equal((html.match(/fill="#fbdde1"/g) || []).length, 3);
+  const html = timlinjeHtml(d, false), fram = timlinjeHtml(d, true);
+  assert.equal((html.match(/fill="#fbdde1"/g) || []).length, 2);
+  assert.equal((fram.match(/fill="#fbdde1"/g) || []).length, 1);
+  assert.doesNotMatch(html, / · Prognos/);
+  assert.doesNotMatch(fram, / · Mätning/);
   assert.match(html, /stroke-dasharray="4 3"/);
   assert.match(html, /uppgift saknas/);
   assert.deepEqual(timlinjeData([station], null, natt, null, nu).rader[0].rad[1], [-3, -2, 'u']);
   assert.equal(timlinjeData([{ ...station, time: '2027-01-02T09:00:00Z' }], hist, natt, forecast, nu).rader[0].rad[d.bryt][0], null);
   assert.match(sammanfattning([station], new Map(), nu), /prognosunderlag saknas/);
 
-  for (const [datum,antal,repetitioner] of [['2027-03-28',40,1],['2027-10-31',42,3]]) {
+  for (const [datum,antal,repetitioner] of [['2027-03-28',44,0],['2027-10-31',45,2]]) {
     const dst = timlinjeData([], null, null, null, Date.parse(datum+'T10:00:00Z'));
     assert.equal(dst.tider.length, antal);
-    assert.equal(dst.kl.filter(h => h === 2).length, repetitioner);
+    assert.equal(dst.kl.slice(0,dst.bryt).filter(h => h === 2).length, repetitioner);
     assert.equal(dst.kl[0], 16);
-    assert.equal(dst.kl.at(-1), 8);
+    assert.equal(dst.tider.length-dst.bryt, 24);
   }
   console.log('OK: vinterrapport · tidslinjens gränser, luckor, bakåtkompatibilitet och tidsomställning');
+}
+
+// ---- Vägförslag kan jämföras och går att följa tillbaka till underlaget ----
+{
+  Engine.load(ROADS);
+  const { friktionsval, stationVag, dygnHtml } = BasWinter;
+  const nu=Date.parse('2027-01-02T10:15:00Z'),time=new Date(nu-36e5).toISOString();
+  const trafik=[{road:'Väg 63',id:'a',time,text:'Olycka'},{road:['63'],id:'a',time,text:'Olycka, uppdaterad'},
+    {road:'Väg 63',id:'b',time,text:'Hinder'},{road:'Väg 63',id:'c',time,text:'Vägarbete'},
+    {road:'62',id:'d',time,text:'Hinder'},{road:'62',id:'e',time:'2026-12-01T10:00:00Z'},
+    {road:'62',id:'f',time:'2027-01-03T10:00:00Z'}];
+  const timmar={bryt:2,rader:[{w:{id:'s',name:'Test',level:2},rad:[null,null,[-2,-1,'s']]}]};
+  const v=friktionsval(timmar,new Map([['s',{name:'63'}]]),trafik,'alla',nu);
+  assert.deepEqual(v.map(r=>[r.vag,r.level,r.antal,r.poang]),[['63',3,2,8],['62',0,1,1]]);
+  assert.equal(v[0].kalla,'Prognos kommande dygn');
+  assert.equal(v[1].kalla,'');
+  assert.equal(friktionsval({bryt:0,rader:[]},new Map(),trafik,'Östra',nu).length,0,'lokala ärenden kräver platsunderlag');
+  assert.equal(stationVag({ll:[0,0]},'alla'),null);
+  const station={id:'w',name:'Test',t:1,air:1};
+  const fc=new Map([['w',{timeSeries:Array.from({length:24},(_,i)=>({time:new Date(nu+(i+1)*36e5).toISOString(),data:{...torr(2),cloud_area_fraction:1,wind_speed:3,wind_speed_of_gust:7}}))}]]);
+  const html=dygnHtml([station],fc,nu,null);
+  assert.match(html,/Mestadels klart/);assert.match(html,/Vind upp till 3 m\/s · byar 7 m\/s/);
+  console.log('OK: vinterrapport · prioritering, dubbletter, lokalt urval och vädersymboler');
 }
