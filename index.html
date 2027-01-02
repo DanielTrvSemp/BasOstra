@@ -37,7 +37,10 @@
       <div class="hud-sub"><span id="hudMot">MOT –</span><span id="hudDir"></span></div>
     </div>
   </div>
-  <div id="hudInfo" class="hud-info bas-loading">Väntar på GPS …</div>
+  <div class="hud-status">
+    <div id="hudInfo" class="hud-info bas-loading">Väntar på GPS …</div>
+    <span id="hudSpeed" class="gps-speed hidden" title="GPS-hastighet"><b>–</b> km/h</span>
+  </div>
   <div id="mapLoading" class="hud-info bas-loading" role="status">Startar kartan …</div>
   <div id="invBar" class="inv-bar hidden" role="status" aria-live="polite">
     <span class="inv-t"><b><i class="inv-live-dot"></i> INVENTERING PÅ</b><small id="invSum">Släpp gubben på vägen du ska inventera</small></span>
@@ -86,6 +89,7 @@
     <div class="drive-road">
       <div id="routeDriveShield" class="shield none">–</div>
       <div class="drive-road-text"><strong id="routeDriveRoad">Väntar på väg</strong><small id="routeDriveGps">GPS väntar …</small></div>
+      <span id="routeDriveSpeed" class="gps-speed hidden" title="GPS-hastighet" aria-live="off"><b>–</b> km/h</span>
       <button id="routeDriveInfo" class="drive-info" type="button" title="Visa väginformation" aria-label="Visa väginformation">i</button>
     </div>
     <div class="drive-actions"><button id="routeDriveNext" class="primary" type="button">✓&nbsp; Klart, nästa</button><button id="routeDriveStop" class="drive-stop" type="button">Avsluta rutt</button></div>
