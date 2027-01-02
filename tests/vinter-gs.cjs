@@ -114,6 +114,7 @@ let d = kor('doGet({parameter:{action:"vinter"}})');
 assert.ok(d.ok && Array.isArray(d.stations) && d.prognos && d.prognos.kalib && Array.isArray(d.prognos.verif), 'prognos i svaret');
 assert.equal(kor('basVinter82_().prognos'), undefined);
 assert.deepEqual(Object.keys(d.natten.st), []);
+assert.deepEqual(Object.keys(d.timmar.st), []);
 assert.deepEqual(Object.keys(filer), []);
 assert.deepEqual(Object.keys(egenskaper), []);
 assert.equal(triggers.length, 0);
@@ -294,3 +295,36 @@ assert.match(BasWinter.dygnHtml([w], forecast, SIMNU, { ...sam, sedan: '2026-12-
 kor('vinterAvinstallera()');
 assert.equal(triggers.length, 0);
 console.log('OK: Vinter.gs · skal, kalibrering, kontroll, samma beräkning som appen', JSON.stringify(v.map(x => [x.lead, x.n, x.traff, x.fel])));
+
+// Timraderna läses från befintlig historik, även utanför nattens fönster.
+{
+  const namn = 'BAS vinterprognos (data).json';
+  const gammal = filer[namn];
+  const gammalNu = SIMNU;
+  const timme = 36e5;
+  filer[namn] = JSON.stringify({ obs: { 1701: {
+    '2027-10-30 16': [-1, -2, -3, 2],
+    '2027-10-31 02': [-2, -2, -3, 0],
+    '2027-10-31 11': [-1, -1, -2, 1, 's'],
+  } } });
+  try {
+    SIMNU = Date.parse('2027-10-31T10:15:00Z');
+    const { fran, till, st } = ctx.vinterTimmarCache_(SIMNU);
+    assert.equal(fran, Date.parse('2027-10-30T14:00:00Z'));
+    assert.equal(till, Date.parse('2027-10-31T10:00:00Z'));
+    const rad = st['1701'];
+    assert.equal(rad.length, 21);
+    assert.equal(JSON.stringify(rad[0]), '[-1,-3,"u"]');
+    assert.equal(rad[1], 0);
+    assert.equal(rad[10], 0);
+    assert.equal(rad[11], 0);
+    assert.equal(JSON.stringify(rad[20]), '[-1,-2,"s"]');
+    ctx.vinterTimme();
+    assert.notEqual(ctx.vinterTimmarCache_(SIMNU).st['1701'][20][2], 's', 'timjobbet gör att nästa svar får den nya mätningen');
+    assert.equal(ctx.vinterTimmarCache_(SIMNU + timme).till, till + timme);
+  } finally {
+    filer[namn] = gammal;
+    SIMNU = gammalNu;
+  }
+  console.log('OK: Vinter.gs · sparade timvärden, äldre poster, cache och vintertid');
+}

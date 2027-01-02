@@ -8,7 +8,7 @@
  *   nederbörd) och en gång per dygn (från kl. 06) BAS egen 5-dygnsprognos per station.
  * - Ur mätningarna lärs varje stations skillnad mellan vägyta och luft, och prognoserna jämförs med utfallet.
  *   Det ger säkerheten i procent per prognosdygn.
- * - Natten: rapporten får nattens timmar per station (standard kl. 18–07).
+ * - Rapporten får mätningarna sedan igår kl. 16 och nattens timmar (standard kl. 18–07).
  * - Nattbilder: kl. 04 sparas en kamerabild per station i driftområdena på sändlistan, i mappen
  *   "BAS vinterrapport – nattbilder". Bilderna raderas efter 3 dygn. Trafikverket ger bara den senaste bilden,
  *   därför måste nattbilden sparas för att kunna jämföras med bilden nu.
@@ -19,7 +19,7 @@
  * vinterAktiveraHistorik startar timvis insamling. Mejl ligger i den valfria modulen VinterMejl.gs.
  */
 
-const VINTER = { fil: 'BAS vinterprognos (data).json', dagar: 16, kontrollDagar: 14, prognosTimme: 6, cache: 'basWXP4', ark: 'VINTER_ARK_ID', version: 4 };
+const VINTER = { fil: 'BAS vinterprognos (data).json', dagar: 16, kontrollDagar: 14, prognosTimme: 6, cache: 'basWXP4', timmarCache: 'basWXT1', ark: 'VINTER_ARK_ID', version: 4 };
 const VINTER_GRANNAR = { cache: 'basWXG2', sek: 600, lat: [57.9, 62.1], lon: [10.9, 16.4] };
 const VINTER_SMHI = 'air_temperature,wind_speed,relative_humidity,precipitation_amount_mean,precipitation_amount_max,probability_of_precipitation,precipitation_frozen_part,predominant_precipitation_type_at_surface';
 const VINTER_SAND = { namn: 'BAS vinterrapport – sändlista', mapp: 'BAS vinterrapport – nattbilder', egenskap: 'VINTER_SANDLISTA', cache: 'basWXS3', bildDygn: 3, natt: 'basWXN3', varn: 'basWXV3' };
@@ -46,6 +46,7 @@ function basVinterRapport_() {
   let sl = null;
   try { sl = vinterSandlista_(false); d.installningar = { natt: sl.inst.natt, bildKl: sl.inst.bildKl, bildDo: vinterBildDo_(sl) }; } catch (e) { fel('sandlista', e); }
   try { d.natten = vinterNattenCache_(nu, sl ? sl.inst : vinterInst_({})); } catch (e) { fel('natten', e); }
+  try { d.timmar = vinterTimmarCache_(nu); } catch (e) { fel('timmar', e); }
   try { d.nattbilder = vinterBildData_(nu); } catch (e) { fel('nattbilder', e); }
   return d;
 }
@@ -91,7 +92,7 @@ function vinterAktiveraHistorik() {
 function vinterAvinstallera() {
   ScriptApp.getProjectTriggers().filter(t => ['vinterTimme', 'vinterMorgon'].indexOf(t.getHandlerFunction()) >= 0).forEach(t => ScriptApp.deleteTrigger(t));
   const c = CacheService.getScriptCache();
-  [VINTER.cache, VINTER_SAND.cache, VINTER_SAND.natt, VINTER_SAND.varn].forEach(k => c.remove(k));
+  [VINTER.cache, VINTER.timmarCache, VINTER_SAND.cache, VINTER_SAND.natt, VINTER_SAND.varn].forEach(k => c.remove(k));
 }
 // Visar läget i loggen
 function vinterProv() {
@@ -148,6 +149,7 @@ function vinterTimme(arg) {
     s.uppdaterad = new Date(nu).toISOString();
     vinterSpara_(s);
     const c = CacheService.getScriptCache();
+    c.remove(VINTER.timmarCache);
     c.put(VINTER.cache, JSON.stringify(vinterSammanfatta_(s, nu)), 3600);
     try { c.put(VINTER_SAND.natt, JSON.stringify(vinterNatten_(s, nu, sl.inst)), 3700); } catch (e) {}
     return nyaObs + ' mätningar sparade.' + progn + bild;
@@ -174,12 +176,16 @@ function vinterNattFonster_(nu, inst) {
   return { fran, till, pagar: till >= nu - 6e4, keys };
 }
 // Per station och timme: [vägyta, daggpunkt, nederbördstyp]. Typ: '' ingen, r regn, s snö, d duggregn, b snöblandat, u underkylt regn, k underkylt duggregn.
-function vinterNatten_(s, nu, inst) {
-  const f = vinterNattFonster_(nu, inst), st = {};
+function vinterStationsrader_(s, keys) {
+  const st = {};
   for (const id of Object.keys(s.obs)) {
-    const o = s.obs[id], rad = f.keys.map(k => { const x = o[k]; return x ? [x[0], x[2], x[4] != null ? x[4] : (x[3] === 2 ? 'u' : x[3] === 1 ? 'r' : '')] : 0; });
+    const o = s.obs[id], rad = keys.map(k => { const x = k && o[k]; return x ? [x[0], x[2], x[4] != null ? x[4] : (x[3] === 2 ? 'u' : x[3] === 1 ? 'r' : '')] : 0; });
     if (rad.some(x => x)) st[id] = rad;
   }
+  return st;
+}
+function vinterNatten_(s, nu, inst) {
+  const f = vinterNattFonster_(nu, inst), st = vinterStationsrader_(s, f.keys);
   return { fran: new Date(f.fran).toISOString(), till: new Date(f.till).toISOString(), pagar: f.pagar, h: f.keys.map(k => k.slice(11, 13)), st };
 }
 function vinterNattenCache_(nu, inst) {
@@ -188,6 +194,24 @@ function vinterNattenCache_(nu, inst) {
   const n = vinterNatten_(vinterLas_(), nu, inst);
   try { c.put(VINTER_SAND.natt, JSON.stringify(n), 3700); } catch (e) {}
   return n;
+}
+function vinterTimmarCache_(nu) {
+  const timme = 36e5, fran = vinterLokalTid_(vinterDagPlus_(vinterTid_(nu, 'yyyy-MM-dd'), -1), 16, 0);
+  const till = Math.floor(nu / timme) * timme, c = CacheService.getScriptCache();
+  const hit = c.get(VINTER.timmarCache);
+  if (hit) {
+    const data = JSON.parse(hit);
+    if (data.fran === fran && data.till === till) return data;
+  }
+  const keys = [];
+  for (let t = fran; t <= till; t += timme) {
+    const k = vinterTid_(t, 'yyyy-MM-dd HH');
+    // Äldre mätningar har lokal timme som nyckel. Vid vintertid kan kl. 02 inte identifieras entydigt.
+    keys.push(k === vinterTid_(t - timme, 'yyyy-MM-dd HH') || k === vinterTid_(t + timme, 'yyyy-MM-dd HH') ? null : k);
+  }
+  const data = { fran, till, st: vinterStationsrader_(vinterLas_(), keys) };
+  try { c.put(VINTER.timmarCache, JSON.stringify(data), 3600); } catch (e) {}
+  return data;
 }
 // Samma regler som appens risk(): 3 hög, 2 förhöjd, 1 ingen träff, 0 okänt
 function vinterNiva_(t, dew, typ) {
