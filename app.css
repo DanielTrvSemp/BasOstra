@@ -71,8 +71,31 @@ button, input, select, textarea { font: inherit; }
 
 .busy { position: fixed; inset: 0; z-index: 3000; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; }
 .busy > div { background: #fff; padding: 20px 26px; border-radius: 14px; text-align: center; font-weight: 600; }
-.spin { width: 30px; height: 30px; margin: 0 auto 10px; border: 3px solid #ddd; border-top-color: var(--blue); border-radius: 50%; animation: sp 1s linear infinite; }
-@keyframes sp { to { transform: rotate(360deg); } }
+.spin, :is(.bas-loading, [data-loading])::before {
+  box-sizing: border-box;
+  border: .14em solid currentColor;
+  border-right-color: transparent;
+  border-bottom-color: transparent;
+  border-radius: 50%;
+  animation: bas-spin .8s linear infinite;
+}
+.spin { width: 30px; height: 30px; margin: 0 auto 10px; color: var(--blue); font-size: 24px; }
+:is(.bas-loading, [data-loading])::before {
+  content: "";
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 1em;
+  height: 1em;
+  margin-inline-end: .45em;
+  vertical-align: -.1em;
+}
+@keyframes bas-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .spin, :is(.bas-loading, [data-loading])::before { animation: none; }
+}
+@media print {
+  .spin, :is(.bas-loading, [data-loading])::before { display: none; }
+}
 .toast { position: fixed; left: 50%; bottom: calc(100px + var(--sb)); transform: translateX(-50%); z-index: 3001; background: #222; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; max-width: 90%; text-align: center; }
 .leaflet-control-attribution { font-size: 10px; }
 .leaflet-bottom.leaflet-right { bottom: calc(76px + var(--sb)); }
@@ -194,7 +217,7 @@ label.noimg { height: 110px; font-size: 18px; font-weight: 700; color: var(--blu
 .pk-img { flex: none; width: 76px; height: 76px; border-radius: 9px; overflow: hidden; background: #e5e7eb; display: flex; align-items: center; justify-content: center; }
 .pk-img img { width: 100%; height: 100%; object-fit: cover; }
 .pk-none { font-size: 11px; color: var(--muted); text-align: center; }
-.pk-wait { width: 22px; height: 22px; border-radius: 50%; border: 3px solid #c3c9d4; border-top-color: var(--blue); animation: sp 1s linear infinite; }
+.spin.pk-wait { width: 21px; height: 21px; margin: 0; font-size: 16px; }
 .pk-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: var(--ink); }
 .pk-txt b { font-size: 15px; font-variant-numeric: tabular-nums; }
 .pk-vad { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -286,6 +309,7 @@ label.noimg { height: 110px; font-size: 18px; font-weight: 700; color: var(--blu
 .pt-slide.ny { outline: 3px solid #e67e00; outline-offset: -3px; }
 .pt-slide .del { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; border-radius: 50%; border: none; background: rgba(17,24,39,.75); color: #fff; font-size: 15px; }
 .pt-load { position: absolute; left: 8px; bottom: 8px; background: rgba(17,24,39,.7); color: #fff; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 8px; }
+#entryKartbildLoading { bottom: 32px; }
 .pt-wait { color: #cbd5e1; font-size: 13px; font-weight: 600; }
 .pt-count { position: absolute; top: 8px; left: 8px; background: rgba(17,24,39,.7); color: #fff; font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 10px; pointer-events: none; }
 .pt-pil { position: absolute; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border-radius: 50%; border: none; background: rgba(255,255,255,.85); color: #111827; font-size: 24px; line-height: 1; font-weight: 700; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
@@ -350,6 +374,7 @@ label.noimg { height: 110px; font-size: 18px; font-weight: 700; color: var(--blu
 .gatuvy.hidden { display: none; }
 .gv-ram { position: relative; height: clamp(280px, 62vw, 600px); max-height: 72vh; background: #1f2937; }
 .gv-laddar { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #cbd5e1; font-size: 14px; }
+.gv-ram:has(.gv-laddar) iframe { visibility: hidden; }
 .gv-ram iframe { position: relative; display: block; width: 100%; height: 100%; border: 0; }
 .pt-vy { margin-bottom: -2px; }
 .pt-vy.hidden, .pt-gal.hidden, .pt-dots.hidden { display: none; }

@@ -25,7 +25,7 @@
       const card = document.createElement('details');
       card.className = 'bd-layer';
       card.setAttribute('name', 'kartlager-detaljer');
-      card.innerHTML = `<summary>${s.title}<small>Läser …</small></summary>
+      card.innerHTML = `<summary>${s.title}<small data-loading>Läser …</small></summary>
         <p>${s.info} <a href="${s.link}" target="_blank" rel="noopener">${s.source} ↗</a></p>
         <div><button data-toggle aria-pressed="false" disabled>Visa</button><button data-fit disabled>Hitta på kartan</button>
         <label class="bd-upload">Välj fil<input type="file" accept="${s.accept}" disabled></label>
@@ -41,6 +41,7 @@
         input.disabled = busy;
         toggle.setAttribute('aria-pressed',String(!!saved && enabled));
         toggle.textContent = saved && enabled ? 'Släck' : 'Tänd';
+        meta.toggleAttribute('data-loading', busy);
         meta.textContent = busy ? 'Läser …' : saved ? (enabled?'På':'Av')+' · '+fmt(saved.rows.length) : 'Välj fil';
         meta.classList.toggle('on',!!saved && enabled);
       }

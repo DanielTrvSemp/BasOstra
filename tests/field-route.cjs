@@ -100,12 +100,14 @@ const run = async () => {
   env.fetch=()=>new Promise(resolve=>{delayed=resolve;});
   $('routeReturnHome').onchange({target:{checked:false}});
   await flush(1500);
+  assert.ok($('routeStatus').classList.contains('bas-loading'));
   const row={dataset:{index:'1'}};
   $('routeStops').onkeydown({target:{closest:()=>row},key:'ArrowUp',preventDefault(){}});
   delayed({ok:true,json:async()=>table});env.fetch=goodFetch;
   await flush(1500);await flush(1100);
   assert.equal(data().stops[0].name,'A');assert.equal(data().manual,true);
   assert.equal(data().trip.key.split(';').length,3);
+  assert.ok(!$('routeStatus').classList.contains('bas-loading'));
   $('routeStart').onclick();
   assert.equal(following,true);assert.ok(!app.picking());assert.equal(app.current().name,'A');
   const end=data().expiresAt;assert.equal(end-now,43200000);

@@ -83,6 +83,7 @@
 
 /* Underhåll, vinterläge och mätningar */
 .bp-dialog {width:min(670px,calc(100vw - 20px))}
+.bp-loading {margin:10px 16px 0;font-size:13px;font-weight:600}
 .wx-dialog {width:min(880px,calc(100vw - 20px))}
 .bp-dialog section,.bp-pop section {background:#fff; border:1px solid #dfe7ea; border-radius:15px; padding:14px; margin:0 0 10px}
 .bp-dialog .bp-check,.bp-actions {display:flex; gap:9px; align-items:center}
