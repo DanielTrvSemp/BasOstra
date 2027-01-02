@@ -9,6 +9,7 @@
  * - Ur mätningarna lärs varje stations skillnad mellan vägyta och luft, och prognoserna jämförs med utfallet.
  *   Det ger säkerheten i procent per prognosdygn.
  * - Rapporten får mätningarna sedan igår kl. 16 och nattens timmar (standard kl. 18–07).
+ * - Aktuella trafikärenden samlas in timvis för vägförslagen. Historiken sparas i sju dygn.
  * - Nattbilder: kl. 04 sparas en kamerabild per station i driftområdena på sändlistan, i mappen
  *   "BAS vinterrapport – nattbilder". Bilderna raderas efter 3 dygn. Trafikverket ger bara den senaste bilden,
  *   därför måste nattbilden sparas för att kunna jämföras med bilden nu.
@@ -21,6 +22,7 @@
 
 const VINTER = { fil: 'BAS vinterprognos (data).json', dagar: 16, kontrollDagar: 14, prognosTimme: 6, cache: 'basWXP4', timmarCache: 'basWXT1', ark: 'VINTER_ARK_ID', version: 4 };
 const VINTER_GRANNAR = { cache: 'basWXG2', sek: 600, lat: [57.9, 62.1], lon: [10.9, 16.4] };
+const VINTER_TRAFIK = { cache: 'basWXE1', dagar: 7 };
 const VINTER_SMHI = 'air_temperature,wind_speed,relative_humidity,precipitation_amount_mean,precipitation_amount_max,probability_of_precipitation,precipitation_frozen_part,predominant_precipitation_type_at_surface';
 const VINTER_SAND = { namn: 'BAS vinterrapport – sändlista', mapp: 'BAS vinterrapport – nattbilder', egenskap: 'VINTER_SANDLISTA', cache: 'basWXS3', bildDygn: 3, natt: 'basWXN3', varn: 'basWXV3' };
 const VINTER_STD = [
@@ -47,6 +49,7 @@ function basVinterRapport_() {
   try { sl = vinterSandlista_(false); d.installningar = { natt: sl.inst.natt, bildKl: sl.inst.bildKl, bildDo: vinterBildDo_(sl) }; } catch (e) { fel('sandlista', e); }
   try { d.natten = vinterNattenCache_(nu, sl ? sl.inst : vinterInst_({})); } catch (e) { fel('natten', e); }
   try { d.timmar = vinterTimmarCache_(nu); } catch (e) { fel('timmar', e); }
+  try { d.trafikhistorik = vinterTrafikCache_(nu); } catch (e) { fel('trafikhistorik', e); }
   try { d.nattbilder = vinterBildData_(nu); } catch (e) { fel('nattbilder', e); }
   return d;
 }
@@ -92,7 +95,7 @@ function vinterAktiveraHistorik() {
 function vinterAvinstallera() {
   ScriptApp.getProjectTriggers().filter(t => ['vinterTimme', 'vinterMorgon'].indexOf(t.getHandlerFunction()) >= 0).forEach(t => ScriptApp.deleteTrigger(t));
   const c = CacheService.getScriptCache();
-  [VINTER.cache, VINTER.timmarCache, VINTER_SAND.cache, VINTER_SAND.natt, VINTER_SAND.varn].forEach(k => c.remove(k));
+  [VINTER.cache, VINTER.timmarCache, VINTER_TRAFIK.cache, VINTER_SAND.cache, VINTER_SAND.natt, VINTER_SAND.varn].forEach(k => c.remove(k));
 }
 // Visar läget i loggen
 function vinterProv() {
@@ -115,6 +118,7 @@ function vinterTimme(arg) {
     const data = basVinter82_();
     if (!data || !data.ok || !Array.isArray(data.stations)) return 'Vinterdata saknas: ' + (data && data.error || 'okänt fel');
     const s = vinterLas_();
+    vinterTrafikSpara_(s, data, nu);
     let nyaObs = 0;
     for (const w of data.stations) {
       if (!w || !w.id) continue;
@@ -150,6 +154,7 @@ function vinterTimme(arg) {
     vinterSpara_(s);
     const c = CacheService.getScriptCache();
     c.remove(VINTER.timmarCache);
+    c.remove(VINTER_TRAFIK.cache);
     c.put(VINTER.cache, JSON.stringify(vinterSammanfatta_(s, nu)), 3600);
     try { c.put(VINTER_SAND.natt, JSON.stringify(vinterNatten_(s, nu, sl.inst)), 3700); } catch (e) {}
     return nyaObs + ' mätningar sparade.' + progn + bild;
@@ -211,6 +216,35 @@ function vinterTimmarCache_(nu) {
   }
   const data = { fran, till, st: vinterStationsrader_(vinterLas_(), keys) };
   try { c.put(VINTER.timmarCache, JSON.stringify(data), 3600); } catch (e) {}
+  return data;
+}
+function vinterTrafikFonster_(data, nu) {
+  const grans = nu - VINTER_TRAFIK.dagar * 864e5;
+  return { sedan: Number.isFinite(Date.parse(data?.sedan)) ? new Date(Math.max(grans, Date.parse(data.sedan))).toISOString() : null,
+    events: (Array.isArray(data?.events) ? data.events : []).filter(x => { const t = Date.parse(x?.time); return t >= grans && t <= nu; }) };
+}
+function vinterTrafikSpara_(s, data, nu) {
+  const f = vinterTrafikFonster_(s.trafik, nu);
+  const rader = new Map(), id = x => JSON.stringify(x.id ? [x.id, x.road] : [x.road, x.time, x.name || '', x.text || '']);
+  for (const x of f.events) rader.set(id(x), x);
+  const fel = Array.isArray(data.errors) ? data.errors : [];
+  if (Array.isArray(data.events) && !fel.some(e => /trafikhändel|situation/i.test(String(e)))) {
+    f.sedan = f.sedan || new Date(nu).toISOString();
+    for (const x of vinterTrafikFonster_({ events: data.events }, nu).events) {
+      if (!x.road) continue;
+      const { road, time, name, text, info, ll } = x;
+      const post = { road, time, name, text, info, ll, id: x.id || '' };
+      rader.set(id(post), post);
+    }
+  }
+  s.trafik = { sedan: f.sedan, events: [...rader.values()] };
+}
+function vinterTrafikCache_(nu) {
+  const c = CacheService.getScriptCache(), hit = c.get(VINTER_TRAFIK.cache);
+  if (hit) return vinterTrafikFonster_(JSON.parse(hit), nu);
+  const data = vinterTrafikFonster_(vinterLas_().trafik, nu);
+  const json = JSON.stringify(data);
+  if (json.length < 90000) try { c.put(VINTER_TRAFIK.cache, json, 3600); } catch (e) {}
   return data;
 }
 // Samma regler som appens risk(): 3 hög, 2 förhöjd, 1 ingen träff, 0 okänt
